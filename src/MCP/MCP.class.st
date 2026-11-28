@@ -162,6 +162,13 @@ MCP class >> onlyTools: toolsOrToolClasses [
 		  yourself
 ]
 
+{ #category : 'requests' }
+MCP class >> outsideAnyRequestDo: aBlock [
+	"Run aBlock as no request runs it: what the process knows of the request it handles, its id, its _meta and the protocol version its transport named, reads nil there."
+
+	^ MCPRequestId value: nil during: [ MCPRequestMeta value: nil during: [ MCPRequestProtocolVersion value: nil during: aBlock ] ]
+]
+
 { #category : 'protocol' }
 MCP class >> requestedProtocolVersionIn: someParams [
 	"Answer the protocol version a request declares for itself, or nil when it declares none."
