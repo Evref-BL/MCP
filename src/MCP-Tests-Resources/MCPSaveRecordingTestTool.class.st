@@ -6,8 +6,7 @@ Class {
 	#superclass : 'MCPToolSave',
 	#instVars : [
 		'saves',
-		'failure',
-		'restartedAfterFailing'
+		'failure'
 	],
 	#category : 'MCP-Tests-Resources',
 	#package : 'MCP-Tests-Resources'
@@ -29,7 +28,7 @@ MCPSaveRecordingTestTool class >> toolName [
 
 { #category : 'initialization' }
 MCPSaveRecordingTestTool >> failWith: anError [
-	"Fail every save as Pharo fails one: it signals the error as unhandled, then restarts what the save stopped, MCP's listener among them, once the signal returns."
+	"Fail every save with anError, as one that did not write the file does."
 
 	failure := anError
 ]
@@ -38,14 +37,7 @@ MCPSaveRecordingTestTool >> failWith: anError [
 MCPSaveRecordingTestTool >> initialize [
 
 	super initialize.
-	saves := 0.
-	restartedAfterFailing := false
-]
-
-{ #category : 'accessing' }
-MCPSaveRecordingTestTool >> restartedAfterFailing [
-
-	^ restartedAfterFailing
+	saves := 0
 ]
 
 { #category : 'accessing' }
@@ -57,8 +49,7 @@ MCPSaveRecordingTestTool >> saves [
 { #category : 'private - saving' }
 MCPSaveRecordingTestTool >> snapshot [
 
-	failure ifNotNil: [ :error |
-			error raiseUnhandledError.
-			^ restartedAfterFailing := true ].
-	saves := saves + 1
+	failure ifNotNil: [ :error | ^ error ].
+	saves := saves + 1.
+	^ nil
 ]

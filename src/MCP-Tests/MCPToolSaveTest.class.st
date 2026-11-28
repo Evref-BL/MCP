@@ -44,12 +44,11 @@ MCPToolSaveTest >> testASaveAnswersHowLongItTook [
 
 { #category : 'tests' }
 MCPToolSaveTest >> testASaveThatFailsSaysWhy [
-	"Pharo signals a failed save as unhandled, and restarts what the save stopped only once the signal returns: unwound there, the image would run on without MCP's listener. The answer gives the error it wraps, and that the image runs on without having saved."
+	"The answer gives the error of the save, and that the image runs on without having saved."
 
 	| result |
 	tool failWith: (Error new messageText: 'Unknown Error while executing snapshot primitive').
 	result := self callSave.
-	self assert: tool restartedAfterFailing.
 	self assert: (self resultIndicatesError: result).
 	self assert: tool saves equals: 0.
 	self

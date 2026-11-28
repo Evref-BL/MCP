@@ -1,0 +1,57 @@
+"
+Tests the save command through MCPRecordingSaveImageCommand, whose snapshot does not write the image: a real save would write the image under test.
+"
+Class {
+	#name : 'MCPSaveImageCommandTest',
+	#superclass : 'MCPTestCase',
+	#instVars : [
+		'command'
+	],
+	#category : 'MCP-Tests',
+	#package : 'MCP-Tests'
+}
+
+{ #category : 'running' }
+MCPSaveImageCommandTest >> setUp [
+
+	super setUp.
+	command := MCPRecordingSaveImageCommand new
+]
+
+{ #category : 'tests' }
+MCPSaveImageCommandTest >> testASaveRestartsWhatItStopped [
+	"The startup actions a save defers to its caller restart the servers it stopped, MCP's listener among them. The snapshot runs above every other process, as Pharo's does."
+
+	command execute.
+	self assert: command failure isNil.
+	self assert: command snapshotPriority equals: Processor timingPriority - 1.
+	self assert: command startupActionsStarting equals: false
+]
+
+{ #category : 'tests' }
+MCPSaveImageCommandTest >> testASaveThatFailedKeepsItsErrorAndRestartsWhatItStopped [
+	"Pharo reports a failed save its own way on each version, losing the image or its listener; the command keeps the error and restarts the servers as after any save."
+
+	command failWith: (Error new messageText: 'Unknown Error while executing snapshot primitive').
+	command execute.
+	self assert: command failure messageText equals: 'Unknown Error while executing snapshot primitive'.
+	self assert: command startupActionsStarting equals: false
+]
+
+{ #category : 'tests' }
+MCPSaveImageCommandTest >> testASnapshotThatEndsItsProcessDoesNotLeaveItsCallerWaiting [
+
+	command endItsProcess.
+	command execute.
+	self assert: command failure isNil.
+	self assert: command startupActionsStarting equals: false
+]
+
+{ #category : 'tests' }
+MCPSaveImageCommandTest >> testAnImageStartedFromTheFileIsToldItStarts [
+	"An image started from the saved file resumes in the command, in a session of its own, and its startup actions are told the image is starting."
+
+	command startANewSession.
+	command execute.
+	self assert: command startupActionsStarting equals: true
+]

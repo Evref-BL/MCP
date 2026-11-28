@@ -65,15 +65,9 @@ MCPToolSave >> keysStatedInSummary [
 
 { #category : 'private - saving' }
 MCPToolSave >> saveImage [
-	"Pharo signals a save that failed as unhandled, and only once the signal returns restarts, in this process, what the save stopped, MCP's listener among them. The call proceeds past it, as a debugger's Proceed would, although the error it wraps is not resumable, and then fails with that error."
+	"A save that did not write the file fails the call with its error. The image runs on either way, its listener restarted."
 
-	| failure |
-	[ self snapshot ]
-		on: UnhandledError
-		do: [ :unhandled |
-				failure := unhandled exception.
-				unhandled resumeUnchecked: nil ].
-	failure ifNotNil: [
+	self snapshot ifNotNil: [ :failure |
 			MCPCommandError
 				signalErrorCode: #ImageNotSaved
 				message: ('The image did not save: {1}. It still runs, with its changes unsaved.' format: { failure messageText })
@@ -82,9 +76,12 @@ MCPToolSave >> saveImage [
 
 { #category : 'private - saving' }
 MCPToolSave >> snapshot [
-	"Save the image where it is, without quitting."
+	"Save the image where it is, without quitting, and answer the error of a save that failed, or nil."
 
-	^ Smalltalk saveSession
+	| command |
+	command := MCPSaveImageCommand new.
+	command execute.
+	^ command failure
 ]
 
 { #category : 'metadata' }
