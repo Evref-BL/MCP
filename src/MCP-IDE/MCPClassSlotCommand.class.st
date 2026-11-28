@@ -49,14 +49,25 @@ MCPClassSlotCommand >> definesSlotNamed: aSlotName in: aBehavior [
 
 { #category : 'executing' }
 MCPClassSlotCommand >> execute [
-	"A move takes a slot out of a class before it puts it back, a rename hands what a slot holds to a slot of another name, and from Pharo 12 a class that loses a slot is reshaped from its own slot objects, numbered anew before the instances are read through them, so each slot after the one removed takes what the slot before it held. What each slot at or below the class holds is put back under its name once the change is over, or has stopped, in the objects whose class Pharo reshaped: it leaves the others as they were."
+	"A move takes a slot out of a class before it puts it back, a rename hands what a slot holds to a slot of another name, and from Pharo 12 a class that loses a slot is reshaped from its own slot objects, numbered anew before the instances are read through them, so each slot after the one removed takes what the slot before it held. What each slot at or below the class holds is put back under its name once the change is over, or has stopped, in the objects whose class Pharo reshaped: it leaves the others as they were. Pharo's refactorings rename and move a slot by its name, and leave a plain slot where a typed one was, so a typed slot takes back its kind first."
 
-	| behavior layouts |
+	| behavior layouts slotsBefore |
 	behavior := self refactoringBehaviorForClass: self currentClass.
 	layouts := (behavior withAllSubclasses collect: [ :each | each classLayout ]) asIdentitySet.
 	heldValues := self valuesHeldAtOrBelow: behavior.
-	[ self installing: [ self applyToBehavior: behavior ] ] ensure: [ self restoreHeldValuesExceptUnder: layouts ].
+	slotsBefore := self slotsDefinedAtOrBelow: behavior.
+	[
+		self installing: [
+				self applyToBehavior: behavior.
+				self restoreKindsFrom: slotsBefore at: behavior ] ] ensure: [ self restoreHeldValuesExceptUnder: layouts ].
 	^ self currentClass
+]
+
+{ #category : 'private' }
+MCPClassSlotCommand >> hierarchyDefinesSlotNamed: aSlotName inBehavior: aBehavior [
+
+	(aBehavior hasSlotNamed: aSlotName asSymbol) ifTrue: [ ^ true ].
+	^ aBehavior allSubclasses anySatisfy: [ :each | self definesSlotNamed: aSlotName in: each ]
 ]
 
 { #category : 'private' }
@@ -82,6 +93,34 @@ MCPClassSlotCommand >> restoreHeldValuesExceptUnder: someLayouts [
 							holder setIsReadOnlyObject: readOnly ] ] ]
 ]
 
+{ #category : 'private' }
+MCPClassSlotCommand >> restoreKindsFrom: slotsBefore at: aBehavior [
+	"Each slot now plain at or below aBehavior whose slot before the change was typed takes back that slot's kind, and its arguments: the slot its class defined under its former name, or, when the change brought it to that class, the one defined under that name elsewhere at or below aBehavior."
+
+	aBehavior withAllSubclasses do: [ :eachClass |
+			eachClass slots asArray do: [ :slot |
+					slot class == InstanceVariableSlot ifTrue: [
+							(self slotBefore: slot name in: eachClass from: slotsBefore) ifNotNil: [ :before |
+									before class == InstanceVariableSlot ifFalse: [
+											eachClass
+												removeSlot: slot;
+												addSlot: (before copy
+														 name: slot name;
+														 yourself) ] ] ] ] ]
+]
+
+{ #category : 'private' }
+MCPClassSlotCommand >> slotBefore: aSlotName in: aBehavior from: slotsBefore [
+	"The slot that was, before the change, what aBehavior's slot named aSlotName is now: the one aBehavior defined under its former name, else the one some class at or below the changed class defined under it, else nil."
+
+	| formerName own |
+	formerName := self slotNameBeforeChange: aSlotName.
+	own := slotsBefore at: aBehavior name ifAbsent: [ Dictionary new ].
+	(own includesKey: formerName) ifTrue: [ ^ own at: formerName ].
+	slotsBefore do: [ :slots | slots at: formerName ifPresent: [ :slot | ^ slot ] ].
+	^ nil
+]
+
 { #category : 'accessing' }
 MCPClassSlotCommand >> slotName [
 
@@ -99,6 +138,27 @@ MCPClassSlotCommand >> slotNameAfterChange: aSlotName [
 	"The name of the slot that holds after the change what the slot named aSlotName held before it."
 
 	^ aSlotName
+]
+
+{ #category : 'private' }
+MCPClassSlotCommand >> slotNameBeforeChange: aSlotName [
+	"The name of the slot that held before the change what the slot named aSlotName holds after it."
+
+	^ aSlotName
+]
+
+{ #category : 'private' }
+MCPClassSlotCommand >> slotsDefinedAtOrBelow: aBehavior [
+	"Each class at or below aBehavior, by name, with the slots it defines itself, by name."
+
+	| byClass |
+	byClass := Dictionary new.
+	aBehavior withAllSubclasses do: [ :eachClass |
+			| byName |
+			byName := Dictionary new.
+			eachClass slots do: [ :each | byName at: each name put: each ].
+			byClass at: eachClass name put: byName ].
+	^ byClass
 ]
 
 { #category : 'private' }

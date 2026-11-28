@@ -35,7 +35,7 @@ MCPToolCreateClass >> batchSummaryVerb [
 
 { #category : 'private - execution' }
 MCPToolCreateClass >> checkArguments: request [
-	"An entry that is a list written as one string is refused before anything changes, in the arguments whose names the class builder takes as they are: the schema checks only that each entry is a string, and the builder would call the list an invalid slot name, or make a class variable of it. Traits and pools are class names, which MCPImageLookup refuses the same way, and MCPCreateClassCommand refuses a name no new class can take."
+	"An entry that is a list written as one string is refused before anything changes, in the arguments whose names the class builder takes as they are: the schema checks only that each entry is a string, and the builder would call the list an invalid slot name, or make a class variable of it. Traits and pools are class names, which MCPImageLookup refuses the same way, and MCPCreateClassCommand refuses a name no new class can take. A slot definition that defines no slot is refused too."
 
 	{
 		('slots' -> 'a slot name').
@@ -43,7 +43,9 @@ MCPToolCreateClass >> checkArguments: request [
 		('sharedVariables' -> 'a class variable name') } do: [ :argument |
 			(request stringCollectionArgumentNamed: argument key)
 				detect: [ :each | MCPImageLookup isListInOneName: each ]
-				ifFound: [ :list | MCPCommandError signalNameIsAList: list kind: argument value argument: argument key ] ]
+				ifFound: [ :list | MCPCommandError signalNameIsAList: list kind: argument value argument: argument key ] ].
+	#( 'slots' 'classSlots' ) do: [ :each |
+		(request stringCollectionArgumentNamed: each) do: [ :entry | (MCPSlotSpec from: entry) check ] ]
 ]
 
 { #category : 'private - errors' }
@@ -221,16 +223,18 @@ MCPToolCreateClass >> slotNamesOf: aBehavior under: aSuperclassOrNil [
 
 { #category : 'private - errors' }
 MCPToolCreateClass >> slotPatchIn: request named: anArgumentName giving: aBehavior under: aSuperclassOrNil [
-	"The class_update patch of the slots the argument names that aBehavior lacks, counted under aSuperclassOrNil as slotNamesOf:under: counts them, or an empty one when it lacks none. class_update refuses to add a slot that a subclass of aBehavior defines, and pulls it up from there instead, so such a slot is pulled up and any other added."
+	"The class_update patch of the slots the argument gives that aBehavior lacks, counted under aSuperclassOrNil as slotNamesOf:under: counts them, or an empty one when it lacks none. class_update refuses to add a slot that a subclass of aBehavior defines, and pulls it up from there instead, so such a slot is pulled up by name and any other added as the call gives it, its definition included."
 
 	| definedBelow lacked patch |
 	patch := OrderedDictionary new.
-	lacked := self namesIn: request argumentNamed: anArgumentName lackedFrom: (self slotNamesOf: aBehavior under: aSuperclassOrNil).
+	lacked := self slotsIn: request argumentNamed: anArgumentName lackedFrom: (self slotNamesOf: aBehavior under: aSuperclassOrNil).
 	lacked ifEmpty: [ ^ patch ].
 	definedBelow := Set new.
 	aBehavior allSubclassesDo: [ :each | each instVarNames do: [ :name | definedBelow add: name asString ] ].
-	(lacked reject: [ :each | definedBelow includes: each ]) ifNotEmpty: [ :names | patch at: 'add' put: names asArray ].
-	(lacked select: [ :each | definedBelow includes: each ]) ifNotEmpty: [ :names | patch at: 'pullUp' put: names asArray ].
+	(lacked reject: [ :each | definedBelow includes: each name ]) ifNotEmpty: [ :slots |
+		patch at: 'add' put: (slots collect: [ :each | each text ] as: Array) ].
+	(lacked select: [ :each | definedBelow includes: each name ]) ifNotEmpty: [ :slots |
+		patch at: 'pullUp' put: (slots collect: [ :each | each name ] as: Array) ].
 	^ patch
 ]
 
@@ -241,6 +245,22 @@ MCPToolCreateClass >> slotsDefinedBy: aClass alsoIn: aSuperclass [
 	(aSuperclass includesBehavior: aClass) ifTrue: [ ^ #(  ) ].
 	^ ({ aClass } , aClass allSubclasses asArray collect: [ :each |
 		   each name asString -> (self slotNamesOf: each alsoIn: aSuperclass) ]) reject: [ :each | each value isEmpty ]
+]
+
+{ #category : 'private - errors' }
+MCPToolCreateClass >> slotsIn: request argumentNamed: anArgumentName lackedFrom: someNames [
+	"The slots the argument gives, the first of each name and in order, whose names someNames, strings or symbols, does not hold. A definition is the slot of its name."
+
+	| lacked present |
+	present := someNames collect: [ :each | each asString ] as: Set.
+	lacked := OrderedCollection new.
+	(request stringCollectionArgumentNamed: anArgumentName) do: [ :each |
+			| slot |
+			slot := MCPSlotSpec from: each.
+			(present includes: slot name) ifFalse: [
+					present add: slot name.
+					lacked add: slot ] ].
+	^ lacked
 ]
 
 { #category : 'private - arguments' }
@@ -269,8 +289,8 @@ MCPToolCreateClass >> toolSpec [
 			   ((self schemaPropertyNamed: 'tag' type: 'string' description: 'Tag within the package.')
 				    default: '';
 				    yourself).
-			   (self stringArraySchemaNamed: 'slots' description: 'Instance variable names.' itemDescription: 'Slot name.').
-			   (self stringArraySchemaNamed: 'classSlots' description: 'Class-side instance variable names.' itemDescription: 'Slot name.').
+			   (self stringArraySchemaNamed: 'slots' description: 'Instance variables, each a name or a definition such as title => ObservableSlot.' itemDescription: 'Slot name or definition.').
+			   (self stringArraySchemaNamed: 'classSlots' description: 'Class-side instance variables, as slots takes them.' itemDescription: 'Slot name or definition.').
 			   (self
 				    stringArraySchemaNamed: 'traits'
 				    description: 'Traits the class uses, class side included.'
@@ -287,7 +307,7 @@ MCPToolCreateClass >> toolSpec [
 
 { #category : 'private - errors' }
 MCPToolCreateClass >> unlistedNamesOf: aClass in: request [
-	"What aClass has that a list the call gives leaves out: for each such list, in the order class_create takes them, its argument name and those names. A list the call does not give leaves nothing out. class_create gives a class whole, so the caller may mean those to go, while class_update keeps them unless told otherwise."
+	"What aClass has that a list the call gives leaves out: for each such list, in the order class_create takes them, its argument name and those names. A list the call does not give leaves nothing out; a slot definition lists its slot's name. class_create gives a class whole, so the caller may mean those to go, while class_update keeps them unless told otherwise."
 
 	| unlisted |
 	unlisted := OrderedCollection new.
@@ -300,6 +320,8 @@ MCPToolCreateClass >> unlistedNamesOf: aClass in: request [
 			(request hasArgumentNamed: each key) ifTrue: [
 					| listed |
 					listed := (request uniqueStringCollectionArgumentNamed: each key) asSet.
+					(#( 'slots' 'classSlots' ) includes: each key) ifTrue: [
+						listed := listed collect: [ :entry | (MCPSlotSpec from: entry) name ] ].
 					((each value collect: [ :name | name asString ] as: Array) reject: [ :name | listed includes: name ]) ifNotEmpty: [ :names |
 						unlisted add: each key -> names ] ] ].
 	^ unlisted asArray

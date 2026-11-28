@@ -652,6 +652,27 @@ MCPToolClassMutationTest >> testCreateRefusalOfATraitWritesTheUpdateWhenTheCallN
 ]
 
 { #category : 'tests - create' }
+MCPToolClassMutationTest >> testCreateRefusalOfAnExistingClassNamesItsTypedSlotsByName [
+	"A typed slot the class has is not asked for again, and the class_update call the refusal writes adds the definition as given."
+
+	| message |
+	self callToolNamed: 'class_create' withArguments: {
+			(#name -> 'MCPToolClassMutationTestGenerated').
+			(#package -> self generatedPackageName).
+			(#slots -> #( 'title => ObservableSlot' )) } asDictionary.
+	message := (self errorFrom: (self callToolNamed: 'class_create' withArguments: {
+				             (#name -> 'MCPToolClassMutationTestGenerated').
+				             (#package -> self generatedPackageName).
+				             (#slots -> #( '#title => ObservableSlot' 'icon => ObservableSlot' )) } asDictionary)) at: #message.
+	self
+		assert: message
+		equals:
+		'Class MCPToolClassMutationTestGenerated already exists. Change it with class_update {"name":"MCPToolClassMutationTestGenerated","slots":{"add":["icon => ObservableSlot"]}}. class_get shows it.'.
+	self deny: ((self callUpdateWrittenIn: message) at: #isError ifAbsent: [ false ]).
+	self assert: ((self classNamed: 'MCPToolClassMutationTestGenerated') slotNamed: #icon) class name equals: #ObservableSlot
+]
+
+{ #category : 'tests - create' }
 MCPToolClassMutationTest >> testCreateRefusalOfAnExistingClassSaysHowToReachClassUpdate [
 	"class_update is in tools/list, so the refusal gives the call to class_update itself, with the class already named in it, rather than a route through tool_call."
 
@@ -836,6 +857,21 @@ MCPToolClassMutationTest >> testCreateRefusesAListWrittenAsOneName [
 ]
 
 { #category : 'tests - create' }
+MCPToolClassMutationTest >> testCreateRefusesASlotDefinitionNamingNoSlotClass [
+	"A definition is refused before anything is made, saying what is wrong with it and the form it takes."
+
+	| error |
+	error := self errorFrom: (self callToolNamed: 'class_create' withArguments: {
+				          (#name -> 'MCPToolClassMutationTestGenerated').
+				          (#package -> self generatedPackageName).
+				          (#slots -> #( 'title => MCPToolClassMutationTestNoSuchSlot' )) } asDictionary).
+	self assert: (error at: #errorCode) equals: 'InvalidSlotDefinition'.
+	self assert: ((error at: #message) includesSubstring:
+			 'title => MCPToolClassMutationTestNoSuchSlot does not define a slot: MCPToolClassMutationTestNoSuchSlot is no class in the image. A slot definition reads name => SlotClass, its arguments a message to the slot class, as in count => InitializedSlot default: 0.').
+	self deny: (self class environment includesKey: #MCPToolClassMutationTestGenerated)
+]
+
+{ #category : 'tests - create' }
 MCPToolClassMutationTest >> testCreateReturnsStructuredErrorWhenClassAlreadyExists [
 
 	| arguments error result |
@@ -907,6 +943,26 @@ MCPToolClassMutationTest >> testCreateSetsClassComment [
 	self dataFrom: result.
 	createdClass := self classNamed: 'MCPToolClassMutationTestCommented'.
 	self assert: createdClass comment equals: 'Created with a comment.'
+]
+
+{ #category : 'tests - create' }
+MCPToolClassMutationTest >> testCreateTakesSlotDefinitions [
+	"An entry with => defines the slot's kind, its arguments a message to the slot class, and may be written as class_get prints it, with the # and between quotes."
+
+	| createdClass result |
+	result := self callToolNamed: 'class_create' withArguments: {
+			          (#name -> 'MCPToolClassMutationTestGenerated').
+			          (#package -> self generatedPackageName).
+			          (#slots -> #( 'plain' 'title => ObservableSlot' '''#count => InitializedSlot default: 5''' )).
+			          (#classSlots -> #( '#registry => InitializedSlot default: 7' )) } asDictionary.
+	self deny: (self resultIndicatesError: result) description: [ self textFrom: result ].
+	createdClass := self classNamed: 'MCPToolClassMutationTestGenerated'.
+	self assert: (createdClass slots collect: [ :each | each name ] as: Array) equals: #( #plain #title #count ).
+	self
+		assert: (createdClass slots collect: [ :each | each class name ] as: Array)
+		equals: #( #InstanceVariableSlot #ObservableSlot #InitializedSlot ).
+	self assert: ((createdClass slotNamed: #count) instVarNamed: #default) equals: 5.
+	self assert: ((createdClass classSide slotNamed: #registry) instVarNamed: #default) equals: 7
 ]
 
 { #category : 'tests - create' }
@@ -1193,6 +1249,28 @@ MCPToolClassMutationTest >> testUpdateAddsInstanceSlot [
 ]
 
 { #category : 'tests - update' }
+MCPToolClassMutationTest >> testUpdateAddsSlotDefinitions [
+	"An added entry with => defines the slot's kind on either side, its arguments a message to the slot class."
+
+	| result target |
+	self
+		createClassNamed: 'MCPToolClassMutationTestAddSlotTarget'
+		superclassName: 'Object'
+		slots: #( kept )
+		classSlots: #(  ).
+	result := self callToolNamed: 'class_update' withArguments: {
+			          (#name -> 'MCPToolClassMutationTestAddSlotTarget').
+			          (#slots -> (Dictionary with: 'add' -> #( 'count => InitializedSlot default: 5' ))).
+			          (#classSlots -> (Dictionary with: 'add' -> #( '#registry => ObservableSlot' ))) } asDictionary.
+	self deny: (self resultIndicatesError: result) description: [ self textFrom: result ].
+	target := self classNamed: 'MCPToolClassMutationTestAddSlotTarget'.
+	self assert: (target slots collect: [ :each | each name ] as: Array) equals: #( #kept #count ).
+	self assert: (target slotNamed: #count) class name equals: #InitializedSlot.
+	self assert: ((target slotNamed: #count) instVarNamed: #default) equals: 5.
+	self assert: (target classSide slotNamed: #registry) class name equals: #ObservableSlot
+]
+
+{ #category : 'tests - update' }
 MCPToolClassMutationTest >> testUpdateAppliesSeveralChangesInOneCall [
 
 	| data result target |
@@ -1355,6 +1433,62 @@ MCPToolClassMutationTest >> testUpdateForceRemovesASharedVariableInUseAndNamesIt
 	self assert: ((self warningsFrom: result) anySatisfy: [ :each |
 			 each includesSubstring: 'MCPToolClassMutationTestSharedVariableRemovalTarget>>readsAlpha (AlphaShared)' ]).
 	self assert: (self classNamed: 'MCPToolClassMutationTestSharedVariableRemovalTarget') classVarNames isEmpty
+]
+
+{ #category : 'tests - update' }
+MCPToolClassMutationTest >> testUpdateKeepsTheKindOfASlotItMoves [
+	"Pharo's refactorings push a slot down and pull it up by its name, and leave plain slots behind. A typed slot keeps its kind wherever it goes."
+
+	| child result target |
+	target := self
+		          createClassNamed: 'MCPToolClassMutationTestReparentTarget'
+		          superclassName: 'Object'
+		          slots: { ((self classNamed: 'ObservableSlot') named: #title) }
+		          classSlots: #(  ).
+	child := self
+		         createClassNamed: 'MCPToolClassMutationTestReparentChild'
+		         superclassName: 'MCPToolClassMutationTestReparentTarget'
+		         slots: #( plain )
+		         classSlots: #(  ).
+	result := self callToolNamed: 'class_update' withArguments: {
+			          (#name -> 'MCPToolClassMutationTestReparentTarget').
+			          (#slots -> (Dictionary with: 'pushDown' -> #( 'title' ))) } asDictionary.
+	self deny: (self resultIndicatesError: result) description: [ self textFrom: result ].
+	self assert: (child slotNamed: #title) class name equals: #ObservableSlot.
+	self assert: (child slotNamed: #plain) class name equals: #InstanceVariableSlot.
+	result := self callToolNamed: 'class_update' withArguments: {
+			          (#name -> 'MCPToolClassMutationTestReparentTarget').
+			          (#slots -> (Dictionary with: 'pullUp' -> #( 'title' ))) } asDictionary.
+	self deny: (self resultIndicatesError: result) description: [ self textFrom: result ].
+	self assert: (target slotNamed: #title) class name equals: #ObservableSlot
+]
+
+{ #category : 'tests - update' }
+MCPToolClassMutationTest >> testUpdateKeepsTheKindOfASlotItRenames [
+	"Pharo's refactoring renames a slot by its name and leaves a plain slot behind. A typed slot keeps its kind, and its arguments, on either side."
+
+	| result target |
+	self
+		createClassNamed: 'MCPToolClassMutationTestRenameSlotTarget'
+		superclassName: 'Object'
+		slots: {
+				((self classNamed: 'ObservableSlot') named: #title).
+				((MCPToolClassMutationTestSlot named: #count)
+					 default: 5;
+					 yourself) }
+		classSlots: { ((MCPToolClassMutationTestSlot named: #registry)
+				 default: 7;
+				 yourself) }.
+	result := self callToolNamed: 'class_update' withArguments: {
+			          (#name -> 'MCPToolClassMutationTestRenameSlotTarget').
+			          (#slots -> (Dictionary with: 'rename' -> (Dictionary with: 'title' -> 'heading' with: 'count' -> 'total'))).
+			          (#classSlots -> (Dictionary with: 'rename' -> (Dictionary with: 'registry' -> 'cache'))) } asDictionary.
+	self deny: (self resultIndicatesError: result) description: [ self textFrom: result ].
+	target := self classNamed: 'MCPToolClassMutationTestRenameSlotTarget'.
+	self assert: (target slotNamed: #heading) class name equals: #ObservableSlot.
+	self assert: (target slotNamed: #total) class equals: MCPToolClassMutationTestSlot.
+	self assert: (target slotNamed: #total) default equals: 5.
+	self assert: (target classSide slotNamed: #cache) default equals: 7
 ]
 
 { #category : 'tests - planning' }
@@ -1907,6 +2041,24 @@ MCPToolClassMutationTest >> testUpdateRefusesAClassSideName [
 ]
 
 { #category : 'tests - update' }
+MCPToolClassMutationTest >> testUpdateRefusesASlotDefinitionThatIsNoSlot [
+	"A definition that answers no slot is refused, and the class keeps its slots."
+
+	| error target |
+	self
+		createClassNamed: 'MCPToolClassMutationTestAddSlotTarget'
+		superclassName: 'Object'
+		slots: #( kept )
+		classSlots: #(  ).
+	error := self errorFrom: (self callToolNamed: 'class_update' withArguments: {
+				          (#name -> 'MCPToolClassMutationTestAddSlotTarget').
+				          (#slots -> (Dictionary with: 'add' -> #( 'count => Object' ))) } asDictionary).
+	self assert: ((error at: #message) includesSubstring: 'count => Object does not define a slot: Object is no slot class.').
+	target := self classNamed: 'MCPToolClassMutationTestAddSlotTarget'.
+	self assert: (target slots collect: [ :each | each name ] as: Array) equals: #( #kept )
+]
+
+{ #category : 'tests - update' }
 MCPToolClassMutationTest >> testUpdateRefusesASlotPatchItCannotReadNamingTheKeysItTakes [
 	"class_create takes its slots as a list, and a caller that comes from it sends class_update one too. The refusal names the keys of the patch, with the list under the one that adds the slots. A key the patch does not take is refused naming them too, even beside one it takes, rather than dropped."
 
@@ -1945,6 +2097,26 @@ MCPToolClassMutationTest >> testUpdateRefusesASlotTheClassInherits [
 				error := self errorFrom: (self callToolNamed: 'class_update' withArguments: each key).
 				self assert: (error at: #causeClass) equals: 'RBRefactoringError'.
 				self assert: ((error at: #message) endsWith: each value) ]
+]
+
+{ #category : 'tests - update' }
+MCPToolClassMutationTest >> testUpdateRefusesToAddASlotTheHierarchyDefines [
+	"The refactoring's refusal reads the other way round, saying the class does not define the slot; the refusal says it does, as a rename's does."
+
+	| text |
+	self
+		createClassNamed: 'MCPToolClassMutationTestAddSlotTarget'
+		superclassName: 'Object'
+		slots: #( count )
+		classSlots: #(  ).
+	text := self textFrom: (self callToolNamed: 'class_update' withArguments: {
+				         (#name -> 'MCPToolClassMutationTestAddSlotTarget').
+				         (#slots -> (Dictionary with: 'add' -> #( 'count => ObservableSlot' ))) } asDictionary).
+	self assert: (text includesSubstring:
+			 'Failed to add slot count => ObservableSlot to class MCPToolClassMutationTestAddSlotTarget: count is already defined in the class MCPToolClassMutationTestAddSlotTarget or its hierarchy.').
+	self
+		assert: ((self classNamed: 'MCPToolClassMutationTestAddSlotTarget') slotNamed: #count) class name
+		equals: #InstanceVariableSlot
 ]
 
 { #category : 'tests - update' }

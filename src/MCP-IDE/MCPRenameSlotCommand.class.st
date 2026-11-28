@@ -47,13 +47,6 @@ MCPRenameSlotCommand >> applyToBehavior: aBehavior [
 ]
 
 { #category : 'private' }
-MCPRenameSlotCommand >> hierarchyDefinesSlotNamed: aSlotName inBehavior: aBehavior [
-
-	(aBehavior hasSlotNamed: aSlotName asSymbol) ifTrue: [ ^ true ].
-	^ aBehavior allSubclasses anySatisfy: [ :each | self definesSlotNamed: aSlotName in: each ]
-]
-
-{ #category : 'private' }
 MCPRenameSlotCommand >> hierarchyImplementorsOf: aSelector inBehavior: aBehavior [
 	"The classes at or below aBehavior that define aSelector themselves: a method of that name in a subclass reads the slot as well."
 
@@ -139,6 +132,14 @@ MCPRenameSlotCommand >> slotNameAfterChange: aSlotName [
 
 	^ aSlotName = self slotName asSymbol
 		  ifTrue: [ self newSlotName asSymbol ]
+		  ifFalse: [ aSlotName ]
+]
+
+{ #category : 'private' }
+MCPRenameSlotCommand >> slotNameBeforeChange: aSlotName [
+
+	^ aSlotName = self newSlotName asSymbol
+		  ifTrue: [ self slotName asSymbol ]
 		  ifFalse: [ aSlotName ]
 ]
 

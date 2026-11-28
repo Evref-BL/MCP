@@ -41,8 +41,9 @@ MCPCreateClassCommand class >> className: aClassName superclassName: aSuperclass
 
 { #category : 'accessing' }
 MCPCreateClassCommand >> classSlots [
+	"What the class builder takes for each class-side slot asked for: its name, or the slot its definition evaluates to."
 
-	^ classSlots ifNil: [ #(  ) ]
+	^ (classSlots ifNil: [ #(  ) ]) collect: [ :each | (MCPSlotSpec from: each) builderValue ]
 ]
 
 { #category : 'accessing' }
@@ -118,8 +119,9 @@ MCPCreateClassCommand >> sharedVariables: someVariables [
 
 { #category : 'accessing' }
 MCPCreateClassCommand >> slots [
+	"What the class builder takes for each slot asked for: its name, or the slot its definition evaluates to."
 
-	^ slots ifNil: [ #(  ) ]
+	^ (slots ifNil: [ #(  ) ]) collect: [ :each | (MCPSlotSpec from: each) builderValue ]
 ]
 
 { #category : 'accessing' }
