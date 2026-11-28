@@ -55,12 +55,12 @@ MCPRunTestsCommand >> deadlineForTimeoutMilliseconds: milliseconds [
 
 { #category : 'executing' }
 MCPRunTestsCommand >> execute [
-	"Every selection is resolved and checked before the deadline starts, then they run until it."
+	"Every selection is resolved and checked before the deadline starts, then they run until it. They run outside the request that asked for them, which is the caller's: a test sees none, as it sees none run anywhere else."
 
 	| deadline |
 	self validateSelections.
 	deadline := self deadlineForTimeoutMilliseconds: timeoutMilliseconds.
-	^ self runSelectionsUntil: deadline
+	^ MCP outsideAnyRequestDo: [ self runSelectionsUntil: deadline ]
 ]
 
 { #category : 'private - timeout' }

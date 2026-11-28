@@ -1151,6 +1151,19 @@ MCPToolRunTestsTest >> testRunTestsTimeoutReturnsPartialResultsAndUnrunSelection
 	self assert: (resumedData at: #runCount) equals: expectedRunCount
 ]
 
+{ #category : 'tests' }
+MCPToolRunTestsTest >> testTestsRunOutsideTheRequestThatRunsThem [
+	"The request is the caller's, not the tests': a test run by a call sees none, as it sees none run by smalltalkCI, so that what it reads of a request is what it set up itself."
+
+	| summary |
+	summary := MCPRequestId value: 7 during: [
+			           MCPRequestMeta value: { ('progressToken' -> 7) } asDictionary during: [
+					           MCPRequestProtocolVersion
+						           value: '2025-06-18'
+						           during: [ self summaryFrom: (self runTests: { (#classes -> #( 'MCPToolRunTestsRequestTarget' )) }) ] ] ].
+	self assert: summary equals: 'Ran 1 test (1 passed).'
+]
+
 { #category : 'tests - answers' }
 MCPToolRunTestsTest >> testTestsThatReferToTheSameRemovedClassesInAnyOrderShareOneSentence [
 	"Each test's code names the removed classes in its own order: the answer groups the tests by the classes, whatever that order."
