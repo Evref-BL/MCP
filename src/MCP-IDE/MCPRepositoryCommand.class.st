@@ -90,15 +90,18 @@ MCPRepositoryCommand >> directoryOfPackage: anIcePackage in: aRepository writer:
 
 { #category : 'private - export' }
 MCPRepositoryCommand >> exportProjectFileFor: aRepository [
+	"Iceberg writes the project's properties in its own layout. A file that says the same in another keeps its bytes, so a commit carries no change nobody made."
 
-	| project projectFile |
+	| contents project projectFile |
 	project := aRepository workingCopy project.
 	project ifNil: [ ^ self ].
 	project isUnborn ifTrue: [ ^ self ].
 	projectFile := aRepository location asFileReference / '.project'.
+	contents := project contentsString.
+	(self projectFile: projectFile says: contents) ifTrue: [ ^ self ].
 	"A write stream on an existing file starts at its beginning and keeps whatever a shorter contents leaves past its end."
 	projectFile ensureDelete.
-	projectFile binaryWriteStreamDo: [ :stream | stream nextPutAll: project contentsString ]
+	projectFile binaryWriteStreamDo: [ :stream | stream nextPutAll: contents ]
 ]
 
 { #category : 'private - git' }
@@ -166,6 +169,16 @@ MCPRepositoryCommand >> normalizedSystemStatusFrom: anInteger [
 
 	(anInteger isInteger and: [ anInteger > 255 ]) ifTrue: [ ^ anInteger bitShift: -8 ].
 	^ anInteger
+]
+
+{ #category : 'private - export' }
+MCPRepositoryCommand >> projectFile: aFileReference says: contents [
+	"Whether the file parses to what contents says, in whatever layout. A file that does not parse says nothing."
+
+	aFileReference exists ifFalse: [ ^ false ].
+	^ [ (STON fromString: aFileReference contents) = (STON fromString: contents asByteArray utf8Decoded) ]
+		  on: Error
+		  do: [ false ]
 ]
 
 { #category : 'iceberg state' }
