@@ -23,9 +23,11 @@ MCPToolReloadRepository >> additionalKeywords [
 ]
 
 { #category : 'private - results' }
-MCPToolReloadRepository >> dataForPackageNames: packageNames [
+MCPToolReloadRepository >> dataForPackageNames: packageNames removedNames: removedNames [
 
-	^ self dataKeepingNonEmpty: { (#packages -> packageNames asArray) }
+	^ self dataKeepingNonEmpty: {
+			  (#packages -> packageNames asArray).
+			  (#removed -> removedNames) }
 ]
 
 { #category : 'private - errors' }
@@ -38,7 +40,7 @@ MCPToolReloadRepository >> failureSummaryPrefixFor: request [
 MCPToolReloadRepository >> mutateWith: request [
 	"Load the packages the image has from the checkout's files, replacing what the image holds of them, and adopt the HEAD commit."
 
-	| packageNames repository |
+	| packageNames removedNames repository |
 	^ self
 		  executeOperationFor: request
 		  work: [
@@ -46,12 +48,40 @@ MCPToolReloadRepository >> mutateWith: request [
 				  repository := self repositoryFor: request.
 				  steps := MCPRepositoryCommand new.
 				  packageNames := steps sortedStringsFrom: (repository workingCopy loadedPackages collect: [ :each | each name ]).
-				  steps loadLoadedPackagesFromDiskIn: repository ]
+				  removedNames := self namesOfRemovedDefinitions: (steps loadLoadedPackagesFromDiskIn: repository) ]
 		  successResult: [ :warnings |
 				  self
-					  successResultText: (self summaryForReloadOf: repository packageNames: packageNames)
-					  data: (self dataForPackageNames: packageNames)
+					  successResultText: (self summaryForReloadOf: repository packageNames: packageNames) , (self removalNoteFor: removedNames)
+					  data: (self dataForPackageNames: packageNames removedNames: removedNames)
 					  warnings: warnings ]
+]
+
+{ #category : 'private - results' }
+MCPToolReloadRepository >> namesOfRemovedDefinitions: definitions [
+	"The classes, traits and methods reload removed: a method as Class>>selector, a class-side one as Class class>>selector. A method of a removed class goes with its class, unnamed."
+
+	| classNames methodNames |
+	classNames := (definitions select: [ :each | each isKindOf: MCClassDefinition ] thenCollect: [ :each | each className asString ])
+		              asSet.
+	methodNames := definitions
+		               select: [ :each | each isMethodDefinition and: [ (classNames includes: each className asString) not ] ]
+		               thenCollect: [ :each |
+				               String streamContents: [ :stream |
+						               stream << each className.
+						               each classIsMeta ifTrue: [ stream << ' class' ].
+						               stream << '>>' << each selector ] ].
+	^ (classNames asArray , methodNames asArray) sort
+]
+
+{ #category : 'private - results' }
+MCPToolReloadRepository >> removalNoteFor: removedNames [
+	"Reload removes what the image holds and the files do not; say how much."
+
+	removedNames ifEmpty: [ ^ '' ].
+	^ String streamContents: [ :stream |
+			  stream << ' It removed ' << removedNames size printString << (removedNames size = 1
+				   ifTrue: [ ' definition' ]
+				   ifFalse: [ ' definitions' ]) << ' the files do not hold.' ]
 ]
 
 { #category : 'private - results' }

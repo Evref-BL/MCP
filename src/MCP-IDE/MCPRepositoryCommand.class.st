@@ -76,10 +76,11 @@ MCPRepositoryCommand >> declaredSourceFormatFor: aRepository [
 
 { #category : 'private - loading' }
 MCPRepositoryCommand >> definitionsAbsentFrom: expectedSnapshot inPackage: aPackage [
+	"What the image holds of the package and the files do not define. A definition is known by what it defines, its description, as Monticello's patches know it: a class definition's hash disagrees with its equality when the image and the files order its variables differently."
 
-	| expectedDefinitions |
-	expectedDefinitions := expectedSnapshot definitions asSet.
-	^ aPackage snapshot definitions reject: [ :definition | expectedDefinitions includes: definition ]
+	| expectedDescriptions |
+	expectedDescriptions := expectedSnapshot definitions collect: [ :each | each description ] as: Set.
+	^ aPackage snapshot definitions reject: [ :definition | expectedDescriptions includes: definition description ]
 ]
 
 { #category : 'private - paths' }
@@ -127,41 +128,47 @@ MCPRepositoryCommand >> gitCommandStringFor: arguments in: aRepository outputFil
 
 { #category : 'loading' }
 MCPRepositoryCommand >> loadLoadedPackagesFromDiskIn: aRepository [
+	"Load the packages the image has from the checkout's files, and answer the definitions removed because the files do not define them."
 
 	| writerClass |
 	writerClass := self sourceWriterClassFor: aRepository.
-	self withoutLeavingFiletreeMarkerIn: (self repositorySourceDirectoryFor: aRepository) do: [
-		self
-			loadLoadedPackagesFromSource: (self sourceRepositoryFor: aRepository writer: writerClass)
-			in: aRepository
-			writer: writerClass ]
+	^ self withoutLeavingFiletreeMarkerIn: (self repositorySourceDirectoryFor: aRepository) do: [
+		  self
+			  loadLoadedPackagesFromSource: (self sourceRepositoryFor: aRepository writer: writerClass)
+			  in: aRepository
+			  writer: writerClass ]
 ]
 
 { #category : 'private - loading' }
 MCPRepositoryCommand >> loadLoadedPackagesFromSource: sourceRepository in: aRepository writer: aWriterClass [
+	"Load the packages the image has from the checkout, adopt its HEAD, and answer the definitions removed because the files do not define them."
 
-	| missing versionsByName |
+	| missing removed versionsByName |
 	versionsByName := OrderedDictionary new.
 	aRepository workingCopy loadedPackages do: [ :package |
 		versionsByName at: package name put: (self versionIn: sourceRepository for: package writer: aWriterClass) ].
 	missing := versionsByName associations select: [ :each | each value isNil ] thenCollect: [ :each | each key ].
 	missing ifNotEmpty: [ self signalMissingSourceForPackageNames: missing asArray in: aRepository writer: aWriterClass ].
-	self loadVersionsReplacingImageChanges: versionsByName values asArray.
-	self adoptHeadCommit: aRepository headCommit for: aRepository
+	removed := self loadVersionsReplacingImageChanges: versionsByName values asArray.
+	self adoptHeadCommit: aRepository headCommit for: aRepository.
+	^ removed
 ]
 
 { #category : 'private - loading' }
 MCPRepositoryCommand >> loadVersionsReplacingImageChanges: versions [
+	"Load the versions over what the image holds, and answer what the image held of their packages and their files do not define, which loading them removes."
 
-	| loader |
-	versions ifEmpty: [ ^ self ].
+	| absent loader |
+	versions ifEmpty: [ ^ #(  ) ].
+	absent := versions flatCollect: [ :version | self definitionsAbsentFrom: version snapshot inPackage: version package ].
 	loader := versions size > 1
 		          ifTrue: [ MCMultiPackageLoader new ]
 		          ifFalse: [ MCPackageLoader new ].
 	versions do: [ :version | loader updatePackage: version package withSnapshot: version snapshot ].
 	loader load.
 	self unloadDefinitionsAbsentFromLoadedVersions: versions.
-	versions do: [ :version | version workingCopy loaded: version ]
+	versions do: [ :version | version workingCopy loaded: version ].
+	^ absent
 ]
 
 { #category : 'private - git' }
