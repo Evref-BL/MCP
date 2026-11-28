@@ -3,7 +3,7 @@ Creates or attaches a repository, for repository_create and repository_attach.
 
 execute starts a repository with no history where nothing is yet: Iceberg's creator makes a location that does not exist; a directory that holds no file gets git init; and that directory, like a Git repository with no commit that holds no file, is then registered as attach registers a checkout, with a source directory made for it. Before writing anything it refuses a relative location, a name or location already registered, a package the image lacks, and any other location.
 
-attach registers an existing Git checkout as it is, without writing to it, after the first two refusals and those of a location that does not exist or is no Git root.
+attach registers an existing Git checkout as it is, without writing to it, after the first two refusals and those of a location that does not exist or is no Git root. The registrations of its name that have no checkout, as a load from a remote leaves, do not refuse it: it takes their place, and replacedRepositories names them.
 
 Each adds the requested packages to the repository and answers it.
 "
@@ -16,7 +16,8 @@ Class {
 		'subdirectory',
 		'packageNames',
 		'verb',
-		'locationState'
+		'locationState',
+		'replacedRepositories'
 	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
@@ -63,17 +64,20 @@ MCPCreateRepositoryCommand >> addRequestedPackagesTo: aRepository [
 
 { #category : 'executing' }
 MCPCreateRepositoryCommand >> attach [
-	"Register the existing checkout at the location as it is, without writing to it, and give it its packages; answer the repository."
+	"Register the existing checkout at the location as it is, without writing to it, and give it its packages; answer the repository. It takes the place of the registrations of its name that have no checkout, once nothing refuses it."
 
-	| repository |
+	| checkoutLocation repository |
 	verb := 'attach'.
 	self refuseRelativeLocation.
+	replacedRepositories := IceRepository repositories select: [ :each | each name asString = name and: [ each mcpHasCheckout not ] ].
 	self refuseRegisteredNameOrLocation.
-	repository := self registerCheckoutAt: self existingCheckoutLocation during: [ :each |
+	checkoutLocation := self existingCheckoutLocation.
+	repository := self registerCheckoutAt: checkoutLocation during: [ :each |
 			              subdirectory ifNotNil: [ :value |
 					              self setSubdirectory: value on: each.
 					              "A checkout without .project had no source directory to read its packages from until now."
-					              each workingCopy refreshPackages ] ].
+					              each workingCopy refreshPackages ].
+			              replacedRepositories do: [ :replaced | replaced forget ] ].
 	self addRequestedPackagesTo: repository.
 	^ repository
 ]
@@ -176,7 +180,8 @@ MCPCreateRepositoryCommand >> initializeName: aName location: aLocation subdirec
 	name := aName.
 	location := aLocation.
 	subdirectory := aSubdirectory.
-	packageNames := somePackageNames
+	packageNames := somePackageNames.
+	replacedRepositories := #(  )
 ]
 
 { #category : 'private - location' }
@@ -246,10 +251,10 @@ MCPCreateRepositoryCommand >> refusePackagesNotInImage [
 
 { #category : 'private - signaling' }
 MCPCreateRepositoryCommand >> refuseRegisteredNameOrLocation [
-	"One name, or one location, would name two repositories."
+	"One name, or one location, would name two repositories. A registration attach takes the place of names none."
 
 	| matches |
-	matches := self matchingRegisteredRepositories.
+	matches := self matchingRegisteredRepositories reject: [ :each | replacedRepositories includes: each ].
 	matches ifEmpty: [ ^ self ].
 	matches
 		detect: [ :each | each name asString = name ]
@@ -295,6 +300,13 @@ MCPCreateRepositoryCommand >> registerEmptyCheckoutAt: aLocation [
 	^ self registerCheckoutAt: aLocation during: [ :repository |
 			  self setSubdirectory: (subdirectory ifNil: [ '' ]) on: repository.
 			  (self repositorySourceDirectoryFor: repository) ensureCreateDirectory ]
+]
+
+{ #category : 'accessing' }
+MCPCreateRepositoryCommand >> replacedRepositories [
+	"The registrations of its name, with no checkout, that attach took the place of."
+
+	^ replacedRepositories
 ]
 
 { #category : 'accessing' }
