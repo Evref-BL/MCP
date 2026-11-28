@@ -756,6 +756,26 @@ MCPToolEvaluateTest >> testEvaluateSaysWhenPrintingTheValueFailed [
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateSeesAnExceptionSignalledInASave [
+	"From Pharo 14 on, a save that failed signals an unhandled error out of SessionManager>>snapshot:andQuit:, before the startup actions that restart MCP's listener; evaluate runs them before the error unwinds. Neither context runs, so nothing is saved."
+
+	| command save signaler |
+	command := MCPEvaluateCommand code: 'Smalltalk saveSession' timeLimit: 1 previewLimit: 100.
+	save := Context
+		        sender: nil
+		        receiver: SessionManager default
+		        method: SessionManager >> #snapshot:andQuit:
+		        arguments: #( true false ).
+	signaler := Context
+		            sender: save
+		            receiver: Error new
+		            method: Exception >> #raiseUnhandledError
+		            arguments: #(  ).
+	self assert: (command isSavingIn: signaler).
+	self deny: (command isSavingIn: thisContext)
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateStackAndMemoryStopsSayWhy [
 	"Each early stop names what the code passed and how far, and the stack's names what runs that deep."
 

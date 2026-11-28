@@ -136,6 +136,7 @@ MCPEvaluateCommand >> evaluate [
 		          do: [ :error |
 				          (error isKindOf: Notification) ifTrue: [ self resumeNotification: error collectingWarningInto: warningDescriptions ].
 				          error mcpSyntaxNotice ifNotNil: [ :syntaxNotice | ^ self syntaxFailureFor: syntaxNotice ].
+				          self restartWhatASaveStoppedBefore: error.
 				          ^ self runtimeFailureFor: error ].
 	notice ifNotNil: [ ^ self syntaxFailureFor: notice ].
 	[ self resultDataFor: result ]
@@ -232,9 +233,14 @@ MCPEvaluateCommand >> initializeCode: aString timeLimit: seconds previewLimit: a
 MCPEvaluateCommand >> isSaving: aProcess [
 	"A save restarts the MCP listener in the process that asked for it, after the snapshot. Stopped in between, the image would be left without its listener, so a save runs to its end, however long."
 
-	| top |
-	top := aProcess suspendedContext ifNil: [ ^ false ].
-	^ (top stackOfSize: self savingFrameLimit) anySatisfy: [ :each | each method == (SessionManager >> #snapshot:andQuit:) ]
+	^ aProcess suspendedContext ifNil: [ false ] ifNotNil: [ :top | self isSavingIn: top ]
+]
+
+{ #category : 'private' }
+MCPEvaluateCommand >> isSavingIn: aContext [
+	"Whether aContext runs within a save, as deep as a save is looked for."
+
+	^ (aContext stackOfSize: self savingFrameLimit) anySatisfy: [ :each | each method == (SessionManager >> #snapshot:andQuit:) ]
 ]
 
 { #category : 'testing' }
@@ -302,6 +308,14 @@ MCPEvaluateCommand >> printFailureFor: anError [
 	anError mcpAddToolErrorDetailsTo: failureDetails.
 	self noteTranscript.
 	ending := #printFailure
+]
+
+{ #category : 'private' }
+MCPEvaluateCommand >> restartWhatASaveStoppedBefore: anException [
+	"An exception that unwinds out of a save skips what the save left to the process that asked for it, restarting MCP's listener among the rest; from Pharo 14 on, a save that fails signals one. That runs before it unwinds."
+
+	anException mcpSignalerContext ifNotNil: [ :context |
+		(self isSavingIn: context) ifTrue: [ MCPSaveImageCommand restartWhatASaveStopped ] ]
 ]
 
 { #category : 'private' }
