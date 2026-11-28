@@ -86,9 +86,12 @@ MCPToolUpdateClass >> applyUpdate: plan of: request [
 
 { #category : 'private - execution' }
 MCPToolUpdateClass >> checkArguments: request [
-	"Foo class is refused before anything is planned: read as Foo, it would change the class instead of its class side."
+	"Foo class is refused before anything is planned: read as Foo, it would change the class instead of its class side. So is a slot definition that defines no slot, since the changes before its own would already be made."
 
-	MCPImageLookup wholeClassName: (request stringArgumentNamed: 'name') for: 'class_update'
+	MCPImageLookup wholeClassName: (request stringArgumentNamed: 'name') for: 'class_update'.
+	#( 'slots' 'classSlots' ) do: [ :each |
+			(MCPSlotDelta fromRequest: request named: each) ifNotNil: [ :delta |
+				delta added do: [ :entry | (MCPSlotSpec from: entry) check ] ] ]
 ]
 
 { #category : 'private - errors' }
@@ -539,7 +542,7 @@ MCPToolUpdateClass >> slotDeltaSchemaPropertyNamed: aName describedAs: aDescript
 		   additionalProperties: false;
 		   yourself)
 		  properties: {
-				  (self stringArraySchemaNamed: 'add' description: 'Slots to add.' itemDescription: 'Slot name.').
+				  (self stringArraySchemaNamed: 'add' description: 'Slots to add, each a name or a definition such as title => ObservableSlot.' itemDescription: 'Slot name or definition.').
 				  (self stringArraySchemaNamed: 'remove' description: 'Slots to remove.' itemDescription: 'Slot name.').
 				  (MCPStructureProperties new
 					   name: 'rename';

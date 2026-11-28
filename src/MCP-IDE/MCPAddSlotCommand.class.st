@@ -21,6 +21,17 @@ MCPAddSlotCommand class >> className: aClassName slotName: aSlotName classSide: 
 
 { #category : 'private' }
 MCPAddSlotCommand >> applyToBehavior: aBehavior [
+	"The refactoring takes a name and adds a plain slot. A name the hierarchy already uses is refused first, as a rename refuses it: the refactoring's own refusal reads the other way round. A definition, checked first too, then gives that slot, which holds nothing yet, its kind."
 
-	(RBAddInstanceVariableRefactoring variable: self slotName class: aBehavior) execute
+	| definition slot |
+	definition := MCPSlotSpec from: self slotName.
+	definition isDefinition ifTrue: [ slot := definition slot ].
+	(self hierarchyDefinesSlotNamed: definition name inBehavior: aBehavior) ifTrue: [
+			RBRefactoringError signal: (String streamContents: [ :stream |
+					 stream << definition name << ' is already defined in the class ' << self className << ' or its hierarchy.' ]) ].
+	(RBAddInstanceVariableRefactoring variable: definition name class: aBehavior) execute.
+	slot ifNil: [ ^ self ].
+	aBehavior
+		removeSlot: (aBehavior slotNamed: slot name);
+		addSlot: slot
 ]
