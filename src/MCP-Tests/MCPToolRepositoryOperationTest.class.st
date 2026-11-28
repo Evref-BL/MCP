@@ -1772,6 +1772,30 @@ MCPToolRepositoryOperationTest >> testExportKeepsTheMarkOfAChangeHeadLacks [
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportLeavesAProjectFileSayingTheSameAlone [
+	"Iceberg writes .project in its own layout. A file that says the same in another, as its project wrote it, keeps its bytes, so a commit carries no change nobody made."
+
+	| compact location packageName repositoryName result |
+	repositoryName := 'MCP Export Same Project File Test'.
+	packageName := 'MCPToolRepositoryOperationSameProjectPackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestExportSameProjectFile'.
+	compact := '{ ''srcDirectory'' : ''src'' }' , String lf.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationSameProjectClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self
+						createRepositoryNamed: repositoryName
+						location: location
+						subdirectory: 'src'
+						packages: { packageName }.
+					self exportRepositoryNamed: repositoryName.
+					(location / '.project') ensureDelete.
+					location / '.project' writeStreamDo: [ :stream | stream nextPutAll: compact ].
+					result := self exportRepositoryNamed: repositoryName.
+					self assert: (location / '.project') contents equals: compact.
+					self deny: (((self dataFrom: result) at: #written ifAbsent: [ #(  ) ]) includes: '.project') ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testExportLeavesOutFilesItDidNotWrite [
 	"Files written by hand are what git sees, not what export wrote: they are left uncommitted, and no directory is read as a package."
 
