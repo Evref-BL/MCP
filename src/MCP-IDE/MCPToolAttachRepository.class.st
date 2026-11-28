@@ -26,12 +26,13 @@ MCPToolAttachRepository >> failureSummaryPrefixFor: request [
 MCPToolAttachRepository >> mutateWith: request [
 	"Register the checkout and give it packages."
 
-	| packageWarnings repository summary |
+	| creation packageWarnings repository summary |
+	creation := self creationFor: request.
 	^ self
 		  executeOperationFor: request
 		  work: [
-				  repository := (self creationFor: request) attach.
-				  summary := self summaryForAttaching: repository.
+				  repository := creation attach.
+				  summary := (self summaryForAttaching: repository) , (self replacementNoteFor: creation replacedRepositories).
 				  packageWarnings := (self registrationWarningsFor: repository withoutPackages: (String streamContents: [ :stream |
 						                       stream << 'Repository ' << repository name
 						                       << ' has no packages; repository_update addPackages adds them.' ]))
@@ -41,6 +42,23 @@ MCPToolAttachRepository >> mutateWith: request [
 					                      inNeitherImageNorCheckoutOf: repository) ]
 		  successResult: [ :warnings |
 		  self successResultText: summary data: (self dataForPackagesOf: repository) warnings: warnings , packageWarnings ]
+]
+
+{ #category : 'private - results' }
+MCPToolAttachRepository >> replacementNoteFor: replacedRepositories [
+	"Say which registrations of its name, with no checkout, the attached checkout took the place of."
+
+	replacedRepositories ifEmpty: [ ^ '' ].
+	^ String streamContents: [ :stream |
+			  replacedRepositories size = 1
+				  ifTrue: [
+						  stream << ' It takes the place of the registration of that name, '.
+						  replacedRepositories anyOne location
+							  ifNil: [ stream << 'which had no location.' ]
+							  ifNotNil: [ :aReference | stream << 'whose location, ' << aReference pathString << ', held nothing.' ] ]
+				  ifFalse: [
+						  stream << ' It takes the place of the ' << replacedRepositories size printString
+						  << ' registrations of that name, which had no checkout.' ] ]
 ]
 
 { #category : 'private - errors' }

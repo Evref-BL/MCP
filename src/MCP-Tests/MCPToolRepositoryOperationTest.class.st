@@ -597,22 +597,52 @@ MCPToolRepositoryOperationTest >> testAttachRegistersACheckoutAndSaysWhereItsHea
 
 { #category : 'tests' }
 MCPToolRepositoryOperationTest >> testAttachReportsDuplicateRepository [
+	"A registration of that name with a checkout keeps the name."
 
 	| location repository repositoryName result |
 	repositoryName := 'MCP Attach Duplicate Test Repository'.
 	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAttachDuplicate'.
-	repository := self newRepositoryNamed: repositoryName location: location packageNames: #(  ).
-	self withRegisteredRepository: repository do: [
-			result := self callToolNamed: 'repository_attach' withArguments: {
-					          (#repository -> repositoryName).
-					          (#location -> location pathString) } asDictionary.
-			self assert: (self resultIndicatesError: result).
-			self
-				assert: (self summaryFrom: result)
-				equals:
-					('Cannot attach repository {1}: a repository of that name is already registered, at {2}. Choose another name.' format: {
-							 repositoryName.
-							 location pathString }) ]
+	self withCleanRepositoryNamed: repositoryName location: location do: [
+			self shellCommand: 'git init --initial-branch=main ' , (self shellQuote: location pathString).
+			repository := self newRepositoryNamed: repositoryName location: location packageNames: #(  ).
+			self withRegisteredRepository: repository do: [
+					result := self callToolNamed: 'repository_attach' withArguments: {
+							          (#repository -> repositoryName).
+							          (#location -> location pathString) } asDictionary.
+					self assert: (self resultIndicatesError: result).
+					self
+						assert: (self summaryFrom: result)
+						equals:
+							('Cannot attach repository {1}: a repository of that name is already registered, at {2}. Choose another name.' format: {
+									 repositoryName.
+									 location pathString }) ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAttachTakesOverARegistrationWithoutCheckout [
+	"A load from a remote registers its project with no location. Attaching a clone under that name takes that registration's place, and the repository it leaves lists its changes."
+
+	| location packageName registered repositoryName result |
+	repositoryName := 'MCP Attach Takes Over Test'.
+	packageName := 'MCPToolRepositoryOperationTakeOverPackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAttachTakesOver'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationTakeOverClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self commitCheckoutNamed: repositoryName at: location holding: packageName.
+					IceLibgitRepository new
+						name: repositoryName;
+						register.
+					result := self callToolNamed: 'repository_attach' withArguments: {
+							          (#repository -> repositoryName).
+							          (#location -> location pathString) } asDictionary.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					self assert:
+						((self summaryFrom: result) endsWith: ' It takes the place of the registration of that name, which had no location.').
+					registered := IceRepository repositories select: [ :each | each name = repositoryName ].
+					self assert: registered size equals: 1.
+					self assert: registered anyOne mcpLocationString equals: location pathString.
+					result := self callToolNamed: 'repository_change_list' withArguments: { (#repository -> repositoryName) } asDictionary.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result) ] ]
 ]
 
 { #category : 'tests' }
@@ -2311,6 +2341,42 @@ MCPToolRepositoryOperationTest >> testRepositoryToolsAreDiscoverableWithExpected
 			self assert: tool defaultExposure equals: 'static'.
 			self assert: (self toolRegistry advertisedToolNames includes: toolName).
 			self assert: (metadataByName at: toolName) keys asSet equals: #( name description ) asSet ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testRepositoryToolsRefuseARegistrationWithoutCheckout [
+	"A load from a remote registers its project with no location, and a deleted checkout leaves a location holding nothing. Each tool acting on the repository says it has no checkout, and how to give it one."
+
+	| gone repositoryName |
+	repositoryName := 'MCP No Checkout Test'.
+	gone := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestNoCheckout'.
+	self withCleanRepositoryNamed: repositoryName location: gone do: [
+			{
+				nil.
+				gone } do: [ :registeredLocation |
+					| expected repository |
+					self removeRegisteredRepositoriesNamed: repositoryName.
+					repository := IceLibgitRepository new name: repositoryName.
+					registeredLocation ifNotNil: [ repository location: registeredLocation ].
+					repository register.
+					expected := registeredLocation
+						            ifNil: [ 'Repository {1} has no checkout: it is registered with no location.' ]
+						            ifNotNil: [ 'Repository {1} has no checkout: nothing is at {2}.' ].
+					expected := (expected format: {
+							             repositoryName.
+							             gone pathString }) , ' repository_attach registers a clone of it under the same name, in its place.'.
+					{
+						('repository_change_list' -> #(  )).
+						('repository_export' -> #(  )).
+						('repository_commit' -> { (#message -> 'Commit') }).
+						('repository_head_adopt' -> #(  )).
+						('repository_change_discard' -> #(  )).
+						('repository_reload' -> #(  )).
+						('repository_update' -> { (#subdirectory -> 'src') }) } do: [ :call |
+							| result |
+							result := self callToolNamed: call key withArguments: ({ (#repository -> repositoryName) } , call value) asDictionary.
+							self assert: (self resultIndicatesError: result) description: call key.
+							self assert: ((self summaryFrom: result) endsWith: expected) description: call key , ': ' , (self summaryFrom: result) ] ] ]
 ]
 
 { #category : 'tests' }

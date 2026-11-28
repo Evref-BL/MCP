@@ -193,9 +193,12 @@ MCPToolRepositoryOperation >> registrationWarningsFor: aRepository withoutPackag
 
 { #category : 'private - repository' }
 MCPToolRepositoryOperation >> repositoryFor: request [
-	"The registered repository the call names."
+	"The registered repository the call names, refused when it has no checkout to read or write."
 
-	^ (self repositoryReferenceFor: request) repository
+	| repository |
+	repository := (self repositoryReferenceFor: request) repository.
+	repository mcpHasCheckout ifFalse: [ self signalNoCheckoutFor: repository ].
+	^ repository
 ]
 
 { #category : 'private - repository' }
@@ -230,6 +233,23 @@ MCPToolRepositoryOperation >> shortCommitId: aCommitId [
 	"The first seven characters, as git log --oneline names a commit."
 
 	^ aCommitId first: (7 min: aCommitId size)
+]
+
+{ #category : 'private - errors' }
+MCPToolRepositoryOperation >> signalNoCheckoutFor: aRepository [
+	"A load from a remote registers its project with no location, and a deleted checkout leaves a location holding nothing. Attaching a clone gives the name a checkout."
+
+	MCPCommandError
+		signalErrorCode: #RepositoryCheckoutMissing
+		message: (String streamContents: [ :stream |
+					 stream << 'Repository ' << aRepository name << ' has no checkout: '.
+					 aRepository location
+						 ifNil: [ stream << 'it is registered with no location' ]
+						 ifNotNil: [ :aReference | stream << 'nothing is at ' << aReference pathString ].
+					 stream << '. repository_attach registers a clone of it under the same name, in its place.' ])
+		details: {
+				(#repository -> aRepository name asString).
+				(#location -> aRepository mcpLocationString) } asDictionary
 ]
 
 { #category : 'private - results' }
