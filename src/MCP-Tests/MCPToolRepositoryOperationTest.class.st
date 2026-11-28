@@ -2195,6 +2195,34 @@ MCPToolRepositoryOperationTest >> testReloadAnswersBranchAndPackages [
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testReloadKeepsAClassWithASharedPoolAndASharedVariable [
+	"The image lists a class's shared pool before its shared variables, and Tonel reads them the other way round: Monticello's two definitions are equal and hash apart. Reload removes only what the files do not define, so the class stays."
+
+	| className location packageName repositoryName result |
+	repositoryName := 'MCP Reload Shared Pool Test'.
+	packageName := 'MCPToolRepositoryOperationReloadPoolPackage'.
+	className := 'MCPToolRepositoryOperationReloadPoolClass'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestReloadSharedPool'.
+	self withExportPackageNamed: packageName className: className do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self callToolNamed: 'class_update' withArguments: {
+							(#name -> className).
+							(#sharedVariables -> #( 'Shared' )).
+							(#sharedPools -> #( 'ChronologyConstants' )) } asDictionary.
+					self
+						createRepositoryNamed: repositoryName
+						location: location
+						subdirectory: 'src'
+						packages: { packageName }.
+					self exportRepositoryNamed: repositoryName.
+					self commitRepositoryNamed: repositoryName message: 'Hold the package'.
+					result := self callToolNamed: 'repository_reload' withArguments: { (#repository -> repositoryName) } asDictionary.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					self assert: (self class environment includesKey: className asSymbol).
+					self deny: ((self dataFrom: result) includesKey: #removed) ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testReloadMarksAPackageWhoseFilesHeadLacks [
 	"Reloading files git has not committed leaves the image equal to the files and different from HEAD, which Iceberg marks."
 
@@ -2218,6 +2246,40 @@ MCPToolRepositoryOperationTest >> testReloadMarksAPackageWhoseFilesHeadLacks [
 					repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
 					self assert: ((self classNamed: className) includesSelector: #probe).
 					self assert: (repository modifiedPackages collect: [ :each | each name ] as: Array) equals: { packageName } ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testReloadNamesWhatItRemoved [
+	"Reload removes what the image holds and the files do not, and names it. A method of a removed class goes with its class, unnamed."
+
+	| className extraClassName location packageName repositoryName result |
+	repositoryName := 'MCP Reload Names Removed Test'.
+	packageName := 'MCPToolRepositoryOperationReloadRemovedPackage'.
+	className := 'MCPToolRepositoryOperationReloadRemovedClass'.
+	extraClassName := 'MCPToolRepositoryOperationReloadRemovedExtraClass'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestReloadNamesRemoved'.
+	self withExportPackageNamed: packageName className: className do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self
+						createRepositoryNamed: repositoryName
+						location: location
+						subdirectory: 'src'
+						packages: { packageName }.
+					self exportRepositoryNamed: repositoryName.
+					self commitRepositoryNamed: repositoryName message: 'Hold the package'.
+					(self classNamed: className) compile: 'probe ^ 1' classified: 'probing'.
+					(self classNamed: className) class compile: 'classProbe ^ 2' classified: 'probing'.
+					self createClassNamed: extraClassName inPackageNamed: packageName.
+					(self classNamed: extraClassName) compile: 'extraProbe ^ 3' classified: 'probing'.
+					result := self callToolNamed: 'repository_reload' withArguments: { (#repository -> repositoryName) } asDictionary.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					self assert: ((self summaryFrom: result) endsWith: ' It removed 3 definitions the files do not hold.').
+					self assert: ((self dataFrom: result) at: #removed) asArray equals: {
+							(className , ' class>>classProbe').
+							(className , '>>probe').
+							extraClassName }.
+					self deny: ((self classNamed: className) includesSelector: #probe).
+					self deny: (self class environment includesKey: extraClassName asSymbol) ] ]
 ]
 
 { #category : 'tests' }

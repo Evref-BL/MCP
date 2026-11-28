@@ -253,10 +253,11 @@ MCPRepositorySpecTest >> testReloadDataNamesThePackages [
 
 	| reloadData tool |
 	tool := MCPToolReloadRepository new.
-	reloadData := tool dataForPackageNames: #( 'MCP' 'MCP-Tests' ).
+	reloadData := tool dataForPackageNames: #( 'MCP' 'MCP-Tests' ) removedNames: #(  ).
 	self assert: reloadData keys asSet equals: #( packages ) asSet.
 	self assert: (reloadData at: #packages) equals: #( 'MCP' 'MCP-Tests' ).
-	self assert: (tool dataForPackageNames: #(  )) isEmpty
+	self assert: ((tool dataForPackageNames: #( 'MCP' ) removedNames: #( 'MCP>>probe' )) at: #removed) equals: #( 'MCP>>probe' ).
+	self assert: (tool dataForPackageNames: #(  ) removedNames: #(  )) isEmpty
 ]
 
 { #category : 'tests' }
