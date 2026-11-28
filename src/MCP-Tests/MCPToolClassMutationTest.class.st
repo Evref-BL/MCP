@@ -961,8 +961,8 @@ MCPToolClassMutationTest >> testCreateTakesSlotDefinitions [
 	self
 		assert: (createdClass slots collect: [ :each | each class name ] as: Array)
 		equals: #( #InstanceVariableSlot #ObservableSlot #InitializedSlot ).
-	self assert: (createdClass slotNamed: #count) default equals: 5.
-	self assert: (createdClass classSide slotNamed: #registry) default equals: 7
+	self assert: ((createdClass slotNamed: #count) instVarNamed: #default) equals: 5.
+	self assert: ((createdClass classSide slotNamed: #registry) instVarNamed: #default) equals: 7
 ]
 
 { #category : 'tests - create' }
@@ -1266,7 +1266,7 @@ MCPToolClassMutationTest >> testUpdateAddsSlotDefinitions [
 	target := self classNamed: 'MCPToolClassMutationTestAddSlotTarget'.
 	self assert: (target slots collect: [ :each | each name ] as: Array) equals: #( #kept #count ).
 	self assert: (target slotNamed: #count) class name equals: #InitializedSlot.
-	self assert: (target slotNamed: #count) default equals: 5.
+	self assert: ((target slotNamed: #count) instVarNamed: #default) equals: 5.
 	self assert: (target classSide slotNamed: #registry) class name equals: #ObservableSlot
 ]
 
@@ -1473,10 +1473,12 @@ MCPToolClassMutationTest >> testUpdateKeepsTheKindOfASlotItRenames [
 		superclassName: 'Object'
 		slots: {
 				((self classNamed: 'ObservableSlot') named: #title).
-				(((self classNamed: 'InitializedSlot') named: #count)
+				((MCPToolClassMutationTestSlot named: #count)
 					 default: 5;
 					 yourself) }
-		classSlots: { ((self classNamed: 'InitializedSlot') named: #registry) }.
+		classSlots: { ((MCPToolClassMutationTestSlot named: #registry)
+				 default: 7;
+				 yourself) }.
 	result := self callToolNamed: 'class_update' withArguments: {
 			          (#name -> 'MCPToolClassMutationTestRenameSlotTarget').
 			          (#slots -> (Dictionary with: 'rename' -> (Dictionary with: 'title' -> 'heading' with: 'count' -> 'total'))).
@@ -1484,9 +1486,9 @@ MCPToolClassMutationTest >> testUpdateKeepsTheKindOfASlotItRenames [
 	self deny: (self resultIndicatesError: result) description: [ self textFrom: result ].
 	target := self classNamed: 'MCPToolClassMutationTestRenameSlotTarget'.
 	self assert: (target slotNamed: #heading) class name equals: #ObservableSlot.
-	self assert: (target slotNamed: #total) class name equals: #InitializedSlot.
+	self assert: (target slotNamed: #total) class equals: MCPToolClassMutationTestSlot.
 	self assert: (target slotNamed: #total) default equals: 5.
-	self assert: (target classSide slotNamed: #cache) class name equals: #InitializedSlot
+	self assert: (target classSide slotNamed: #cache) default equals: 7
 ]
 
 { #category : 'tests - planning' }
