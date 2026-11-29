@@ -1444,6 +1444,25 @@ MCPToolMethodMutationTest >> testCompileCritiqueQuotesTheStoredCode [
 ]
 
 { #category : 'tests' }
+MCPToolMethodMutationTest >> testCompileCritiquesOfABatchSeeTheMethodsItsLaterSourcesDefine [
+	"Each method of a batch is critiqued once every source has compiled: critiqued as it compiled, a method sending what a later source defines would read as sending what nothing implements."
+
+	| entries result selectors |
+	selectors := #( #batchCritiqueCaller #batchCritiqueCallee: ).
+	selectors do: [ :each | self removeSelector: each from: MCPToolMethodMutationTestTarget ].
+	[
+		result := self callToolNamed: 'method_compile' withArguments: {
+				          (#class -> MCPToolMethodMutationTestTarget name).
+				          (#protocol -> 'probes').
+				          (#source -> #( 'batchCritiqueCaller ^ self batchCritiqueCallee: 1'
+				              'batchCritiqueCallee: anInteger ^ anInteger' )) } asDictionary.
+		entries := (self dataFrom: result) at: #results.
+		self assert: entries size equals: 2.
+		self deny: (entries first includesKey: #critiques) description: [ self textFrom: result ] ] ensure: [
+		selectors do: [ :each | self removeSelector: each from: MCPToolMethodMutationTestTarget ] ]
+]
+
+{ #category : 'tests' }
 MCPToolMethodMutationTest >> testCompileCritiquesReadAsLines [
 	"A critique reads as the line it starts on and what it found, under a label saying how lines are counted, never as character offsets of a source the caller does not see."
 

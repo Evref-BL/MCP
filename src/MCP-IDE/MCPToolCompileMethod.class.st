@@ -15,6 +15,15 @@ MCPToolCompileMethod class >> toolName [
 	^ 'method_compile'
 ]
 
+{ #category : 'private - results' }
+MCPToolCompileMethod >> addCritiquesOf: aCompiledMethod to: data [
+	"What its critiques find in the method as the call leaves the class. A batch adds them once every source has compiled, and reads data only then: critiqued as it compiled, a method that sends what a later source defines would read as sending what nothing implements."
+
+	| critiques |
+	critiques := self critiqueDataForMethod: aCompiledMethod.
+	critiques ifNotEmpty: [ data at: #critiques put: critiques ]
+]
+
 { #category : 'private - errors' }
 MCPToolCompileMethod >> anotherMethodIn: aSource upToLine: aLineNumber do: aBlock [
 	"aBlock gets the selector line and the number of the earliest line that starts another method, past the first line and no further than aLineNumber, the line the compile failed on: what comes before it is a whole method. The compiler fails on that line, reading its selector as a name it does not know or as a keyword without a receiver, or further on, reading the second body as the rest of the first method's last statement until a return, temporaries or a comment no longer continue it."
@@ -149,13 +158,11 @@ MCPToolCompileMethod >> contentTextForStructuredContent: structuredContent [
 ]
 
 { #category : 'private - results' }
-MCPToolCompileMethod >> dataForChange: changeKind critiques: critiques [
+MCPToolCompileMethod >> dataForChange: changeKind [
 
-	| data |
-	data := Dictionary new.
-	data at: #changeKind put: changeKind.
-	critiques ifNotEmpty: [ data at: #critiques put: critiques ].
-	^ data
+	^ Dictionary new
+		  at: #changeKind put: changeKind;
+		  yourself
 ]
 
 { #category : 'metadata' }
@@ -251,9 +258,9 @@ MCPToolCompileMethod >> methodNodeOf: aString [
 
 { #category : 'private - execution' }
 MCPToolCompileMethod >> mutateWith: request [
-	"Compile the source into the class the call names, and answer whether the method was created or replaced, and what its critiques find in it as stored."
+	"Compile the source into the class the call names, and answer whether the method was created or replaced, and what its critiques find in it as stored once the call has compiled every source."
 
-	| behavior changeKind compiledMethod headerWarnings previousProtocolName |
+	| behavior changeKind compiledMethod data headerWarnings previousProtocolName |
 	^ self
 		  executeMutationAction: 'compile'
 		  force: (request booleanArgumentOrDefaultNamed: 'force')
@@ -272,13 +279,15 @@ MCPToolCompileMethod >> mutateWith: request [
 									  changeKind := kind.
 									  previousProtocolName := previousProtocol ] ] ]
 		  successResult: [ :warningMessages |
+				  data := self dataForChange: changeKind.
+				  MCPPostBatchActions defer: [ self addCritiquesOf: compiledMethod to: data ].
 				  self
 					  successResultText: (self
 							   summaryFor: changeKind
 							   of: compiledMethod
 							   named: (self methodReferenceForBehavior: behavior selector: compiledMethod selector)
 							   from: previousProtocolName)
-					  data: (self dataForChange: changeKind critiques: (self critiqueDataForMethod: compiledMethod))
+					  data: data
 					  warnings: warningMessages , headerWarnings , (self protocolWarningsFor: compiledMethod from: previousProtocolName) ]
 		  failureSummary: [ :error | self failureSummaryFor: error in: behavior of: request ]
 ]
