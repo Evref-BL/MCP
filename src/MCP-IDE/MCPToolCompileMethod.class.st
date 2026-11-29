@@ -339,7 +339,7 @@ MCPToolCompileMethod >> protocolWarningsFor: aCompiledMethod from: previousProto
 	^ { (String streamContents: [ :stream |
 			   stream << 'No protocol was named, so it is filed under ''' << Protocol unclassified asString
 			   <<
-			   '''. protocol names one for every source of the call, and a line { #category : ''name'' } above a source names one for that method alone.' ]) }
+			   '''. Name one with protocol, or for one source with a line { #category : ''name'' } above it.' ]) }
 ]
 
 { #category : 'private - header' }
@@ -643,7 +643,7 @@ MCPToolCompileMethod >> toolSpec [
 				    schemaPropertyNamed: 'protocol'
 				    type: 'string'
 				    description:
-				    'Protocol for every method of the call. When omitted, a source''s own { #category : ''name'' } line gives its protocol, and a replaced method otherwise keeps its own. Extension methods take *Package-Name.').
+				    'Protocol for every method of the call. When omitted, a source''s category line gives its protocol, else a replaced method keeps its own. Extension methods take *Package-Name.').
 			   self forceSchemaProperty.
 			   (self formatSchemaPropertyDescribedAs:
 				    'Reformat each method with its package''s formatter. False keeps the source as written, only trimming the whitespace it begins and ends with.') }).

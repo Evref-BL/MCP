@@ -2606,7 +2606,7 @@ MCPToolMethodMutationTest >> testCompileWithoutProtocolWarnsThatANewMethodHasNon
 		self assert: warnings first equals: (String streamContents: [ :stream |
 					 stream << 'No protocol was named, so it is filed under ''' << Protocol unclassified asString
 					 <<
-					 '''. protocol names one for every source of the call, and a line { #category : ''name'' } above a source names one for that method alone.' ]) ]
+					 '''. Name one with protocol, or for one source with a line { #category : ''name'' } above it.' ]) ]
 		ensure: [ self removeSelector: selector from: MCPToolMethodMutationTestTarget ]
 ]
 
