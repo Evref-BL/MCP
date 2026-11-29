@@ -1445,20 +1445,25 @@ MCPToolMethodMutationTest >> testCompileCritiqueQuotesTheStoredCode [
 
 { #category : 'tests' }
 MCPToolMethodMutationTest >> testCompileCritiquesOfABatchSeeTheMethodsItsLaterSourcesDefine [
-	"Each method of a batch is critiqued once every source has compiled: critiqued as it compiled, a method sending what a later source defines would read as sending what nothing implements."
+	"Each method of a batch is critiqued once every source has compiled: critiqued as it compiled, a method sending what a later source defines would read as sending what nothing implements. A send nothing defines once they all have is still reported, in the method's entry and in the text."
 
-	| entries result selectors |
-	selectors := #( #batchCritiqueCaller #batchCritiqueCallee: ).
+	| entries result selectors text |
+	selectors := #( #batchCritiqueCaller #batchCritiqueCallee: #batchCritiqueStray ).
 	selectors do: [ :each | self removeSelector: each from: MCPToolMethodMutationTestTarget ].
 	[
 		result := self callToolNamed: 'method_compile' withArguments: {
 				          (#class -> MCPToolMethodMutationTestTarget name).
 				          (#protocol -> 'probes').
 				          (#source -> #( 'batchCritiqueCaller ^ self batchCritiqueCallee: 1'
-				              'batchCritiqueCallee: anInteger ^ anInteger' )) } asDictionary.
+				              'batchCritiqueCallee: anInteger ^ anInteger' 'batchCritiqueStray ^ self batchCritiqueSendNothingDefines' )) }
+				          asDictionary.
 		entries := (self dataFrom: result) at: #results.
-		self assert: entries size equals: 2.
-		self deny: (entries first includesKey: #critiques) description: [ self textFrom: result ] ] ensure: [
+		text := self textFrom: result.
+		self assert: entries size equals: 3.
+		self deny: (entries first includesKey: #critiques) description: text.
+		self deny: (text includesSubstring: 'self batchCritiqueCallee: 1').
+		self assert: (entries third includesKey: #critiques) description: text.
+		self assert: (text includesSubstring: 'batchCritiqueSendNothingDefines') ] ensure: [
 		selectors do: [ :each | self removeSelector: each from: MCPToolMethodMutationTestTarget ] ]
 ]
 
