@@ -278,10 +278,10 @@ MCPCreateRepositoryCommand >> refuseRelativeLocation [
 
 { #category : 'private - creating' }
 MCPCreateRepositoryCommand >> registerCheckoutAt: aLocation during: aBlock [
-	"Register the Git checkout at aLocation without writing to it, letting aBlock set the repository up before it is announced."
+	"Register the Git checkout at aLocation without writing to it, letting aBlock set the repository up before it is announced. It is an MCPAttachedRepository, which a Metacello load does not check out over uncommitted changes."
 
 	| repository |
-	repository := IceLibgitRepository new
+	repository := MCPAttachedRepository new
 		              name: name;
 		              location: aLocation;
 		              yourself.

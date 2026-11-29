@@ -682,6 +682,63 @@ MCPToolRepositoryOperationTest >> testAttachWithoutPackagesWarns [
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAttachedCheckoutAtTheLoadedVersionStaysOnItsBranch [
+	"A load naming the version an attached checkout's branch is at leaves the checkout as it is: on its branch, with its uncommitted changes."
+
+	| branch location notes packageName repository repositoryName |
+	repositoryName := 'MCP Attach Load Test'.
+	packageName := 'MCPToolRepositoryOperationAttachLoadPackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAttachLoad'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationAttachLoadClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self commitCheckoutNamed: repositoryName at: location holding: packageName.
+					notes := location / 'notes.txt'.
+					self write: 'committed' to: notes.
+					self commitAllIn: location message: 'Add notes'.
+					self git: 'tag v1' in: location.
+					self write: 'uncommitted' to: notes.
+					branch := self git: 'symbolic-ref --short HEAD' in: location.
+					self deny:
+						(self resultIndicatesError: (self attachRepositoryNamed: repositoryName location: location pathString packages: #(  ))).
+					repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+
+					(repository metacelloAdapter: 'v1') fetchPackageNamed: packageName.
+					self assert: notes contents equals: 'uncommitted'.
+					self assert: (self git: 'symbolic-ref --short HEAD' in: location) equals: branch ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAttachedCheckoutRefusesALoadThatWouldDiscardItsChanges [
+	"A load naming another version of an attached checkout checks that version out, which over uncommitted changes would discard them: that is refused, and the checkout keeps its branch and its changes. Once they are gone, the load checks the version out."
+
+	| branch location notes packageName repository repositoryName versionCommit |
+	repositoryName := 'MCP Attach Load Test'.
+	packageName := 'MCPToolRepositoryOperationAttachLoadPackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAttachLoad'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationAttachLoadClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self commitCheckoutNamed: repositoryName at: location holding: packageName.
+					self git: 'tag v1' in: location.
+					versionCommit := self git: 'rev-parse HEAD' in: location.
+					notes := location / 'notes.txt'.
+					self write: 'committed' to: notes.
+					self commitAllIn: location message: 'Add notes'.
+					self write: 'uncommitted' to: notes.
+					branch := self git: 'symbolic-ref --short HEAD' in: location.
+					self deny:
+						(self resultIndicatesError: (self attachRepositoryNamed: repositoryName location: location pathString packages: #(  ))).
+					repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+
+					self should: [ (repository metacelloAdapter: 'v1') fetchPackageNamed: packageName ] raise: IceCheckoutConflictError.
+					self assert: notes contents equals: 'uncommitted'.
+					self assert: (self git: 'symbolic-ref --short HEAD' in: location) equals: branch.
+
+					self git: 'checkout -- notes.txt' in: location.
+					(repository metacelloAdapter: 'v1') fetchPackageNamed: packageName.
+					self assert: (self git: 'rev-parse HEAD' in: location) equals: versionCommit ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testChangeListSaysWhenNothingIsUncommitted [
 
 	| location packageName repositoryName result |
