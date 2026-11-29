@@ -1,6 +1,6 @@
 ---
 name: pharo-project-load
-description: Load or smoke-test a Pharo project from Tonel, Metacello, or Iceberg and diagnose baseline, branch, source-directory, group, dependency, or version-specific load failures. Use for fresh-image loads and CI-equivalent project loading.
+description: Load or smoke-test a Pharo project from Tonel, Metacello, or Iceberg and diagnose baseline, branch, source-directory, group, dependency, or version-specific load failures. Use for fresh-image loads, CI-equivalent project loading, and checking a checkout's changes on an image of another Pharo version.
 ---
 
 # Pharo Project Load
@@ -69,6 +69,25 @@ it; until then a process named `project-load` is alive. The fork resumes
 warnings, as `evaluate` does for the code it runs itself. Without that
 handler, a warning such as Monticello's about missing dependencies stops the
 fork at a debugger, and the file never appears.
+
+## A Checkout On Another Pharo Version
+
+To check a checkout's changes on an image of another Pharo version, keep that
+image in step with the checkout:
+
+1. Load the project into it once with Metacello, from the checkout's
+   `tonel:///.../src`.
+2. `repository_attach` the checkout there as well.
+3. After each export, branch switch or pull, call `repository_reload`: it
+   loads the files of the packages the image has and removes what they no
+   longer define.
+
+Change code in one image and export it; reload the other. Load with Metacello
+again only for a package or dependency the baseline gained, then reload.
+Loading again is no substitute for reloading: a Tonel package's version name
+never changes, so a repeated Metacello or Monticello load can answer success
+and change nothing, and `MCPackageLoader installSnapshot:` keeps what the
+files dropped.
 
 ## Diagnose By Phase
 

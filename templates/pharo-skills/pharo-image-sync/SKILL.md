@@ -56,8 +56,8 @@ commits or exports, so the checkout stays clean while the image holds changes.
 ## Into The Image
 
 A checkout that moves under a running image leaves it running the old code.
-After a branch switch, a pull, a merge or a rebase, `repository_reload` loads
-the packages from the files again.
+After a branch switch, a pull, a merge, a rebase or another image's export,
+`repository_reload` loads the packages from the files again.
 
 Reloading can leave classes behind in `Undeclared` when a superclass moved,
 with subclasses still parented to an obsolete one. The symptom is tests failing

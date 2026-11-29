@@ -25,7 +25,8 @@ than letting source stand in for it.
   [Pharo coding](pharo-references/pharo-coding.md).
 - Reading an answer closely, rewriting methods, or acting on a warning:
   [tool reference](pharo-references/tool-reference.md).
-- Loading a project: `skills/pharo-project-load/SKILL.md`.
+- Loading a project, or checking a checkout on another Pharo version:
+  `skills/pharo-project-load/SKILL.md`.
 - Moving code between the image and its files, or saying what is committed:
   `skills/pharo-image-sync/SKILL.md`.
 - Reproducing smalltalkCI or GitHub failures: `skills/pharo-ci-repro/SKILL.md`.
