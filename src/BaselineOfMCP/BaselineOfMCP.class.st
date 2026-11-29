@@ -71,11 +71,11 @@ BaselineOfMCP >> defineDependencies: spec [
 					loads: #( 'Server-Deployment' 'HTTP-Transport' ) ];
 		baseline: 'PCRE2' with: [
 			spec
-				repository: 'github://Gabriel-Darbord/pharo-pcre2:v2.2.0/src';
+				repository: 'github://Gabriel-Darbord/pharo-pcre2:v2.2.1/src';
 				loads: #( 'PharoMinimal' 'UnicodeProperties' ) ];
 		baseline: 'OpenTelemetry' with: [
 			spec
-				repository: 'github://Gabriel-Darbord/opentelemetry-pharo:v1.4.0/src';
+				repository: 'github://Gabriel-Darbord/opentelemetry-pharo:v1.5.0/src';
 				loads: #( 'traces' 'metrics' 'logs' 'autoconfigure' ) ]
 ]
 
