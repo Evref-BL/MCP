@@ -25,6 +25,25 @@ MCPToolBatchTest >> testABatchWhoseTargetsFailForDifferentReasonsHasACodeOfItsOw
 ]
 
 { #category : 'tests' }
+MCPToolBatchTest >> testAnErrorInWhatATargetDeferredAnswersForThatTargetAlone [
+
+	| entries result tool |
+	tool := MCPToolGetMethod new.
+	result := tool
+		          batchResultForTargets: #( 'one' 'two' )
+		          request: (MCPToolRequest tool: tool arguments: { (#selector -> #( 'one' 'two' )) } asDictionary)
+		          do: [ :request |
+				          | target |
+				          target := request stringArgumentNamed: 'selector'.
+				          target = 'one' ifTrue: [ MCPPostBatchActions defer: [ Error signal: 'What one deferred failed.' ] ].
+				          tool successResultText: target data: Dictionary new ].
+	entries := (result structuredContent at: #data) at: #results.
+	self assert: (result structuredContent at: #summary) equals: 'Got 1 of 2 methods. 1 failed.'.
+	self assert: (((entries first at: #error) at: #message) includesSubstring: 'What one deferred failed.').
+	self deny: (entries second includesKey: #error)
+]
+
+{ #category : 'tests' }
 MCPToolBatchTest >> testBatchFailsOnlyWhenEveryTargetFails [
 	"Then it says why, as any failed call does: for the reason every target failed for."
 
@@ -115,6 +134,26 @@ MCPToolBatchTest >> testOneTargetInAListReadsAsASingleCall [
 	self deny: (data includesKey: #results).
 	self assert: (self summaryFrom: result) equals: 'Got method MCPToolBatchTestTarget>>readFirst.'.
 	self assert: ((data at: #source) includesSubstring: 'readFirst')
+]
+
+{ #category : 'tests' }
+MCPToolBatchTest >> testWhatATargetDefersRunsOnceEveryTargetHasRun [
+	"So that what it says of the code sees every change the call made."
+
+	| events result tool |
+	tool := MCPToolGetMethod new.
+	events := OrderedCollection new.
+	result := tool
+		          batchResultForTargets: #( 'one' 'two' )
+		          request: (MCPToolRequest tool: tool arguments: { (#selector -> #( 'one' 'two' )) } asDictionary)
+		          do: [ :request |
+				          | target |
+				          target := request stringArgumentNamed: 'selector'.
+				          MCPPostBatchActions defer: [ events add: 'deferred ' , target ].
+				          events add: 'ran ' , target.
+				          tool successResultText: target data: Dictionary new ].
+	self deny: result isError.
+	self assert: events asArray equals: #( 'ran one' 'ran two' 'deferred one' 'deferred two' )
 ]
 
 { #category : 'accessing' }

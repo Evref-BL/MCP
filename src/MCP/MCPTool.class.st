@@ -266,13 +266,19 @@ MCPTool >> batchResultForResults: results [
 
 { #category : 'private - results' }
 MCPTool >> batchResultForTargets: targets request: aRequest do: executionBlock [
+	"Every target runs before any runs what it deferred, which then sees all that the call changed: see MCPPostBatchActions. An error, in a target or in what it deferred, answers for that target alone."
 
-	| results |
-	results := targets collect: [ :target |
-		           [ executionBlock value: (aRequest withArgumentNamed: self batchArgumentName setTo: target) ]
-			           on: Error
-			           do: [ :error | self errorResultFor: error ] ].
-	^ self batchResultForResults: results
+	| deferredActions results |
+	deferredActions := targets collect: [ :each | OrderedCollection new ].
+	results := targets with: deferredActions collect: [ :target :actions |
+			           [
+				           MCPPostBatchActions
+					           value: actions
+					           during: [ executionBlock value: (aRequest withArgumentNamed: self batchArgumentName setTo: target) ] ]
+				           on: Error
+				           do: [ :error | self errorResultFor: error ] ].
+	^ self batchResultForResults:
+		  (results with: deferredActions collect: [ :result :actions | self result: result afterRunning: actions ])
 ]
 
 { #category : 'private - results' }
@@ -993,6 +999,18 @@ MCPTool >> redundantKeys [
 MCPTool >> requestFromToolCallArguments: toolCallArguments [
 
 	^ MCPToolRequest tool: self arguments: toolCallArguments
+]
+
+{ #category : 'private - results' }
+MCPTool >> result: aResult afterRunning: deferredActions [
+	"aResult once what its target deferred has run, or the error that raised. A target that failed runs nothing it deferred."
+
+	aResult isError ifTrue: [ ^ aResult ].
+	^ [
+		  deferredActions do: [ :each | each value ].
+		  aResult ]
+		  on: Error
+		  do: [ :error | self errorResultFor: error ]
 ]
 
 { #category : 'private - execution' }
