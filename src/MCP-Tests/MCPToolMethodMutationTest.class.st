@@ -1067,6 +1067,37 @@ MCPToolMethodMutationTest >> testBatchCompileWithoutProtocolWarnsOnce [
 ]
 
 { #category : 'tests' }
+MCPToolMethodMutationTest >> testBatchSourcesTakeTheProtocolsOfTheirOwnCategoryLines [
+	"In a batch, each source's category line gives that method its protocol, so one call files methods in different protocols. A protocol the call names applies to every source instead."
+
+	| result |
+	[
+		result := self callToolNamed: 'method_compile' withArguments: {
+				          (#class -> MCPToolMethodMutationTestTarget name).
+				          (#source -> #( '{ #category : ''accessing'' }
+tonelProbe
+	^ 1' '{ #category : ''private'' }
+tonelProbe: anObject
+	^ anObject' )) } asDictionary.
+		self deny: (result at: #isError ifAbsent: [ false ]) description: [ self textFrom: result ].
+		self assert: (MCPToolMethodMutationTestTarget >> #tonelProbe) protocolName asString equals: 'accessing'.
+		self assert: (MCPToolMethodMutationTestTarget >> #tonelProbe:) protocolName asString equals: 'private'.
+
+		result := self callToolNamed: 'method_compile' withArguments: {
+				          (#class -> MCPToolMethodMutationTestTarget name).
+				          (#protocol -> 'testing').
+				          (#source -> #( '{ #category : ''accessing'' }
+tonelProbe
+	^ 2' '{ #category : ''private'' }
+tonelProbe: anObject
+	^ anObject' )) } asDictionary.
+		self deny: (result at: #isError ifAbsent: [ false ]) description: [ self textFrom: result ].
+		self assert: (MCPToolMethodMutationTestTarget >> #tonelProbe) protocolName asString equals: 'testing'.
+		self assert: (MCPToolMethodMutationTestTarget >> #tonelProbe:) protocolName asString equals: 'testing' ] ensure: [
+		self removeTonelProbes ]
+]
+
+{ #category : 'tests' }
 MCPToolMethodMutationTest >> testBlockedCompileNamesTheCritique [
 	"A compile a critique blocks is refused with the critique in its text, its lines counting the source as sent, and what to do next."
 
@@ -2559,7 +2590,7 @@ MCPToolMethodMutationTest >> testCompileWithoutProtocolKeepsTheProtocolOfTheMeth
 
 { #category : 'tests' }
 MCPToolMethodMutationTest >> testCompileWithoutProtocolWarnsThatANewMethodHasNone [
-	"The warning says where the method went and why, in one sentence: every compile that names no protocol for a new method carries it."
+	"The warning says where the method went and why, and how to name a protocol, for the call or for one source: every compile that names no protocol for a new method carries it."
 
 	| result selector warnings |
 	selector := #unclassifiedProbe.
@@ -2573,8 +2604,10 @@ MCPToolMethodMutationTest >> testCompileWithoutProtocolWarnsThatANewMethodHasNon
 		warnings := self warningsFrom: result.
 		self assert: warnings size equals: 1.
 		self assert: warnings first equals: (String streamContents: [ :stream |
-				 stream << 'No protocol was named, so it is filed under ''' << Protocol unclassified asString << '''.' ]) ] ensure: [
-		self removeSelector: selector from: MCPToolMethodMutationTestTarget ]
+					 stream << 'No protocol was named, so it is filed under ''' << Protocol unclassified asString
+					 <<
+					 '''. Name one with protocol, or for one source with a line { #category : ''name'' } above it.' ]) ]
+		ensure: [ self removeSelector: selector from: MCPToolMethodMutationTestTarget ]
 ]
 
 { #category : 'tests' }

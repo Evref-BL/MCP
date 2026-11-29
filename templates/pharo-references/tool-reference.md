@@ -154,6 +154,12 @@ as written rather than formatted, as when restoring it from another branch, pass
 `format: false` to `method_compile` instead. To format a method already in the
 image, call `method_update` with `format: true` alone.
 
+`method_compile` takes several sources in one call, and its `protocol` files
+every one of them there. To file each where it belongs, as when the call adds
+methods and replaces others, leave `protocol` out and begin each source with the
+line Tonel writes above a method, `{ #category : 'accessing' }`; a replaced
+method without one keeps its protocol.
+
 A debugger somebody opened is theirs. Read it, act on what it shows with the
 ordinary class and method tools, and leave stepping, resuming and terminating
 to the person at the debugger.

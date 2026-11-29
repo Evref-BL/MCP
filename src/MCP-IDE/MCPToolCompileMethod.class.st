@@ -333,11 +333,13 @@ MCPToolCompileMethod >> protocolNameOf: aCompiledMethod [
 
 { #category : 'private' }
 MCPToolCompileMethod >> protocolWarningsFor: aCompiledMethod from: previousProtocolName [
-	"Nobody chose to file a method as unclassified: it is what is left when no protocol was named for it. The compile that files it there says so, and a replace that leaves it there does not say it again. The summary above the warning names the method, and a batch says a warning its methods share once, so the warning does not name it again."
+	"Nobody chose to file a method as unclassified: it is what is left when no protocol was named for it. The compile that files it there says so, and how to name one, for the call or for that source alone; a replace that leaves it there does not say it again. The summary above the warning names the method, and a batch says a warning its methods share once, so the warning does not name it again."
 
 	((self isUnclassified: aCompiledMethod) and: [ previousProtocolName ~= Protocol unclassified asString ]) ifFalse: [ ^ #(  ) ].
 	^ { (String streamContents: [ :stream |
-		   stream << 'No protocol was named, so it is filed under ''' << Protocol unclassified asString << '''.' ]) }
+			   stream << 'No protocol was named, so it is filed under ''' << Protocol unclassified asString
+			   <<
+			   '''. Name one with protocol, or for one source with a line { #category : ''name'' } above it.' ]) }
 ]
 
 { #category : 'private - header' }
@@ -634,13 +636,14 @@ MCPToolCompileMethod >> toolSpec [
 			   (self targetSideSchemaPropertyDescribedAs: 'Which side to compile into.').
 			   (self
 				    stringOrArraySchemaNamed: 'source'
-				    description: 'Full method source, selector line included, or several for the same class.'
+				    description:
+				    'Full method source, selector line included, or several for the same class. A line { #category : ''name'' } above a source gives that method its own protocol.'
 				    itemDescription: nil).
 			   (self
 				    schemaPropertyNamed: 'protocol'
 				    type: 'string'
 				    description:
-				    'Protocol for the method; a replaced method keeps its own when omitted. Extension methods take *Package-Name.').
+				    'Protocol for every method of the call. When omitted, a source''s category line gives its protocol, else a replaced method keeps its own. Extension methods take *Package-Name.').
 			   self forceSchemaProperty.
 			   (self formatSchemaPropertyDescribedAs:
 				    'Reformat each method with its package''s formatter. False keeps the source as written, only trimming the whitespace it begins and ends with.') }).
