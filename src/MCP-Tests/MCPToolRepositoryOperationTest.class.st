@@ -1999,6 +1999,57 @@ MCPToolRepositoryOperationTest >> testExportOfAnUnchangedRepositoryWritesNothing
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportReadsABaselineTheImageLacksFromTheCheckout [
+	"A baseline the image did not load is read from the checkout: it belongs to the repository, as does the package it declares for Pharo 10, so export says nothing of either; a registered package no baseline declares still gets the hint."
+
+	| baselineName location packageName platformPackageName repositoryName result stalePackageName |
+	repositoryName := 'MCP Export Unloaded Baseline Test'.
+	packageName := 'MCPToolRepositoryOperationUnloadedBaselinePackage'.
+	baselineName := 'BaselineOfMCPToolRepositoryOperationUnloaded'.
+	platformPackageName := 'MCPToolRepositoryOperationUnloadedBaselinePharo10Package'.
+	stalePackageName := 'MCPToolRepositoryOperationUnloadedBaselineStalePackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestExportUnloadedBaseline'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationUnloadedBaselineClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self
+						createRepositoryNamed: repositoryName
+						location: location
+						subdirectory: 'src'
+						packages: { packageName }.
+					self write: ('Package \{ #name : ''{1}'' \}' format: { baselineName }) to: location / 'src' / baselineName / 'package.st'.
+					self
+						write: ('Class \{
+	#name : ''{1}'',
+	#superclass : ''BaselineOf'',
+	#category : ''{1}''
+\}
+
+\{ #category : ''baselines'' \}
+{1} >> baseline: spec [
+
+	spec for: #''pharo10.x'' do: [ spec package: ''{2}'' ]
+]
+' format: {
+									 baselineName.
+									 platformPackageName })
+						to: location / 'src' / baselineName / (baselineName , '.class.st').
+					self callToolNamed: 'repository_update' withArguments: {
+							(#repository -> repositoryName).
+							(#addPackages -> {
+								 baselineName.
+								 platformPackageName.
+								 stalePackageName }) } asDictionary.
+					result := self exportRepositoryNamed: repositoryName.
+					self
+						assert: (self warningsFrom: result) asArray
+						equals:
+							{ ('{1} is registered in repository {2} but not in the image, so export did not write it; its files in the checkout are left as they are. If it no longer belongs to the repository, repository_update removePackages drops it.'
+								 format: {
+										 stalePackageName.
+										 repositoryName }) } ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testExportRefusesARepositoryWithoutPackages [
 	"A repository that registers no package gives export nothing to write. It refuses before writing, so neither the files nor what git sees change."
 
@@ -2076,6 +2127,50 @@ MCPToolRepositoryOperationTest >> testExportRewritesAShorterProjectFileWhole [
 					self callToolNamed: 'repository_export' withArguments: { (#repository -> repositoryName) } asDictionary.
 					self assert: ((STON fromString: (location / '.project') contents) at: 'srcDirectory') equals: 'src'.
 					self assert: ((location / '.project') contents occurrencesOf: $}) equals: 1 ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportSaysNothingOfAPackageItsBaselineDeclaresForAnotherPlatform [
+	"A package the baseline declares only for Pharo 10 belongs to the repository though no image of a later version holds it, so export says nothing of it; a registered package no baseline declares still gets the hint. Iceberg knows a baseline by its package's name."
+
+	| baselineName location packageName platformPackageName repositoryName result stalePackageName |
+	repositoryName := 'MCP Export Platform Package Test'.
+	packageName := 'MCPToolRepositoryOperationPlatformPackage'.
+	baselineName := 'BaselineOfMCPToolRepositoryOperationPlatform'.
+	platformPackageName := 'MCPToolRepositoryOperationPlatformPharo10Package'.
+	stalePackageName := 'MCPToolRepositoryOperationPlatformStalePackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestExportPlatformPackage'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationPlatformClass' do: [
+			self withExportPackageNamed: baselineName className: baselineName do: [
+					self withoutEpiceaDuring: [
+							(self class environment at: baselineName asSymbol)
+								compile: ('baseline: spec
+	spec for: #common do: [ spec package: ''{1}'' ].
+	spec for: #''pharo10.x'' do: [ spec package: ''{2}'' with: [ spec requires: #( ''{1}'' ) ] ]' format: {
+											 packageName.
+											 platformPackageName })
+								classified: 'baselines' ].
+					self withCleanRepositoryNamed: repositoryName location: location do: [
+							self
+								createRepositoryNamed: repositoryName
+								location: location
+								subdirectory: 'src'
+								packages: {
+										packageName.
+										baselineName }.
+							self callToolNamed: 'repository_update' withArguments: {
+									(#repository -> repositoryName).
+									(#addPackages -> {
+										 platformPackageName.
+										 stalePackageName }) } asDictionary.
+							result := self exportRepositoryNamed: repositoryName.
+							self
+								assert: (self warningsFrom: result) asArray
+								equals:
+									{ ('{1} is registered in repository {2} but not in the image, so export did not write it; its files in the checkout are left as they are. If it no longer belongs to the repository, repository_update removePackages drops it.'
+										 format: {
+												 stalePackageName.
+												 repositoryName }) } ] ] ]
 ]
 
 { #category : 'tests' }

@@ -316,17 +316,21 @@ MCPToolRepositoryOperation >> warningsForPackagesNamed: packageNames inNeitherIm
 
 { #category : 'private - results' }
 MCPToolRepositoryOperation >> warningsForUnloadedPackages: packageNames of: aRepository [
-	"Export writes only what the image holds, so name the registered packages it left as they are."
+	"Export writes only what the image holds, so name the registered packages it left as they are, but those a baseline of the repository declares: another platform's or group's load holds them, and nothing is to be done."
 
+	| declared undeclared |
 	packageNames ifEmpty: [ ^ #(  ) ].
+	declared := MCPRepositoryCommand new packageNamesBaselinesDeclareIn: aRepository.
+	undeclared := packageNames reject: [ :each | declared includes: each ].
+	undeclared ifEmpty: [ ^ #(  ) ].
 	^ { (String streamContents: [ :stream |
-			   packageNames size = 1
+			   undeclared size = 1
 				   ifTrue: [
-						   stream << packageNames first << ' is registered in repository ' << aRepository name
+						   stream << undeclared first << ' is registered in repository ' << aRepository name
 						   <<
 						   ' but not in the image, so export did not write it; its files in the checkout are left as they are. If it no longer belongs to the repository, repository_update removePackages drops it.' ]
 				   ifFalse: [
-						   stream << (', ' join: packageNames) << ' are registered in repository ' << aRepository name
+						   stream << (', ' join: undeclared) << ' are registered in repository ' << aRepository name
 						   <<
 						   ' but not in the image, so export did not write them; their files in the checkout are left as they are. If they no longer belong to the repository, repository_update removePackages drops them.' ] ]) }
 ]

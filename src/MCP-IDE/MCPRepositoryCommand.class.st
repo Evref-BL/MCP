@@ -1,5 +1,5 @@
 "
-Iceberg and git steps on a registered repository: reading its source format, loading its packages from the checkout's files, adopting a commit as the working copy's reference, registering and removing packages, setting its source directory, and running git in its checkout. Each step takes the repository it acts on.
+Iceberg and git steps on a registered repository: reading its source format, loading its packages from the checkout's files, adopting a commit as the working copy's reference, registering and removing packages, reading the packages its baselines declare, setting its source directory, and running git in its checkout. Each step takes the repository it acts on.
 
 It is abstract: it runs no operation of its own, so it leaves execute to its subclasses. The repository tools call its steps on an instance, and the operations long enough to be objects of their own, which create or commit a repository, are its subclasses and run with execute.
 "
@@ -176,6 +176,43 @@ MCPRepositoryCommand >> normalizedSystemStatusFrom: anInteger [
 
 	(anInteger isInteger and: [ anInteger > 255 ]) ifTrue: [ ^ anInteger bitShift: -8 ].
 	^ anInteger
+]
+
+{ #category : 'packages' }
+MCPRepositoryCommand >> packageNamesBaselinesDeclareIn: aRepository [
+	"The baselines the repository registers and the packages they declare, for any platform or group, read from the checkout's files without running them: a package is declared by the literal name a package: send gives it, or a send of a selector starting with it such as package:with:, in whatever spec for: block or method it sits. When the files cannot be read, they declare nothing."
+
+	| baselines |
+	baselines := aRepository workingCopy packages select: [ :each | each isMetacelloBaseline ].
+	baselines ifEmpty: [ ^ #(  ) ].
+	^ [
+		  self withoutLeavingFiletreeMarkerIn: (self repositorySourceDirectoryFor: aRepository) do: [
+				  | names sourceRepository writerClass |
+				  names := Set new.
+				  writerClass := self sourceWriterClassFor: aRepository.
+				  sourceRepository := self sourceRepositoryFor: aRepository writer: writerClass.
+				  baselines do: [ :baseline |
+						  (self versionIn: sourceRepository for: baseline writer: writerClass) ifNotNil: [ :version |
+								  names add: baseline name asString.
+								  version snapshot definitions do: [ :each |
+									  each isMethodDefinition ifTrue: [ names addAll: (self packageNamesDeclaredInMethod: each source) ] ] ] ].
+				  names ] ]
+		  on: Error
+		  do: [ #(  ) ]
+]
+
+{ #category : 'private - packages' }
+MCPRepositoryCommand >> packageNamesDeclaredInMethod: aSourceString [
+	"The literal names the method gives a package: send, or a send of a selector starting with it such as package:with:. A method that does not parse names none."
+
+	| tree |
+	tree := RBParser parseMethod: aSourceString onError: [ :message :position | ^ #(  ) ].
+	^ tree allChildren
+		  select: [ :node |
+				  node isMessage and: [
+					  (node selector beginsWith: 'package:') and: [
+						  node arguments first isLiteralNode and: [ node arguments first value isString ] ] ] ]
+		  thenCollect: [ :node | node arguments first value asString ]
 ]
 
 { #category : 'private - export' }
