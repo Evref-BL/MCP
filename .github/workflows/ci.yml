@@ -1,7 +1,10 @@
-# Every push and pull request runs the matrix, so each Pharo context the
-# default branch requires reports once. A change that touches only paths
-# without Pharo code skips the image steps, and the context reports success.
 name: CI
+
+# Every push and pull request runs this workflow, so its gate always reports.
+# `changes` tells whether the change touches anything a check reads; when it
+# does not, the checks are skipped whole and take no runner.
+# The Pharo jobs and the Node package job read different paths, so each has
+# its own list.
 
 env:
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -13,7 +16,43 @@ on:
     branches: [ main ]
 
 jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      pharo: ${{ steps.changes.outputs.pharo }}
+      node: ${{ steps.changes.outputs.node }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      # Each list holds the paths its jobs never read: the Node side for the
+      # images, the Pharo side for the package. The installer tests read the
+      # Markdown under templates/, so the package's list names only top-level
+      # Markdown. Any other path runs both, and so does a run with no base to
+      # compare with (a new branch). --no-renames lists both sides of a move.
+      - name: Tell which checks read what changed
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          UNTESTED_BY_PHARO: '^(.*\.md|docs/.*|bin/.*|node/.*|test/.*|templates/.*|LICENSE|package\.json|\.github/ISSUE_TEMPLATE/.*)$'
+          UNTESTED_BY_NODE: '^([^/]*\.md|docs/.*|src/.*|\.smalltalk\.ston|\.project|LICENSE|\.github/ISSUE_TEMPLATE/.*|\.github/pull_request_template\.md)$'
+        run: |
+          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            printf 'pharo=true\nnode=true\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --no-renames --name-only "$BASE" "$GITHUB_SHA")
+          pharo=$(grep -vE "$UNTESTED_BY_PHARO" <<< "$changed" || true)
+          node=$(grep -vE "$UNTESTED_BY_NODE" <<< "$changed" || true)
+          if [ -n "$pharo" ]; then echo 'pharo=true'; else echo 'pharo=false'; fi >> "$GITHUB_OUTPUT"
+          if [ -n "$node" ]; then echo 'node=true'; else echo 'node=false'; fi >> "$GITHUB_OUTPUT"
+
   build:
+    needs: changes
+    if: needs.changes.outputs.pharo == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -22,38 +61,49 @@ jobs:
     name: ${{ matrix.smalltalk }}
     steps:
       - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-      - name: Tell whether Pharo code changed
-        id: changes
-        shell: bash
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            echo 'pharo=true' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          changed=$(git diff --name-only "$BASE" "$GITHUB_SHA")
-          pharo=$(grep -vE '\.md$|^(docs|bin|node|test|templates)/|^(LICENSE|package\.json|\.github/workflows/(npm|publish-npm)\.yml)$' <<< "$changed" || true)
-          if [ -n "$pharo" ]; then echo 'pharo=true'; else echo 'pharo=false'; fi >> "$GITHUB_OUTPUT"
       - uses: hpi-swa/setup-smalltalkCI@v1
-        if: ${{ steps.changes.outputs.pharo == 'true' }}
         with:
           smalltalk-image: ${{ matrix.smalltalk }}
       - run: smalltalkci -s ${{ matrix.smalltalk }}
-        if: ${{ steps.changes.outputs.pharo == 'true' }}
         shell: bash
         timeout-minutes: 15
       - name: Verify coverage report
-        if: ${{ success() && steps.changes.outputs.pharo == 'true' && matrix.smalltalk == 'Pharo64-14' }}
+        if: ${{ success() && matrix.smalltalk == 'Pharo64-14' }}
         run: test -s ./coverage/lcov.info
         shell: bash
       - name: Coveralls
-        if: ${{ success() && steps.changes.outputs.pharo == 'true' && matrix.smalltalk == 'Pharo64-14' }}
+        if: ${{ success() && matrix.smalltalk == 'Pharo64-14' }}
         uses: coverallsapp/github-action@v2
         with:
           file: ./coverage/lcov.info
           format: lcov
           flag-name: Pharo64-14
           fail-on-error: false
+
+  npm:
+    name: Node package
+    needs: changes
+    if: needs.changes.outputs.node == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm test
+      - run: npm pkg fix && git diff --exit-code
+      - run: npm pack --dry-run
+
+  # The one check to require: it passes when every job passed, or was skipped
+  # because the change touches nothing it checks. A skipped matrix job reports
+  # under its unexpanded name, so requiring the matrix's own names would wait
+  # forever.
+  gate:
+    name: All jobs passed
+    needs: [changes, build, npm]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check every job
+        run: test "${{ needs.changes.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}" = true
