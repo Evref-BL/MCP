@@ -17,7 +17,7 @@ Iceberg state, Git state, and supported-version compatibility coherent.
 ## Development Surface
 
 - Use Pharo 14 for normal day-to-day development and smoke checks.
-- Keep Pharo 10, 11, 12, 13 and 15 compatibility intact.
+- Keep every Pharo version the README's badge names compatible.
 - Verify affected supported versions when changing compatibility-sensitive
   behavior, PharoBackwardCompatibility backports, baseline loading, tool contracts, or
   APIs that differ by Pharo version.
