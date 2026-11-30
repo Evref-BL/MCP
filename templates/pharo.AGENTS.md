@@ -41,3 +41,7 @@ than letting source stand in for it.
 3. Make the narrowest change in the image.
 4. Run focused tests.
 5. Use the image-sync skill before exporting or committing.
+6. Before opening a pull request or an issue, read the repository's
+   CONTRIBUTING and templates and fill them in: `gh pr create --body` skips
+   the template. Describe the problem, how to reproduce it and the fix, in
+   short sentences and bullets.
