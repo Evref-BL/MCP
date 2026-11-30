@@ -108,6 +108,7 @@ paths rewrites those routes.
 
 ## Contributing
 
-Live behavior must be verified in an image; source inspection alone is not
-enough. Start with [AGENTS.md](AGENTS.md) and
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to report a problem and propose a
+change. Live behavior must be verified in an image; source inspection alone
+is not enough. Start with [AGENTS.md](AGENTS.md) and
 [Developing MCP](docs/developing-mcp.md).
