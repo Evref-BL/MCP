@@ -6,23 +6,25 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
   publish:
+    permissions:
+      contents: read
+      id-token: write
     if: startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     # The environment publishes from release tags only.
     environment: npm-publish
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ github.event.release.tag_name }}
           fetch-depth: 0
       - run: bash .github/scripts/check-release-version.sh "$RELEASE"
         env:
           RELEASE: ${{ github.event.release.tag_name }}
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
@@ -34,7 +36,7 @@ jobs:
       - run: npm test
       - run: npm publish
 
-      - uses: actions/create-github-app-token@v2
+      - uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
         id: app-token
         with:
           app-id: ${{ secrets.DEVNEXUS_AUTOMATION_APP_ID }}

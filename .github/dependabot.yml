@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # Keeps the commits the workflows pin their actions to current, in one pull
+  # request a month. Package dependencies get security updates only, from the
+  # repository's settings: their versions move through its own pins.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
