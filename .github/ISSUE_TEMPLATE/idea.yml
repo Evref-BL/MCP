@@ -1,0 +1,21 @@
+name: Idea
+description: Something you want to do that this repository does not let you do yet.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What you want to do
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What stops you today
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would work
+      description: A sketch is enough. Leave it empty if you do not know.

@@ -1,0 +1,35 @@
+name: Bug
+description: Something does not work as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: version
+    attributes:
+      label: Version
+      description: This repository's release, and what it ran with when that matters (Pharo version, agent host, operating system).
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you asked for or did, and what came back. Quote the error, trimmed.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What would have served.
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: Workaround
+      description: What worked instead, or none.
+  - type: textarea
+    id: to-reproduce
+    attributes:
+      label: To reproduce
+      description: The smallest steps, call or snippet that show it.
