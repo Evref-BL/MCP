@@ -15,6 +15,13 @@ MCPToolCreateRepository class >> toolName [
 	^ 'repository_create'
 ]
 
+{ #category : 'metadata' }
+MCPToolCreateRepository >> annotations [
+	"The repository goes where no file is, so a call only adds"
+
+	^ MCPStructureToolAnnotations additive
+]
+
 { #category : 'private - errors' }
 MCPToolCreateRepository >> failureSummaryPrefixFor: request [
 

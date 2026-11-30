@@ -17,9 +17,31 @@ Class {
 }
 
 { #category : 'instance creation' }
-MCPStructureToolAnnotations class >> mayModify [
+MCPStructureToolAnnotations class >> additive [
+	"A tool that changes nothing that exists: it only adds"
 
 	^ self new
+		  destructiveHint: false;
+		  yourself
+]
+
+{ #category : 'instance creation' }
+MCPStructureToolAnnotations class >> destructive [
+	"A tool that may change what it acts on, or remove it"
+
+	^ self new
+		  destructiveHint: true;
+		  yourself
+]
+
+{ #category : 'instance creation' }
+MCPStructureToolAnnotations class >> mayModify [
+	"A tool that gives no hint may destroy, as the MCP specification reads it: say so with destructive, or that it only adds with additive"
+
+	self
+		deprecated: 'Say whether the tool destroys what it changes'
+		transformWith: '`@receiver mayModify' -> '`@receiver destructive'.
+	^ self destructive
 ]
 
 { #category : 'instance creation' }

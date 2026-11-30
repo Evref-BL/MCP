@@ -128,9 +128,10 @@ MyProjectToolListWidgets >> executeWithRequest: request
 - **`additionalKeywords`** are the words `tool_search` matches besides the
   ones already in the name and title.
 - **`annotations`** tell a client what the tool does to the image.
-  `MCPStructureToolAnnotations readOnly` promises it changes nothing;
-  `mayModify` says otherwise. A host may require a confirmation for the
-  second.
+  `MCPStructureToolAnnotations readOnly` promises it changes nothing,
+  `additive` that it only adds, and `destructive` that it may change or
+  remove what exists, which is what a tool that says nothing answers. A host
+  may require a confirmation for a destructive call.
 - **`changesCode`** answers true for a tool that changes classes, methods or
   packages. The server then runs its calls one at a time in the image, since
   Pharo's code model is not safe to change from two processes at once. A tool

@@ -16,6 +16,13 @@ MCPToolCreateClass class >> toolName [
 ]
 
 { #category : 'metadata' }
+MCPToolCreateClass >> annotations [
+	"A class that exists is refused, so a call only adds"
+
+	^ MCPStructureToolAnnotations additive
+]
+
+{ #category : 'metadata' }
 MCPToolCreateClass >> batchArgumentName [
 
 	^ 'name'

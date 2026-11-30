@@ -472,6 +472,26 @@ MCPToolContractsTest >> testBuiltInToolsProvideCatalogMetadata [
 ]
 
 { #category : 'tests' }
+MCPToolContractsTest >> testBuiltInToolsSayWhetherTheyOnlyReadOrDestroy [
+	"A client asks before a call that may destroy: every built-in tool says it only reads, or says whether it destroys what it changes"
+
+	self toolRegistry tools select: [ :tool | self isBuiltIn: tool class ] thenDo: [ :tool |
+			| annotations |
+			annotations := tool annotations.
+			self assert: annotations readOnlyHint = true equals: annotations destructiveHint isNil ]
+]
+
+{ #category : 'tests' }
+MCPToolContractsTest >> testBuiltInToolsThatOnlyAdd [
+
+	| additive |
+	additive := self toolRegistry tools
+		            select: [ :tool | (self isBuiltIn: tool class) and: [ tool annotations destructiveHint = false ] ]
+		            thenCollect: [ :tool | tool name ].
+	self assert: additive asSet equals: #( 'class_create' 'repository_attach' 'repository_create' ) asSet
+]
+
+{ #category : 'tests' }
 MCPToolContractsTest >> testConcreteMCPClassesHaveNoUnimplementedResponsibilities [
 
 	| issues |
