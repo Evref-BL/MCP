@@ -1,0 +1,4 @@
+# Prints the version MCP class >> version declares, which serverInfo reports
+# and the release pull request sets: the whole literal, so that a prerelease
+# reads as one.
+sed -nE "/^MCP class >> version \[\$/,/^\]\$/ s/^\t\^ '([^']*)'\$/\1/p" src/MCP/MCP.class.st
