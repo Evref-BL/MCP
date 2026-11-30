@@ -15,6 +15,13 @@ MCPToolAttachRepository class >> toolName [
 	^ 'repository_attach'
 ]
 
+{ #category : 'metadata' }
+MCPToolAttachRepository >> annotations [
+	"Registering a checkout writes nothing in it"
+
+	^ MCPStructureToolAnnotations additive
+]
+
 { #category : 'private - errors' }
 MCPToolAttachRepository >> failureSummaryPrefixFor: request [
 

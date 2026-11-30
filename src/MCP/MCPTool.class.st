@@ -149,8 +149,9 @@ MCPTool >> additionalKeywords [
 
 { #category : 'metadata' }
 MCPTool >> annotations [
+	"Whether calling me may change the image or its files, and destroy what it changes. A tool that only reads answers readOnly, and one that only adds answers additive"
 
-	^ MCPStructureToolAnnotations mayModify
+	^ MCPStructureToolAnnotations destructive
 ]
 
 { #category : 'private - schema' }
