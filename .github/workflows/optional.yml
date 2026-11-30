@@ -1,0 +1,38 @@
+name: Optional CI
+
+# The jobs no merge waits for: Pharo 15, the development version, which can
+# break from upstream. They run on the same changes as CI and show on the pull
+# request, but a failure fails neither this run nor a merge: release.yml waits
+# for CI alone.
+
+env:
+  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  changes:
+    uses: ./.github/workflows/changes.yml
+
+  build:
+    needs: changes
+    if: needs.changes.outputs.pharo == 'true'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        smalltalk: [ Pharo64-15 ]
+    name: ${{ matrix.smalltalk }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: hpi-swa/setup-smalltalkCI@v1
+        with:
+          smalltalk-image: ${{ matrix.smalltalk }}
+      - run: smalltalkci -s ${{ matrix.smalltalk }}
+        shell: bash
+        timeout-minutes: 15

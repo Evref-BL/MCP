@@ -1,6 +1,6 @@
 # MCP for Pharo
 
-[![Pharo version](https://img.shields.io/badge/Pharo-10%20%7C%2011%20%7C%2012%20%7C%2013%20%7C%2014%20%7C%2015-%23aac9ff.svg)](https://github.com/pharo-project/Pharo)
+[![Pharo](https://img.shields.io/badge/Pharo-10--15-%23aac9ff.svg)](https://github.com/pharo-project/Pharo)
 [![CI](https://github.com/Evref-BL/MCP/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/Evref-BL/MCP/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
 [![Coverage Status](https://coveralls.io/repos/github/Evref-BL/MCP/badge.svg?branch=main)](https://coveralls.io/github/Evref-BL/MCP?branch=main)
 
@@ -14,8 +14,6 @@ SUnit, Iceberg, Metacello, Epicea, and Spec—rather than patching exported Tone
 files as plain text.
 
 ## Supported Versions
-
-Pharo 10, 11, 12, 13, 14, and 15 are supported.
 
 Protocol revisions `2025-03-26`, `2025-06-18`, `2025-11-25` and `2026-07-28`
 are supported, each answered in its own shape.

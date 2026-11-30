@@ -1,0 +1,51 @@
+name: Changes
+
+# Tells which checks read what a change touches, for the workflows that call
+# it, so that the lists are written once.
+on:
+  workflow_call:
+    outputs:
+      pharo:
+        description: Whether the Pharo jobs read any path the change touches.
+        value: ${{ jobs.changes.outputs.pharo }}
+      node:
+        description: Whether the Node package job reads any path the change touches.
+        value: ${{ jobs.changes.outputs.node }}
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      pharo: ${{ steps.changes.outputs.pharo }}
+      node: ${{ steps.changes.outputs.node }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      # Each list holds the paths its jobs never read: the Node side for the
+      # images, the Pharo side for the package. The installer tests read the
+      # Markdown under templates/, so the package's list names only top-level
+      # Markdown. Any other path runs both, and so does a run with no base to
+      # compare with (a new branch). --no-renames lists both sides of a move.
+      - name: Tell which checks read what changed
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          UNTESTED_BY_PHARO: '^(.*\.md|docs/.*|bin/.*|node/.*|test/.*|templates/.*|LICENSE|package\.json|\.github/ISSUE_TEMPLATE/.*)$'
+          UNTESTED_BY_NODE: '^([^/]*\.md|docs/.*|src/.*|\.smalltalk\.ston|\.project|LICENSE|\.github/ISSUE_TEMPLATE/.*|\.github/pull_request_template\.md)$'
+        run: |
+          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            printf 'pharo=true\nnode=true\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --no-renames --name-only "$BASE" "$GITHUB_SHA")
+          pharo=$(grep -vE "$UNTESTED_BY_PHARO" <<< "$changed" || true)
+          node=$(grep -vE "$UNTESTED_BY_NODE" <<< "$changed" || true)
+          if [ -n "$pharo" ]; then echo 'pharo=true'; else echo 'pharo=false'; fi >> "$GITHUB_OUTPUT"
+          if [ -n "$node" ]; then echo 'node=true'; else echo 'node=false'; fi >> "$GITHUB_OUTPUT"
