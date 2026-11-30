@@ -1,4 +1,4 @@
 # Prints the version MCP class >> version declares, which serverInfo reports
-# and the release pull request sets.
-awk '/^MCP class >> version \[/ { found = 1 }
-  found && match($0, /[0-9]+\.[0-9]+\.[0-9]+/) { print substr($0, RSTART, RLENGTH); exit }' src/MCP/MCP.class.st
+# and the release pull request sets: the whole literal, so that a prerelease
+# reads as one.
+sed -nE "/^MCP class >> version \[\$/,/^\]\$/ s/^\t\^ '([^']*)'\$/\1/p" src/MCP/MCP.class.st
