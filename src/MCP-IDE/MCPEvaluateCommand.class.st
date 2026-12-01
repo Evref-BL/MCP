@@ -121,17 +121,16 @@ MCPEvaluateCommand >> ending [
 
 { #category : 'executing' }
 MCPEvaluateCommand >> evaluate [
-	"The code is compiled much as a Playground page compiles it, so a name it assigns without declaring is a variable of this evaluation, and what it writes to the Transcript comes back with its value. Printing the value runs its class's own code, so a failure there is told apart from one of the code."
+	"What the code writes to the Transcript comes back with its value. Printing the value runs its class's own code, so a failure there is told apart from one of the code."
 
-	| compiler notice result warningDescriptions |
-	compiler := SmalltalkImage current compiler.
-	compiler requestor: (MCPPlaygroundRequestor forCode: code).
+	| notice result warningDescriptions |
 	notice := nil.
 	warningDescriptions := OrderedCollection new.
-	compiler failBlock: [ :aNotice |
-			notice := aNotice.
-			nil ].
-	result := [ transcript recordDuring: [ compiler evaluate: code ] ]
+	result := [
+		          transcript recordDuring: [
+				          self valueFailingWith: [ :aNotice |
+						          notice := aNotice.
+						          nil ] ] ]
 		          on: Exception
 		          do: [ :error |
 				          (error isKindOf: Notification) ifTrue: [ self resumeNotification: error collectingWarningInto: warningDescriptions ].
@@ -445,6 +444,17 @@ MCPEvaluateCommand >> unwindingSeconds [
 	"How long a stopped evaluation's ensure blocks may run before the answer goes without waiting for them."
 
 	^ 5
+]
+
+{ #category : 'executing' }
+MCPEvaluateCommand >> valueFailingWith: failBlock [
+	"Compile the code much as a Playground page compiles it, so a name it assigns without declaring is a variable of this evaluation, and run it, answering its value. A syntax error goes to failBlock."
+
+	| compiler |
+	compiler := SmalltalkImage current compiler.
+	compiler requestor: (MCPPlaygroundRequestor forCode: code).
+	compiler failBlock: failBlock.
+	^ compiler evaluate: code
 ]
 
 { #category : 'accessing' }
