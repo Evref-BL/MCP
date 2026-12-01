@@ -69,9 +69,9 @@ MCPToolDebugWatchTest >> testAWatchedValueIsPrintedWithinItsLimit [
 
 { #category : 'tests' }
 MCPToolDebugWatchTest >> testAnExpressionThatNeverEndsIsStoppedAtItsTimeLimit [
-	"It is stopped as evaluate stops code, and the call answers that, with the values the probes recorded until then, and without evaluate's advice to fork longer work, which would run once the probes are out."
+	"It is stopped as evaluate stops code, and the call answers that, with the values the probes recorded until then, and without evaluate's advice to fork longer work, which would run once the probes are out. The text a client reads says it too: where the code was, then the values."
 
-	| error result series |
+	| error result series text |
 	self timeLimit: 30 seconds.
 	result := self watchWith: {
 			          (#method -> 'MCPDebugWatchTestTarget>>sumTo:').
@@ -84,6 +84,11 @@ MCPToolDebugWatchTest >> testAnExpressionThatNeverEndsIsStoppedAtItsTimeLimit [
 	self deny: (error includesKey: #hint).
 	series := self seriesFor: 'MCPDebugWatchTestTarget>>sumTo:' watching: 'n' in: error.
 	self assert: (series at: #values) equals: #( '2' ).
+	text := self textFrom: result.
+	self assert: text lines first equals: 'Evaluation stopped after 1 s, its time limit.'.
+	self assert: (text lines includes: 'Stopped in:').
+	self assert: (text lines includes: '  method=MCPDebugWatchTestTarget>>sumTo: watching=n').
+	self assert: (text lines includes: '    values: [2]').
 	self deny: (MCPDebugWatchTestTarget >> #sumTo:) hasMetaLinks
 ]
 
