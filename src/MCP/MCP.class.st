@@ -226,7 +226,7 @@ MCP class >> supportedProtocolVersions [
 MCP class >> version [
 	"The MCP release this code belongs to. The release pull request sets it."
 
-	^ '4.8.1'
+	^ '4.9.0'
 ]
 
 { #category : 'configuration' }
