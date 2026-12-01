@@ -66,6 +66,23 @@ MCPCommandTest >> testTheCallersCodeThatEndsItsProcessSaysSo [
 ]
 
 { #category : 'tests' }
+MCPCommandTest >> testTheCallersCodeThatRaisesAgainWhileUnwindingStillEnds [
+	"Pharo re-arms a handler before unwinding to it, so what an ensure block raises while the code unwinds reaches the code's handler a second time. The call has handled the first already: the code still unwinds to the end, and the call goes on with its answer."
+
+	| answer unwound |
+	self timeLimit: 10 seconds.
+	unwound := false.
+	answer := [
+		          MCPCommand new
+			          runForCaller: [ [ [ self divideByZero ] ensure: [ self divideByZero ] ] ensure: [ unwound := true ] ]
+			          named: 'mcp-command-probe' ]
+		          on: ZeroDivide
+		          do: [ :error | error return: 7 ].
+	self assert: answer equals: 7.
+	self assert: unwound
+]
+
+{ #category : 'tests' }
 MCPCommandTest >> testTheCallersCodeUnwindsBeforeTheCallGoesOn [
 	"When the call handles what the code raised, the code's ensure blocks have run once the call goes on, as they would in one process."
 
