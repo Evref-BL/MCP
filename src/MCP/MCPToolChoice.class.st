@@ -3,7 +3,7 @@ A user's choice of advertised tools, which moves tools across MCP's defaults: th
 
 Read from tools.json in MCP's folder of the user's configuration (MCPUserSettings), as
 { ""advertise"": [ ""test_coverage_run"" ], ""unadvertise"": [ ""critique_run"" ] }
-A name no tool has changes nothing, and a name in both lists keeps its default.
+A name no tool has changes nothing, and a name in both lists keeps its default. * names every tool, those registered later too; a name written out wins over it, so { ""advertise"": ""*"", ""unadvertise"": [ ""critique_run"" ] } lists every tool but one.
 "
 Class {
 	#name : 'MCPToolChoice',
@@ -60,11 +60,15 @@ MCPToolChoice class >> of: someUserSettings [
 
 { #category : 'testing' }
 MCPToolChoice >> advertisesToolNamed: aName byDefault: aBoolean [
-	"Whether a server that leaves advertising to the defaults lists this tool, whose default is aBoolean. A name in both lists keeps its default."
+	"Whether a server that leaves advertising to the defaults lists this tool, whose default is aBoolean. A name written out wins over *, which names every tool; a name, or *, in both lists keeps the default."
 
 	| up down |
 	up := advertised includes: aName asString.
 	down := unadvertised includes: aName asString.
+	up = down ifFalse: [ ^ up ].
+	up ifTrue: [ ^ aBoolean ].
+	up := advertised includes: '*'.
+	down := unadvertised includes: '*'.
 	up = down ifTrue: [ ^ aBoolean ].
 	^ up
 ]

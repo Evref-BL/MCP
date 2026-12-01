@@ -460,6 +460,17 @@ image has changes nothing, since the tool may come from a project the image
 does not load, and a name in both lists keeps its default. A file that cannot
 be read, or holds no list of names, changes nothing and stops no server.
 
+`"*"` names every tool, those registered after the server started too, and a
+name written out wins over it. For a host that lets a model call only what
+`tools/list` shows, this lists every tool but one:
+
+```json
+{
+  "advertise": "*",
+  "unadvertise": ["critique_run"]
+}
+```
+
 Against that default, a server is configured directly:
 
 ```smalltalk
