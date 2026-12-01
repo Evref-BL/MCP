@@ -69,6 +69,20 @@ MCPToolChoiceTest >> testANameNoToolHasIsSkipped [
 ]
 
 { #category : 'tests' }
+MCPToolChoiceTest >> testANameWrittenOutWinsOverAStar [
+
+	| choice |
+	choice := MCPToolChoice advertise: #( '*' 'class_get' ) unadvertise: #( 'tool_search' 'class_get' ).
+	self deny: (choice advertisesToolNamed: 'tool_search' byDefault: true).
+	self assert: (choice advertisesToolNamed: 'repository_search' byDefault: false).
+	self deny: (choice advertisesToolNamed: 'class_get' byDefault: false).
+	choice := MCPToolChoice advertise: #( '*' ) unadvertise: #( '*' 'tool_search' ).
+	self deny: (choice advertisesToolNamed: 'tool_search' byDefault: true).
+	self assert: (choice advertisesToolNamed: 'class_get' byDefault: true).
+	self deny: (choice advertisesToolNamed: 'repository_search' byDefault: false)
+]
+
+{ #category : 'tests' }
 MCPToolChoiceTest >> testAServerConfiguredInCodeKeepsItsTools [
 	"The choice changes the defaults, so a server whose code chose its tools keeps them."
 
@@ -79,6 +93,23 @@ MCPToolChoiceTest >> testAServerConfiguredInCodeKeepsItsTools [
 	self assert: registry advertisedToolNames equals: #( 'class_get' ).
 	registry advertiseAllTools.
 	self assert: (registry isToolAdvertisedNamed: 'class_get')
+]
+
+{ #category : 'tests' }
+MCPToolChoiceTest >> testAStarNamesEveryTool [
+	"A tool added after the choice is named too."
+
+	| registry |
+	registry := MCPToolRegistry empty.
+	registry toolChoice: (MCPToolChoice advertise: #( '*' ) unadvertise: #(  )).
+	registry add: MCPToolSearchTools.
+	self assert: (registry isToolAdvertisedNamed: 'tool_search').
+	registry := MCPToolRegistry default.
+	registry toolChoice: (MCPToolChoice advertise: #( '*' ) unadvertise: #(  )).
+	self assert: (registry isToolAdvertisedNamed: 'repository_search').
+	self assert: (registry isToolAdvertisedNamed: 'class_get').
+	registry toolChoice: (MCPToolChoice advertise: #(  ) unadvertise: #( '*' )).
+	self deny: (registry isToolAdvertisedNamed: 'class_get')
 ]
 
 { #category : 'tests' }
@@ -114,6 +145,15 @@ MCPToolChoiceTest >> testTheFileIsReadLeniently [
 			           '{ "advertise": " test_coverage_run ", "unadvertise": ["critique_run", 3, null, ""], "comment": "mine" }').
 	self assert: (choice advertisesToolNamed: 'test_coverage_run' byDefault: false).
 	self deny: (choice advertisesToolNamed: 'critique_run' byDefault: true).
+	self assert: (choice advertisesToolNamed: 'class_get' byDefault: true)
+]
+
+{ #category : 'tests' }
+MCPToolChoiceTest >> testTheFileNamesEveryToolWithAStar [
+
+	| choice |
+	choice := MCPToolChoice of: (self settingsWithFile: '{ "advertise": "*" }').
+	self assert: (choice advertisesToolNamed: 'repository_search' byDefault: false).
 	self assert: (choice advertisesToolNamed: 'class_get' byDefault: true)
 ]
 
