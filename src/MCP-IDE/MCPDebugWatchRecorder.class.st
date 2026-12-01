@@ -1,7 +1,7 @@
 "
 Collects what the probes installed by debug_watch observe while an expression runs.
 
-A probe's script is compiled against the frame it fires in and names this class directly, so the recorder is reachable from compiled script source rather than passed in. It holds one recording at a time: debug_watch installs its probes, runs the expression, and takes the recording back before removing them.
+A probe's script is compiled against the frame it fires in and names this class directly, so the recorder is reachable from compiled script source rather than passed in. It holds one recording at a time: debug_watch installs its probes and records while the expression runs, before removing them.
 "
 Class {
 	#name : 'MCPDebugWatchRecorder',
@@ -31,20 +31,6 @@ MCPDebugWatchRecorder class >> record: aProbeIndex value: aValue [
 	Current ifNil: [ ^ aValue ].
 	Current record: aProbeIndex value: aValue.
 	^ aValue
-]
-
-{ #category : 'recording' }
-MCPDebugWatchRecorder class >> recordingLimited: aLimit during: aBlock [
-	"Answer the hits observed while aBlock runs. Recordings do not nest: debug_watch is the only
-	caller and it holds the image while its expression runs."
-
-	| previous recorder |
-	previous := Current.
-	recorder := self new limit: aLimit.
-	Current := recorder.
-	^ [
-	  aBlock value.
-	  recorder hits ] ensure: [ Current := previous ]
 ]
 
 { #category : 'accessing' }
@@ -80,11 +66,30 @@ MCPDebugWatchRecorder >> limit: anInteger [
 
 { #category : 'recording' }
 MCPDebugWatchRecorder >> record: aProbeIndex value: aValue [
-	"Printing a watched value runs its printOn:, which the watched code may be in the middle of
-	breaking."
+	"Printing a watched value runs its printOn:, which the watched code may be in the middle of breaking, and which may never end: printing stops at the limit rather than printing all."
 
 	| text |
 	self isFull ifTrue: [ ^ self ].
-	text := [ aValue printString ] on: Error do: [ :error | '<unprintable>' ].
+	text := [ aValue printStringLimitedTo: self valueCharacterLimit + 1 ]
+		        on: Error
+		        do: [ :error | '<unprintable>' ].
+	text size > self valueCharacterLimit ifTrue: [ text := (text first: self valueCharacterLimit) , '...' ].
 	hits add: aProbeIndex -> text
+]
+
+{ #category : 'recording' }
+MCPDebugWatchRecorder >> recordDuring: aBlock [
+	"Record what the probes see while aBlock runs, and nothing after, however it ends. Recordings do not nest: debug_watch is the only caller and it holds the image while its expression runs."
+
+	| previous |
+	previous := Current.
+	Current := self.
+	^ aBlock ensure: [ Current := previous ]
+]
+
+{ #category : 'accessing' }
+MCPDebugWatchRecorder >> valueCharacterLimit [
+	"Enough for a value read in a series of them, and a bound on what up to the limit of values costs a call."
+
+	^ 500
 ]

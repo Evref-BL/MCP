@@ -62,12 +62,14 @@ MCPRunTestsCommand >> deadlineForTimeoutMilliseconds: milliseconds [
 
 { #category : 'executing' }
 MCPRunTestsCommand >> execute [
-	"Every selection is resolved and checked before the deadline starts, then they run until it, as the caller's code: at the priority Pharo's own runners run tests at, in a process of their own, with the resources they use. They run outside the request that asked for them, which is the caller's: a test sees none, as it sees none run anywhere else."
+	"Every selection is resolved and checked before the deadline starts, then they run until it. Both are the caller's code, since building a class's suite runs its own class-side methods, so both run as it runs anywhere else: at the priority Pharo's own runners run tests at, in a process of their own, outside the request that asked for them, which is the caller's: a test sees none, as it sees none run anywhere else."
 
-	| deadline |
-	self validateSelections.
-	deadline := self deadlineForTimeoutMilliseconds: timeoutMilliseconds.
-	^ self runForCaller: [ MCP outsideAnyRequestDo: [ self runSelectionsUntil: deadline ] ] named: self class processName
+	^ self
+		  runForCaller: [
+				  MCP outsideAnyRequestDo: [
+						  self validateSelections.
+						  self runSelectionsUntil: (self deadlineForTimeoutMilliseconds: timeoutMilliseconds) ] ]
+		  named: self class processName
 ]
 
 { #category : 'private - timeout' }

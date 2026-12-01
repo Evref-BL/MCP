@@ -14,7 +14,10 @@ Class {
 		'expression',
 		'targets',
 		'recordedHits',
-		'resultText'
+		'resultText',
+		'timeLimit',
+		'previewLimit',
+		'evaluation'
 	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
@@ -28,13 +31,6 @@ MCPDebugWatchCommand class >> methods: methodReferences variables: variableNames
 	^ self new initializeMethods: methodReferences variables: variableNames run: aString
 ]
 
-{ #category : 'accessing' }
-MCPDebugWatchCommand class >> processName [
-	"What the process the expression runs in is called: the tool's name, which a person listing processes recognises."
-
-	^ 'debug_watch'
-]
-
 { #category : 'private - probes' }
 MCPDebugWatchCommand >> assignmentsIn: anAst forVariableNamed: aName [
 
@@ -43,16 +39,11 @@ MCPDebugWatchCommand >> assignmentsIn: anAst forVariableNamed: aName [
 
 { #category : 'private - executing' }
 MCPDebugWatchCommand >> callersCode: aBlock ifFailed: failBlock [
-	"The watched code is the point of the call, so its own failure, compiling, running or printing it, is reported rather than raised: failBlock gets its description. It is the caller's code, so its notifications are its own."
+	"The watched code is the point of the call, so its own failure to compile is reported rather than raised: failBlock gets its description. It is the caller's code, so its notifications are its own."
 
 	^ [ self resumingEveryNotificationDuring: aBlock ]
 		  on: Error
-		  do: [ :error |
-				  failBlock value: (String streamContents: [ :stream |
-							   stream << error class name.
-							   ([ error messageText ]
-								    on: Error
-								    do: [ :ignored | '' ]) asString ifNotEmpty: [ :text | stream << ': ' << text ] ]) ]
+		  do: [ :error | failBlock value: (self descriptionOf: error) ]
 ]
 
 { #category : 'private - executing' }
@@ -62,6 +53,17 @@ MCPDebugWatchCommand >> compiledExpression [
 	^ self doItCompiler
 		  source: expression;
 		  compile
+]
+
+{ #category : 'private - executing' }
+MCPDebugWatchCommand >> descriptionOf: anError [
+	"Its class, then its message, if it has one that can be read."
+
+	^ String streamContents: [ :stream |
+			  stream << anError class name.
+			  ([ anError messageText ]
+				   on: Error
+				   do: [ :ignored | '' ]) asString ifNotEmpty: [ :text | stream << ': ' << text ] ]
 ]
 
 { #category : 'private - probes' }
@@ -85,11 +87,18 @@ MCPDebugWatchCommand >> entryNodeIn: anAst ifPresent: aBlock [
 			   ifFalse: [ first ])
 ]
 
+{ #category : 'accessing' }
+MCPDebugWatchCommand >> evaluation [
+	"How the expression ran, as evaluate tells it: its value, its failure, or why it was stopped, with what it wrote to the Transcript. Nil when it did not compile."
+
+	^ evaluation
+]
+
 { #category : 'executing' }
 MCPDebugWatchCommand >> execute [
-	"Answer myself, holding what was probed, what the probes recorded and what the expression answered. The expression is compiled before the probes go in and printed once they are out, so they record its run alone, and they are removed however it ends. Running it and printing its value run the caller's code, so they run as it runs anywhere else, at the priority the caller's code runs at."
+	"Answer myself, holding what was probed, what the probes recorded and what became of the expression. It is compiled before the probes go in and runs as evaluate runs code: at the priority the caller's code runs at, stopped at its time limit, or sooner when it runs away, its value previewed. The probes record its run alone, and are removed however it ends."
 
-	| doIt installed answer |
+	| doIt installed recorder |
 	targets := self locatedTargets.
 	targets ifEmpty: [ ^ self signalNoTargets ].
 	recordedHits := OrderedCollection new.
@@ -97,27 +106,19 @@ MCPDebugWatchCommand >> execute [
 			        resultText := failure.
 			        ^ self ].
 	installed := OrderedCollection new.
-	recordedHits := [
-		                targets doWithIndex: [ :target :index |
-			                (self probeForTarget: target index: index) ifNotNil: [ :probe | installed add: probe ] ].
-		                self
-			                runForCaller: [
-					                MCPDebugWatchRecorder
-						                recordingLimited: self hitLimit
-						                during: [
-						                self
-							                callersCode: [ answer := nil withArgs: #(  ) executeMethod: doIt ]
-							                ifFailed: [ :failure | resultText := failure ] ] ]
-			                named: self class processName ] ensure: [
-			                installed do: [ :each |
-					                [ each remove ]
-						                on: Error
-						                do: [ :ignored | nil ] ].
-			                self releaseLinkInstaller ].
-	resultText ifNil: [
-			resultText := self
-				              runForCaller: [ self callersCode: [ answer printString ] ifFailed: [ :failure | failure ] ]
-				              named: self class processName ]
+	recorder := MCPDebugWatchRecorder new limit: self hitLimit.
+	[
+		targets doWithIndex: [ :target :index | (self probeForTarget: target index: index) ifNotNil: [ :probe | installed add: probe ] ].
+		evaluation := (MCPDebugWatchEvaluation code: expression timeLimit: timeLimit previewLimit: previewLimit)
+			              doIt: doIt recorder: recorder;
+			              execute ] ensure: [
+			installed do: [ :each |
+					[ each remove ]
+						on: Error
+						do: [ :ignored | nil ] ].
+			self releaseLinkInstaller ].
+	recordedHits := recorder hits.
+	resultText := self resultTextFor: evaluation
 ]
 
 { #category : 'defaults' }
@@ -205,6 +206,20 @@ MCPDebugWatchCommand >> resultText [
 	^ resultText
 ]
 
+{ #category : 'private - executing' }
+MCPDebugWatchCommand >> resultTextFor: anEvaluation [
+	"What the expression answered, previewed, or what it failed with, running or printing; nil when it did not end, which the evaluation says."
+
+	| ending |
+	ending := anEvaluation ending.
+	ending = #value ifTrue: [
+			^ anEvaluation answeredTheTranscript
+				  ifTrue: [ 'Transcript' ]
+				  ifFalse: [ anEvaluation preview ] ].
+	(#( #runtimeFailure #printFailure ) includes: ending) ifTrue: [ ^ self descriptionOf: anEvaluation failure ].
+	^ nil
+]
+
 { #category : 'private - probes' }
 MCPDebugWatchCommand >> scriptForTarget: aTarget index: anIndex [
 	"The script is compiled against the frame it fires in, so it can name the variable directly and
@@ -231,6 +246,14 @@ MCPDebugWatchCommand >> targets [
 	"What was probed, one per variable assignment or method entry, each with the method it is in and what it watches."
 
 	^ targets
+]
+
+{ #category : 'initialization' }
+MCPDebugWatchCommand >> timeLimit: seconds previewLimit: anInteger [
+	"Run the expression as evaluate runs code: stopped after seconds, its value previewed in at most anInteger characters."
+
+	timeLimit := seconds.
+	previewLimit := anInteger
 ]
 
 { #category : 'testing' }

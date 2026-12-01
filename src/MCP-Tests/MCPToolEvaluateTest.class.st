@@ -315,6 +315,19 @@ MCPToolEvaluateTest >> testEvaluateEndingOnTheTranscriptAnswersWhatItWrote [
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateFailureFramesPrintAValueThatNeverEndsWithinTheirLimit [
+	"A failing frame's values are printed for the answer, and printing one stops at the limit, so a value whose printing never ends cannot hold the answer back."
+
+	| error result |
+	result := self
+		          callToolNamed: 'evaluate'
+		          withArguments: { (#code -> '| endless | endless := MCPToolEndlessPrintTarget new. 1 / 0') } asDictionary.
+	error := self errorFrom: result.
+	self assert: (error at: #errorCode) equals: 'EvaluationRuntimeError'.
+	self assert: ((error at: #stackTrace) anySatisfy: [ :each | each includesSubstring: 'endless="endless endless' ])
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateFailureTextNamesSuggestionsAndFrames [
 
 	| lines text |

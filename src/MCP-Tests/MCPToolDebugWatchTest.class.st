@@ -56,6 +56,38 @@ MCPToolDebugWatchTest >> testAProcessLeftInAWatchedMethodFinishesItAfterTheWatch
 ]
 
 { #category : 'tests' }
+MCPToolDebugWatchTest >> testAWatchedValueIsPrintedWithinItsLimit [
+	"A probe prints the value it sees where it fires, and stops at the limit, so a value whose printing never ends cannot hold back the process that runs into it, nor fill the answer."
+
+	| recorder text |
+	recorder := MCPDebugWatchRecorder new.
+	recorder record: 1 value: MCPToolEndlessPrintTarget new.
+	text := recorder hits first value.
+	self assert: text size equals: recorder valueCharacterLimit + 3.
+	self assert: (text endsWith: '...')
+]
+
+{ #category : 'tests' }
+MCPToolDebugWatchTest >> testAnExpressionThatNeverEndsIsStoppedAtItsTimeLimit [
+	"It is stopped as evaluate stops code, and the call answers that, with the values the probes recorded until then, and without evaluate's advice to fork longer work, which would run once the probes are out."
+
+	| error result series |
+	self timeLimit: 30 seconds.
+	result := self watchWith: {
+			          (#method -> 'MCPDebugWatchTestTarget>>sumTo:').
+			          (#run -> 'MCPDebugWatchTestTarget new sumTo: 2. [ true ] whileTrue').
+			          (#timeoutSeconds -> 1) } asDictionary.
+	self assert: (self resultIndicatesError: result).
+	self assert: (self summaryFrom: result) equals: 'Evaluation stopped after 1 s, its time limit.'.
+	error := self errorFrom: result.
+	self assert: (error at: #errorCode) equals: 'EvaluationTimedOut'.
+	self deny: (error includesKey: #hint).
+	series := self seriesFor: 'MCPDebugWatchTestTarget>>sumTo:' watching: 'n' in: error.
+	self assert: (series at: #values) equals: #( '2' ).
+	self deny: (MCPDebugWatchTestTarget >> #sumTo:) hasMetaLinks
+]
+
+{ #category : 'tests' }
 MCPToolDebugWatchTest >> testEntryWatchRecordsTheArgumentsOfEveryCall [
 
 	| data series |
@@ -184,6 +216,31 @@ MCPToolDebugWatchTest >> testTheExpressionRunsAtTheUserCodePriority [
 ]
 
 { #category : 'tests' }
+MCPToolDebugWatchTest >> testTheValueIsPreviewedAsEvaluatePreviewsIt [
+	"Within evaluate's limit of characters, saying so when it was cut."
+
+	| data |
+	data := self dataFrom: (self watchWith: {
+				         (#method -> 'MCPDebugWatchTestTarget>>sumTo:').
+				         (#run -> 'MCPDebugWatchTestTarget new sumTo: 2. String new: 20000 withAll: $a') } asDictionary).
+	self assert: (data at: #result) size < 20000.
+	self assert: (data at: #truncated)
+]
+
+{ #category : 'tests' }
+MCPToolDebugWatchTest >> testTimeoutSecondsIsEvaluates [
+	"The expression runs as evaluate runs code, within the same limits."
+
+	| evaluateProperty property |
+	property := self inputPropertyNamed: 'timeoutSeconds' inTool: MCPToolDebugWatch new.
+	evaluateProperty := self inputPropertyNamed: 'timeoutSeconds' inTool: MCPToolEvaluate new.
+	self assert: property type equals: 'integer'.
+	#( #default #minimum #maximum ) do: [ :key |
+		self assert: (property extraProperties at: key) equals: (evaluateProperty extraProperties at: key) ].
+	self deny: (MCPToolDebugWatch new inputSchema required includes: 'timeoutSeconds')
+]
+
+{ #category : 'tests' }
 MCPToolDebugWatchTest >> testUnreadableMethodReferenceTeachesTheSyntax [
 	"debug_watch has no class argument, so the help mentions none."
 
@@ -252,6 +309,18 @@ MCPToolDebugWatchTest >> testWatchesMethodsOfOneStatement [
 		assert: ((self seriesFor: 'MCPDebugWatchTestTarget>>itself' watching: 'self' in: data) at: #values)
 		equals: #( 'a MCPDebugWatchTestTarget' ).
 	self assert: ((self seriesFor: 'MCPDebugWatchTestTarget>>print:' watching: 'n' in: data) at: #values) equals: #( '5' )
+]
+
+{ #category : 'tests' }
+MCPToolDebugWatchTest >> testWhatTheExpressionWritesToTheTranscriptIsAnswered [
+	"As evaluate answers it, beside the value."
+
+	| data |
+	data := self dataFrom: (self watchWith: {
+				         (#method -> 'MCPDebugWatchTestTarget>>sumTo:').
+				         (#run -> 'Transcript show: ''summing''. MCPDebugWatchTestTarget new sumTo: 2') } asDictionary).
+	self assert: (data at: #transcript) equals: 'summing'.
+	self assert: (data at: #result) equals: (MCPDebugWatchTestTarget new sumTo: 2) printString
 ]
 
 { #category : 'private' }
