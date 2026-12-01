@@ -245,7 +245,7 @@ MCPToolEvaluate >> frameNameFor: aContext [
 
 { #category : 'private' }
 MCPToolEvaluate >> heldByHintLinesFor: processes [
-	"An earlier evaluation ends at its own limit. A fork has none, and no tool can stop it, since stopping a process takes an evaluation."
+	"An earlier evaluation ends at its own limit. Any other process has none, and no tool can stop it, since stopping a process takes an evaluation."
 
 	| lines |
 	processes ifEmpty: [
@@ -255,7 +255,7 @@ MCPToolEvaluate >> heldByHintLinesFor: processes [
 		lines add: 'An earlier evaluation stops at its own time limit; call again after it.' ].
 	(processes anySatisfy: [ :each | (self isEvaluation: each) not ]) ifTrue: [
 			lines
-				add: 'A fork has no time limit; while it computes, evaluations may not start.';
+				add: 'Any other process has no time limit; while it computes, evaluations may not start.';
 				add: 'If it never ends, only an image restart ends it, losing what was not saved.';
 				add: 'Fork long work at Processor userBackgroundPriority, below evaluations.' ].
 	^ lines asArray
@@ -263,7 +263,7 @@ MCPToolEvaluate >> heldByHintLinesFor: processes [
 
 { #category : 'private' }
 MCPToolEvaluate >> heldByLinesFor: processes [
-	"One line per process holding the priority evaluations run at. MCP runs nothing else there and a plain fork inherits it, so a process not named after this tool was forked by an evaluation, or by one of its forks. A frame is printed by its class and method only: printing a value would run the code that may be what never ends."
+	"One line per process holding the priority evaluations run at, Pharo's for user code: an earlier evaluation, a process one forked, which inherits it, or any other process of the image's at it, its UI process among them. A frame is printed by its class and method only: printing a value would run the code that may be what never ends."
 
 	^ processes collect: [ :each |
 			  String streamContents: [ :stream |
@@ -271,7 +271,7 @@ MCPToolEvaluate >> heldByLinesFor: processes [
 						  ifTrue: [ stream nextPutAll: 'an earlier evaluation' ]
 						  ifFalse: [
 								  stream
-									  nextPutAll: 'a process an evaluation forked, named ';
+									  nextPutAll: 'a process named ';
 									  nextPutAll: each name trimBoth ].
 					  each suspendedContext ifNotNil: [ :frame |
 							  stream

@@ -111,7 +111,7 @@ percentage by the same factor: read the proportions, not the values.
  - 933 tallies, 933 msec.
 
 **Tree**
-Process: (59) ...
+Process: (40) ...
 63.9% {596ms} Array(SequenceableCollection)>>shuffle
   63.9% {596ms} Array(SequenceableCollection)>>shuffleBy:
     62.7% {585ms} Random>>nextInteger:

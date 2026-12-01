@@ -1,0 +1,78 @@
+"
+Tests what every command does with the caller's code it runs: where it runs it, and how what it raises reaches the call.
+"
+Class {
+	#name : 'MCPCommandTest',
+	#superclass : 'MCPTestCase',
+	#category : 'MCP-Tests',
+	#package : 'MCP-Tests'
+}
+
+{ #category : 'private' }
+MCPCommandTest >> divideByZero [
+
+	^ 1 / 0
+]
+
+{ #category : 'tests' }
+MCPCommandTest >> testAnErrorTheCallersCodeLeavesUnhandledReachesTheCallWithItsStack [
+	"The call's boundary describes the error where it was raised, so the code's process waits, its stack intact, until the call has handled it."
+
+	| answer frame |
+	answer := [ MCPCommand new runForCaller: [ self divideByZero ] named: 'mcp-command-probe' ]
+		          on: ZeroDivide
+		          do: [ :error |
+				          frame := error signalerContext findContextSuchThat: [ :each | each method == (self class >> #divideByZero) ].
+				          error return: 7 ].
+	self assert: answer equals: 7.
+	self deny: frame isNil
+]
+
+{ #category : 'tests' }
+MCPCommandTest >> testTheCallersCodeResumesItsOwnNotifications [
+	"Its notifications are its own, resumed as the image would resume them, and never reach the call."
+
+	self
+		assert: ([
+				 MCPCommand new
+					 runForCaller: [
+							 Notification signal.
+							 7 ]
+					 named: 'mcp-command-probe' ]
+				 on: Notification
+				 do: [ :notification | notification return: 0 ])
+		equals: 7
+]
+
+{ #category : 'tests' }
+MCPCommandTest >> testTheCallersCodeRunsAtTheUserCodePriority [
+	"Where a Playground, a test runner and the command line run it, and below the call, which takes the processor back to stop it, also when the call itself runs no higher."
+
+	self
+		assert: (self valueAsACall: [ MCPCommand new runForCaller: [ Processor activePriority ] named: 'mcp-command-probe' ])
+		equals: Processor userSchedulingPriority.
+	self
+		assert: (MCPCommand new runForCaller: [ Processor activePriority ] named: 'mcp-command-probe')
+		equals: (Processor userSchedulingPriority min: Processor activePriority - 1)
+]
+
+{ #category : 'tests' }
+MCPCommandTest >> testTheCallersCodeThatEndsItsProcessSaysSo [
+	"It has no value to answer, and the call does not wait for one."
+
+	| error |
+	error := self capture: [ MCPCommand new runForCaller: [ Processor activeProcess terminate ] named: 'mcp-command-probe' ].
+	self assert: error errorCode equals: #EndedItsProcess
+]
+
+{ #category : 'tests' }
+MCPCommandTest >> testTheCallersCodeUnwindsBeforeTheCallGoesOn [
+	"When the call handles what the code raised, the code's ensure blocks have run once the call goes on, as they would in one process."
+
+	| unwound |
+	unwound := false.
+	[ MCPCommand new runForCaller: [ [ self divideByZero ] ensure: [ unwound := true ] ] named: 'mcp-command-probe' ]
+		on: ZeroDivide
+		do: [ :error | error return: nil ].
+	self assert: unwound
+]

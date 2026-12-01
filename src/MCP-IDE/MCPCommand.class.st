@@ -17,6 +17,13 @@ MCPCommand class >> isAbstract [
 	^ self == MCPCommand
 ]
 
+{ #category : 'accessing' }
+MCPCommand class >> userCodePriority [
+	"The priority the caller's code runs at, the one a Playground, a test runner and the command line run it at: Pharo's for user code, above background work and below the image's own processes, which that code relies on running before it, finalization among them. Below the process running it, which takes the processor back to stop it: one below a caller that is not above it, as a test calling a command under smalltalkCI is not."
+
+	^ Processor userSchedulingPriority min: Processor activePriority - 1
+]
+
 { #category : 'executing' }
 MCPCommand >> execute [
 
@@ -42,4 +49,39 @@ MCPCommand >> resumingEveryNotificationDuring: aBlock [
 	^ aBlock
 		  on: Notification
 		  do: [ :notification | notification mcpResume ]
+]
+
+{ #category : 'private' }
+MCPCommand >> runForCaller: aBlock named: aString [
+	"Answer what aBlock answers, code a tool runs for its caller, run as it runs anywhere else: in a process of its own, named aString, at userCodePriority, which this process waits for, and in the default execution environment, a call's, even when a test makes the call, whose environment would end the process with any test the code runs. Its notifications resume there, as its own. Any other exception it leaves unhandled is handed to this process's handlers, the call's boundary among them, as if raised here: left unhandled in its own process, it would open a debugger, or quit a headless image, and leave the call waiting. That process waits in its handler meanwhile, so the stack they describe is still there, and this one waits for it to unwind once they are done, its ensure blocks run before the call's, as they would in one process."
+
+	| answered ended failure returned unwound value |
+	ended := Semaphore new.
+	answered := Semaphore new.
+	unwound := Semaphore new.
+	returned := false.
+	[
+		[
+			DefaultExecutionEnvironment instance beActiveDuring: [
+					value := [ self resumingEveryNotificationDuring: aBlock ]
+						         on: Exception
+						         do: [ :exception |
+								         failure := exception.
+								         ended signal.
+								         answered wait.
+								         nil ] ].
+			returned := true ] ensure: [ failure ifNil: [ ended signal ] ifNotNil: [ unwound signal ] ] ]
+		forkAt: self class userCodePriority
+		named: aString.
+	ended wait.
+	failure ifNotNil: [
+			^ [ thisContext nextHandlerContext handleSignal: failure ] ensure: [
+					  answered signal.
+					  unwound wait ] ].
+	returned ifFalse: [
+			^ MCPCommandError
+				  signalErrorCode: #EndedItsProcess
+				  message: 'The code ended the process running it, so it has nothing to answer.'
+				  details: Dictionary new ].
+	^ value
 ]

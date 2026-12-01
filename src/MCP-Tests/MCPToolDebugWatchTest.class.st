@@ -172,6 +172,18 @@ MCPToolDebugWatchTest >> testReportsTheFailureOfTheWatchedCodeAsItsResult [
 ]
 
 { #category : 'tests' }
+MCPToolDebugWatchTest >> testTheExpressionRunsAtTheUserCodePriority [
+	"A call is served above the caller's code, and the watched expression runs where a Playground runs it, at the priority Pharo gives user code."
+
+	| data |
+	data := self valueAsACall: [
+			        self dataFrom: (self watchWith: {
+						         (#method -> 'MCPDebugWatchTestTarget>>sumTo:').
+						         (#run -> 'MCPDebugWatchTestTarget new sumTo: 2. Processor activePriority') } asDictionary) ].
+	self assert: (data at: #result) equals: Processor userSchedulingPriority printString
+]
+
+{ #category : 'tests' }
 MCPToolDebugWatchTest >> testUnreadableMethodReferenceTeachesTheSyntax [
 	"debug_watch has no class argument, so the help mentions none."
 

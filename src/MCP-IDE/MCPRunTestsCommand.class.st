@@ -15,6 +15,13 @@ Class {
 	#tag : 'Commands'
 }
 
+{ #category : 'accessing' }
+MCPRunTestsCommand class >> processName [
+	"What the process the tests run in is called: the tool's name, which a person listing processes recognises."
+
+	^ 'test_run'
+]
+
 { #category : 'instance creation' }
 MCPRunTestsCommand class >> selections: someSelections timeoutMilliseconds: anInteger [
 	"Runs the selections until the deadline."
@@ -55,12 +62,12 @@ MCPRunTestsCommand >> deadlineForTimeoutMilliseconds: milliseconds [
 
 { #category : 'executing' }
 MCPRunTestsCommand >> execute [
-	"Every selection is resolved and checked before the deadline starts, then they run until it. They run outside the request that asked for them, which is the caller's: a test sees none, as it sees none run anywhere else."
+	"Every selection is resolved and checked before the deadline starts, then they run until it, as the caller's code: at the priority Pharo's own runners run tests at, in a process of their own, with the resources they use. They run outside the request that asked for them, which is the caller's: a test sees none, as it sees none run anywhere else."
 
 	| deadline |
 	self validateSelections.
 	deadline := self deadlineForTimeoutMilliseconds: timeoutMilliseconds.
-	^ MCP outsideAnyRequestDo: [ self runSelectionsUntil: deadline ]
+	^ self runForCaller: [ MCP outsideAnyRequestDo: [ self runSelectionsUntil: deadline ] ] named: self class processName
 ]
 
 { #category : 'private - timeout' }

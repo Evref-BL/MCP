@@ -23,6 +23,12 @@ MCPRunTestCoverageCommand class >> instrumentationPackageNames [
 ]
 
 { #category : 'accessing' }
+MCPRunTestCoverageCommand class >> processName [
+
+	^ 'test_coverage_run'
+]
+
+{ #category : 'accessing' }
 MCPRunTestCoverageCommand >> coverageScope [
 
 	^ coverageScope

@@ -481,27 +481,27 @@ MCPToolEvaluateTest >> testEvaluateNamesAnUndeclaredVariable [
 ]
 
 { #category : 'tests' }
-MCPToolEvaluateTest >> testEvaluateNotStartedTextTellsAnEvaluationFromAFork [
-	"A process named after the tool is an earlier evaluation, which ends at its own limit; any other at the priority evaluations run at was forked by one, and has no limit."
+MCPToolEvaluateTest >> testEvaluateNotStartedTextTellsAnEvaluationFromAnotherProcess [
+	"A process named after the tool is an earlier evaluation, which ends at its own limit; any other at the priority evaluations run at, one an evaluation forked or another of the image's, has no limit."
 
-	| evaluation fork lines summary |
+	| evaluation other lines summary |
 	evaluation := [ 1 ] newProcess
 		              name: 'evaluate';
 		              yourself.
-	fork := [ 2 ] newProcess
-		        name: 'mcp-fork-probe';
-		        yourself.
+	other := [ 2 ] newProcess
+		         name: 'mcp-fork-probe';
+		         yourself.
 	summary := 'Evaluation did not start within 1 s, its time limit; none of it ran.'.
 	lines := (self notStartedTextHeldBy: {
 			          evaluation.
-			          fork }) lines.
+			          other }) lines.
 	self assert: (lines first: 2) equals: {
 			summary.
 			'Holding the priority evaluations run at:' }.
 	self assert: ((lines at: 3) beginsWith: 'an earlier evaluation, in ').
-	self assert: ((lines at: 4) beginsWith: 'a process an evaluation forked, named mcp-fork-probe, in ').
+	self assert: ((lines at: 4) beginsWith: 'a process named mcp-fork-probe, in ').
 	self assert: (lines allButFirst: 4) equals: #( 'An earlier evaluation stops at its own time limit; call again after it.'
-		   'A fork has no time limit; while it computes, evaluations may not start.'
+		   'Any other process has no time limit; while it computes, evaluations may not start.'
 		   'If it never ends, only an image restart ends it, losing what was not saved.'
 		   'Fork long work at Processor userBackgroundPriority, below evaluations.' ).
 	lines := (self notStartedTextHeldBy: { evaluation }) lines.
@@ -719,13 +719,14 @@ MCPToolEvaluateTest >> testEvaluateReturnsWhatItWroteToTheTranscript [
 ]
 
 { #category : 'tests' }
-MCPToolEvaluateTest >> testEvaluateRunsJustBelowTheCallingProcess [
-	"Only a process above the code can take the processor back from code that computes, so the code runs one priority below the call."
+MCPToolEvaluateTest >> testEvaluateRunsAtTheUserCodePriority [
+	"The code runs where a Playground, a test runner and the command line run it, below the image's own processes it relies on, finalization among them, and below the call: only a process above the code can take the processor back from code that computes, also when the call itself runs no higher."
 
-	self
-		assert: (self textFrom:
-				 (self callToolNamed: 'evaluate' withArguments: { (#code -> 'Processor activePriority') } asDictionary))
-		equals: (Processor activePriority - 1) printString
+	| priority |
+	priority := [
+	            self textFrom: (self callToolNamed: 'evaluate' withArguments: { (#code -> 'Processor activePriority') } asDictionary) ].
+	self assert: (self valueAsACall: priority) equals: Processor userSchedulingPriority printString.
+	self assert: priority value equals: (Processor userSchedulingPriority min: Processor activePriority - 1) printString
 ]
 
 { #category : 'tests' }
@@ -1161,7 +1162,7 @@ MCPToolEvaluateTest >> testEvaluateThatNeverStartedSaysSo [
 
 	| command error holder result |
 	self timeLimit: 30 seconds.
-	holder := [ [ true ] whileTrue ] forkAt: Processor activePriority - 1 named: 'mcp-evaluate-holder-probe'.
+	holder := [ [ true ] whileTrue ] forkAt: MCPCommand userCodePriority named: 'mcp-evaluate-holder-probe'.
 	[
 		command := MCPEvaluateCommandNeverStarting code: '3 + 4' timeLimit: self unstartedLimitSeconds previewLimit: 100.
 		result := MCPToolEvaluate new answerFor: command execute ] ensure: [ holder terminate ].
@@ -1170,8 +1171,7 @@ MCPToolEvaluateTest >> testEvaluateThatNeverStartedSaysSo [
 	self
 		assert: (result structuredContent at: #summary)
 		equals: 'Evaluation did not start within ' , self unstartedLimitSeconds printString , ' s, its time limit; none of it ran.'.
-	self assert: ((error at: #heldBy) anySatisfy: [ :each |
-			 each beginsWith: 'a process an evaluation forked, named mcp-evaluate-holder-probe, in ' ]).
+	self assert: ((error at: #heldBy) anySatisfy: [ :each | each beginsWith: 'a process named mcp-evaluate-holder-probe, in ' ]).
 	self assert: (error at: #timeoutSeconds) equals: self unstartedLimitSeconds.
 	self assert: (error at: #errorCode) equals: 'EvaluationNotStarted'.
 	self assert: command evaluator isTerminated
