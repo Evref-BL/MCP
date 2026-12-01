@@ -56,6 +56,18 @@ MCPToolDebugWatchTest >> testAProcessLeftInAWatchedMethodFinishesItAfterTheWatch
 ]
 
 { #category : 'tests' }
+MCPToolDebugWatchTest >> testAWatchedValueIsPrintedWithinItsLimit [
+	"A probe prints the value it sees where it fires, and stops at the limit, so a value whose printing never ends cannot hold back the process that runs into it, nor fill the answer."
+
+	| recorder text |
+	recorder := MCPDebugWatchRecorder new.
+	recorder record: 1 value: MCPToolEndlessPrintTarget new.
+	text := recorder hits first value.
+	self assert: text size equals: recorder valueCharacterLimit + 3.
+	self assert: (text endsWith: '...')
+]
+
+{ #category : 'tests' }
 MCPToolDebugWatchTest >> testAnExpressionThatNeverEndsIsStoppedAtItsTimeLimit [
 	"It is stopped as evaluate stops code, and the call answers that, with the values the probes recorded until then, and without evaluate's advice to fork longer work, which would run once the probes are out."
 

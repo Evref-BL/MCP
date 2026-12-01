@@ -651,10 +651,12 @@ MCPTool >> errorTextOn: stream for: error [
 
 { #category : 'error handling' }
 MCPTool >> errorValueTextFor: aBlock [
-	"A frame holds values from code that already failed, so printing one can fail in turn."
+	"A frame holds values from code that already failed, so printing one can fail in turn, or never end: printing stops at the limit rather than printing all and cutting it."
 
 	| text |
-	text := [ aBlock value printString ] on: Error do: [ :error | '<unprintable>' ].
+	text := [ aBlock value printStringLimitedTo: self errorStackTraceValueCharacterLimit + 1 ]
+		        on: Error
+		        do: [ :error | '<unprintable>' ].
 	text size > self errorStackTraceValueCharacterLimit ifTrue: [
 		text := (text first: self errorStackTraceValueCharacterLimit) , '...' ].
 	^ self inlineValueTextFor: text

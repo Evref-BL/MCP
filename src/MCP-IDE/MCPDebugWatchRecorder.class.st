@@ -66,12 +66,14 @@ MCPDebugWatchRecorder >> limit: anInteger [
 
 { #category : 'recording' }
 MCPDebugWatchRecorder >> record: aProbeIndex value: aValue [
-	"Printing a watched value runs its printOn:, which the watched code may be in the middle of
-	breaking."
+	"Printing a watched value runs its printOn:, which the watched code may be in the middle of breaking, and which may never end: printing stops at the limit rather than printing all."
 
 	| text |
 	self isFull ifTrue: [ ^ self ].
-	text := [ aValue printString ] on: Error do: [ :error | '<unprintable>' ].
+	text := [ aValue printStringLimitedTo: self valueCharacterLimit + 1 ]
+		        on: Error
+		        do: [ :error | '<unprintable>' ].
+	text size > self valueCharacterLimit ifTrue: [ text := (text first: self valueCharacterLimit) , '...' ].
 	hits add: aProbeIndex -> text
 ]
 
@@ -83,4 +85,11 @@ MCPDebugWatchRecorder >> recordDuring: aBlock [
 	previous := Current.
 	Current := self.
 	^ aBlock ensure: [ Current := previous ]
+]
+
+{ #category : 'accessing' }
+MCPDebugWatchRecorder >> valueCharacterLimit [
+	"Enough for a value read in a series of them, and a bound on what up to the limit of values costs a call."
+
+	^ 500
 ]
