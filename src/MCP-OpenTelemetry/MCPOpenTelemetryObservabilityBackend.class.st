@@ -98,10 +98,39 @@ MCPOpenTelemetryObservabilityBackend class >> detachTracerProviderInto: dropped 
 				do: [ :error | error return: nil ] ]
 ]
 
+{ #category : 'reporting' }
+MCPOpenTelemetryObservabilityBackend class >> exceptionTypeNames [
+	"Every name pharo.mcp.exception.type can take in this image, sorted: what the class of every exception, and of every compiler notice an answer names as what failed, is reported as."
+
+	| names |
+	names := Set new.
+	self exceptionTypeRoots do: [ :root | root withAllSubclassesDo: [ :each | names add: (self reportableClassNameOf: each) ] ].
+	names remove: '_OTHER' ifAbsent: [ ].
+	^ names asArray sort
+]
+
+{ #category : 'reporting' }
+MCPOpenTelemetryObservabilityBackend class >> exceptionTypeRoots [
+	"The classes whose subclasses an exception type is one of: Exception, and the compiler notices, OCNotice from Pharo 13 and RBNotice in Pharo 12."
+
+	^ { Exception }
+	  ,
+	  (#( #OCNotice #RBNotice )
+		   collect: [ :each | self environment at: each ifAbsent: [ nil ] ]
+		   thenSelect: [ :each | each isNotNil ])
+]
+
 { #category : 'class initialization' }
 MCPOpenTelemetryObservabilityBackend class >> initialize [
 
 	SessionManager default registerToolClassNamed: self name
+]
+
+{ #category : 'reporting' }
+MCPOpenTelemetryObservabilityBackend class >> isReportablePackageName: aName [
+	"Pharo's own packages, which its baselines list, and MCP's: a user's package cannot be taken for one of them by sharing a prefix."
+
+	^ (self pharoPackageNames includes: aName asString) or: [ self ownPackageNames includes: aName asString ]
 ]
 
 { #category : 'reporting' }
@@ -232,6 +261,18 @@ MCPOpenTelemetryObservabilityBackend class >> registeredBackends [
 	"The backends of this kind the image still holds. A weak registry, so that finding them neither walks the heap nor keeps one alive; one dropped since the last garbage collection may still be answered, which costs it a reconfiguration it does not use."
 
 	^ (Backends ifNil: [ ^ #(  ) ]) asArray select: [ :each | each isNotNil ]
+]
+
+{ #category : 'reporting' }
+MCPOpenTelemetryObservabilityBackend class >> reportableClassNameOf: aClass [
+	"The nearest class, from aClass up, that Pharo's own packages or MCP's define, so that no class of the user's leaves the image under its own name."
+
+	| class |
+	class := aClass.
+	[ class isNotNil ] whileTrue: [
+			(self isReportablePackageName: class package name) ifTrue: [ ^ class name asString ].
+			class := class superclass ].
+	^ '_OTHER'
 ]
 
 { #category : 'configuring' }
@@ -779,9 +820,8 @@ MCPOpenTelemetryObservabilityBackend >> isReportableName: aString [
 
 { #category : 'private - reporting' }
 MCPOpenTelemetryObservabilityBackend >> isReportablePackageName: aName [
-	"Pharo's own packages, which its baselines list, and MCP's: a user's package cannot be taken for one of them by sharing a prefix."
 
-	^ (self class pharoPackageNames includes: aName asString) or: [ self class ownPackageNames includes: aName asString ]
+	^ self class isReportablePackageName: aName
 ]
 
 { #category : 'private - reporting' }
@@ -1183,14 +1223,9 @@ MCPOpenTelemetryObservabilityBackend >> reportableArgumentNamesIn: inputObject [
 
 { #category : 'private - reporting' }
 MCPOpenTelemetryObservabilityBackend >> reportableClassNameOf: aClass [
-	"The nearest class, from aClass up, that Pharo's own packages or MCP's define, so that no class of the user's leaves the image under its own name."
+	"See the class side, which says every name it can answer."
 
-	| class |
-	class := aClass.
-	[ class isNotNil ] whileTrue: [
-			(self isReportablePackageName: class package name) ifTrue: [ ^ class name asString ].
-			class := class superclass ].
-	^ '_OTHER'
+	^ self class reportableClassNameOf: aClass
 ]
 
 { #category : 'private - reporting' }

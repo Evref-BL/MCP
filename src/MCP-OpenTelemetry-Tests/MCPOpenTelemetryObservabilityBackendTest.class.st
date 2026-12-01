@@ -1227,6 +1227,23 @@ MCPOpenTelemetryObservabilityBackendTest >> testEachCallSaysWhoseToolItWentTo [
 ]
 
 { #category : 'tests' }
+MCPOpenTelemetryObservabilityBackendTest >> testExceptionTypeNamesAreWhatAnyExceptionIsReportedAs [
+	"An exception of a package of neither Pharo nor MCP is reported as its nearest class of theirs, which is among them, and its own class is not. So is a compiler notice an answer names, in a Pharo that has them."
+
+	| names |
+	names := MCPOpenTelemetryObservabilityBackend exceptionTypeNames.
+	self assert: (names includes: (backend reportableClassNameOf: JRPCInvalidParameters)).
+	self deny: (names includes: 'JRPCInvalidParameters').
+	self assert: (names includes: 'ZeroDivide').
+	self assert: (names includes: 'MCPCommandError').
+	self deny: (names includes: '_OTHER').
+	self assert: names equals: names copy sort.
+	#( #OCUndeclaredVariableNotice #RBNotice )
+		detect: [ :each | self class environment includesKey: each ]
+		ifFound: [ :each | self assert: (names includes: (backend reportableClassNameOf: (self class environment at: each))) ]
+]
+
+{ #category : 'tests' }
 MCPOpenTelemetryObservabilityBackendTest >> testFailedToolCallMarksTheSpanAsAnErrorWithoutItsMessage [
 
 	| record snapshot |

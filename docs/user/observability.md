@@ -253,7 +253,9 @@ A call that did not succeed also has:
   fails, the `tool_call` span fails too, with the code `DispatchedToolFailed`:
   the inner span says why.
 - `pharo.mcp.exception.type`, the class of the exception the call raised or,
-  when none escaped, the one its answer names.
+  when none escaped, the one its answer names, as its nearest class in
+  Pharo's packages or MCP's. `MCPOpenTelemetryObservabilityBackend
+  exceptionTypeNames` answers every name it can take in an image.
 - For a call its input schema refused, `pharo.mcp.error.schema.violation_count`,
   how many violations, `pharo.mcp.error.schema.keywords`, the JSON Schema
   keywords it broke, and `pharo.mcp.error.schema.paths`, where, as JSON
