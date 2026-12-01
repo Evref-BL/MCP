@@ -495,12 +495,15 @@ MCPToolEvaluateTest >> testEvaluateNamesAnUndeclaredVariable [
 
 { #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateNotStartedTextTellsAnEvaluationFromAnotherProcess [
-	"A process named after the tool is an earlier evaluation, which ends at its own limit; any other at the priority evaluations run at, one an evaluation forked or another of the image's, has no limit."
+	"A process named after a tool that runs the caller's code is an earlier call, which ends at its own limit: an evaluation, or a test_run, debug_watch or test_coverage_run, which run it as evaluate does. Any other at the priority evaluations run at, one an evaluation forked or another of the image's, has no limit."
 
-	| evaluation other lines summary |
+	| evaluation testRun other lines summary |
 	evaluation := [ 1 ] newProcess
 		              name: 'evaluate';
 		              yourself.
+	testRun := [ 3 ] newProcess
+		           name: 'test_run';
+		           yourself.
 	other := [ 2 ] newProcess
 		         name: 'mcp-fork-probe';
 		         yourself.
@@ -513,14 +516,18 @@ MCPToolEvaluateTest >> testEvaluateNotStartedTextTellsAnEvaluationFromAnotherPro
 			'Holding the priority evaluations run at:' }.
 	self assert: ((lines at: 3) beginsWith: 'an earlier evaluation, in ').
 	self assert: ((lines at: 4) beginsWith: 'a process named mcp-fork-probe, in ').
-	self assert: (lines allButFirst: 4) equals: #( 'An earlier evaluation stops at its own time limit; call again after it.'
+	self assert: (lines allButFirst: 4) equals: #( 'An earlier call stops at its own time limit; call again after it.'
 		   'Any other process has no time limit; while it computes, evaluations may not start.'
 		   'If it never ends, only an image restart ends it, losing what was not saved.'
 		   'Fork long work at Processor userBackgroundPriority, below evaluations.' ).
 	lines := (self notStartedTextHeldBy: { evaluation }) lines.
 	self assert: lines size equals: 4.
 	self assert: (lines at: 3) equals: 'an earlier evaluation, in ' , (MCPToolEvaluate new frameNameFor: evaluation suspendedContext).
-	self assert: lines last equals: 'An earlier evaluation stops at its own time limit; call again after it.'.
+	self assert: lines last equals: 'An earlier call stops at its own time limit; call again after it.'.
+	lines := (self notStartedTextHeldBy: { testRun }) lines.
+	self assert: lines size equals: 4.
+	self assert: ((lines at: 3) beginsWith: 'an earlier test_run call, in ').
+	self assert: lines last equals: 'An earlier call stops at its own time limit; call again after it.'.
 	self assert: (self notStartedTextHeldBy: #(  )) lines equals: {
 			summary.
 			'No other process holds the priority evaluations run at,'.

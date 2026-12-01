@@ -158,6 +158,20 @@ MCPToolEvaluate >> description [
 ]
 
 { #category : 'private' }
+MCPToolEvaluate >> earlierCallNameOf: aProcess [
+	"How a line names a process that a call runs the caller's code in, which ends at the call's time limit: evaluate's, and debug_watch's, test_run's and test_coverage_run's, which run it as evaluate does. The process that stops one is named after it too. Nil for any other process, which has no time limit."
+
+	^ {
+		  (MCPEvaluateCommand processName -> 'an earlier evaluation').
+		  (MCPDebugWatchEvaluation processName -> 'an earlier debug_watch call').
+		  (MCPRunTestCoverageCommand processName -> 'an earlier test_coverage_run call').
+		  (MCPRunTestsCommand processName -> 'an earlier test_run call') }
+		  detect: [ :each | aProcess name beginsWith: each key ]
+		  ifFound: [ :each | each value ]
+		  ifNone: [ nil ]
+]
+
+{ #category : 'private' }
 MCPToolEvaluate >> endedItsOwnProcessMessage [
 
 	^ 'Evaluation ended the process running it, so it has no value to answer.'
@@ -245,15 +259,15 @@ MCPToolEvaluate >> frameNameFor: aContext [
 
 { #category : 'private' }
 MCPToolEvaluate >> heldByHintLinesFor: processes [
-	"An earlier evaluation ends at its own limit. Any other process has none, and no tool can stop it, since stopping a process takes an evaluation."
+	"An earlier call ends at its own limit. Any other process has none, and no tool can stop it, since stopping a process takes an evaluation."
 
 	| lines |
 	processes ifEmpty: [
 		^ #( 'No other process holds the priority evaluations run at,' 'so code at a higher priority, such as another call, kept the processor.' ) ].
 	lines := OrderedCollection new.
-	(processes anySatisfy: [ :each | self isEvaluation: each ]) ifTrue: [
-		lines add: 'An earlier evaluation stops at its own time limit; call again after it.' ].
-	(processes anySatisfy: [ :each | (self isEvaluation: each) not ]) ifTrue: [
+	(processes anySatisfy: [ :each | (self earlierCallNameOf: each) isNotNil ]) ifTrue: [
+		lines add: 'An earlier call stops at its own time limit; call again after it.' ].
+	(processes anySatisfy: [ :each | (self earlierCallNameOf: each) isNil ]) ifTrue: [
 			lines
 				add: 'Any other process has no time limit; while it computes, evaluations may not start.';
 				add: 'If it never ends, only an image restart ends it, losing what was not saved.';
@@ -263,27 +277,15 @@ MCPToolEvaluate >> heldByHintLinesFor: processes [
 
 { #category : 'private' }
 MCPToolEvaluate >> heldByLinesFor: processes [
-	"One line per process holding the priority evaluations run at, Pharo's for user code: an earlier evaluation, a process one forked, which inherits it, or any other process of the image's at it, its UI process among them. A frame is printed by its class and method only: printing a value would run the code that may be what never ends."
+	"One line per process holding the priority evaluations run at, Pharo's for user code: an earlier call running the caller's code, a process one forked, which inherits it, or any other process of the image's at it, its UI process among them. A frame is printed by its class and method only: printing a value would run the code that may be what never ends."
 
 	^ processes collect: [ :each |
 			  String streamContents: [ :stream |
-					  (self isEvaluation: each)
-						  ifTrue: [ stream nextPutAll: 'an earlier evaluation' ]
-						  ifFalse: [
-								  stream
-									  nextPutAll: 'a process named ';
-									  nextPutAll: each name trimBoth ].
+					  stream nextPutAll: ((self earlierCallNameOf: each) ifNil: [ 'a process named ' , each name trimBoth ]).
 					  each suspendedContext ifNotNil: [ :frame |
 							  stream
 								  nextPutAll: ', in ';
 								  nextPutAll: (self frameNameFor: frame) ] ] ]
-]
-
-{ #category : 'private' }
-MCPToolEvaluate >> isEvaluation: aProcess [
-	"An evaluation runs in a process MCPEvaluateCommand names, and so does the process that stops one."
-
-	^ aProcess name beginsWith: MCPEvaluateCommand processName
 ]
 
 { #category : 'private - results' }
