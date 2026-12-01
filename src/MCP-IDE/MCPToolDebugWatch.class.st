@@ -22,6 +22,26 @@ MCPToolDebugWatch >> additionalKeywords [
 ]
 
 { #category : 'private - results' }
+MCPToolDebugWatch >> contentTextForStructuredContent: structuredContent [
+	"An expression that did not end reads as evaluate's answer for such code, then the values the probes recorded until then, which are what the call is for. They come in the error's details, which only this rendering reads."
+
+	| error watched |
+	error := structuredContent at: #error ifAbsent: [ ^ super contentTextForStructuredContent: structuredContent ].
+	watched := error at: #watched ifAbsent: [ ^ super contentTextForStructuredContent: structuredContent ].
+	^ String streamContents: [ :stream |
+			  stream nextPutAll: (self evaluateTool contentTextForStructuredContent: (structuredContent copy
+						    at: #error put: (error copy
+								     removeKey: #watched;
+								     yourself);
+						    yourself)).
+			  self
+				  valueTextOn: stream
+				  for: watched
+				  labelled: 'watched'
+				  indent: '' ]
+]
+
+{ #category : 'private - results' }
 MCPToolDebugWatch >> dataFor: aWatch [
 	"What the expression answered, previewed within evaluate's limit, or what it failed with; each watched variable's values; and what it wrote to the Transcript."
 
