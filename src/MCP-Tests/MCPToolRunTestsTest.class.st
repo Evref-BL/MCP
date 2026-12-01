@@ -1152,6 +1152,15 @@ MCPToolRunTestsTest >> testRunTestsTimeoutReturnsPartialResultsAndUnrunSelection
 ]
 
 { #category : 'tests' }
+MCPToolRunTestsTest >> testTestsRunAtTheUserCodePriority [
+	"A call is served above the caller's code, and the tests run where Pharo's own runners run them, at the priority Pharo gives user code, below the image's own processes they rely on, finalization among them."
+
+	self
+		assert: (self valueAsACall: [ self summaryFrom: (self runTests: { (#classes -> #( 'MCPToolRunTestsPriorityTarget' )) }) ])
+		equals: 'Ran 1 test (1 passed).'
+]
+
+{ #category : 'tests' }
 MCPToolRunTestsTest >> testTestsRunOutsideTheRequestThatRunsThem [
 	"The request is the caller's, not the tests': a test run by a call sees none, as it sees none run by smalltalkCI, so that what it reads of a request is what it set up itself."
 

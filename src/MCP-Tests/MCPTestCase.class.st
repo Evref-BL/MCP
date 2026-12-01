@@ -318,6 +318,22 @@ MCPTestCase >> tearDown [
 	super tearDown
 ]
 
+{ #category : 'running' }
+MCPTestCase >> valueAsACall: aBlock [
+	"What aBlock answers, run at the priority the server serves a call at, above the caller's code: a test itself runs where the caller's code does, under smalltalkCI and through test_run alike."
+
+	| done failure value |
+	done := Semaphore new.
+	[
+		[
+			value := aBlock
+				         on: Error
+				         do: [ :error | failure := error ] ] ensure: [ done signal ] ] forkAt: Processor lowIOPriority.
+	done wait.
+	failure ifNotNil: [ failure signal ].
+	^ value
+]
+
 { #category : 'private - repositories' }
 MCPTestCase >> withRepositories: repositories do: aBlock [
 

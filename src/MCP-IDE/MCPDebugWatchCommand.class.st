@@ -28,6 +28,13 @@ MCPDebugWatchCommand class >> methods: methodReferences variables: variableNames
 	^ self new initializeMethods: methodReferences variables: variableNames run: aString
 ]
 
+{ #category : 'accessing' }
+MCPDebugWatchCommand class >> processName [
+	"What the process the expression runs in is called: the tool's name, which a person listing processes recognises."
+
+	^ 'debug_watch'
+]
+
 { #category : 'private - probes' }
 MCPDebugWatchCommand >> assignmentsIn: anAst forVariableNamed: aName [
 
@@ -80,7 +87,7 @@ MCPDebugWatchCommand >> entryNodeIn: anAst ifPresent: aBlock [
 
 { #category : 'executing' }
 MCPDebugWatchCommand >> execute [
-	"Answer myself, holding what was probed, what the probes recorded and what the expression answered. The expression is compiled before the probes go in and printed once they are out, so they record its run alone, and they are removed however it ends."
+	"Answer myself, holding what was probed, what the probes recorded and what the expression answered. The expression is compiled before the probes go in and printed once they are out, so they record its run alone, and they are removed however it ends. Running it and printing its value run the caller's code, so they run as it runs anywhere else, at the priority the caller's code runs at."
 
 	| doIt installed answer |
 	targets := self locatedTargets.
@@ -93,18 +100,24 @@ MCPDebugWatchCommand >> execute [
 	recordedHits := [
 		                targets doWithIndex: [ :target :index |
 			                (self probeForTarget: target index: index) ifNotNil: [ :probe | installed add: probe ] ].
-		                MCPDebugWatchRecorder
-			                recordingLimited: self hitLimit
-			                during: [
-			                self
-				                callersCode: [ answer := nil withArgs: #(  ) executeMethod: doIt ]
-				                ifFailed: [ :failure | resultText := failure ] ] ] ensure: [
+		                self
+			                runForCaller: [
+					                MCPDebugWatchRecorder
+						                recordingLimited: self hitLimit
+						                during: [
+						                self
+							                callersCode: [ answer := nil withArgs: #(  ) executeMethod: doIt ]
+							                ifFailed: [ :failure | resultText := failure ] ] ]
+			                named: self class processName ] ensure: [
 			                installed do: [ :each |
 					                [ each remove ]
 						                on: Error
 						                do: [ :ignored | nil ] ].
 			                self releaseLinkInstaller ].
-	resultText ifNil: [ resultText := self callersCode: [ answer printString ] ifFailed: [ :failure | failure ] ]
+	resultText ifNil: [
+			resultText := self
+				              runForCaller: [ self callersCode: [ answer printString ] ifFailed: [ :failure | failure ] ]
+				              named: self class processName ]
 ]
 
 { #category : 'defaults' }

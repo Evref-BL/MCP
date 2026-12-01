@@ -1,5 +1,5 @@
 "
-Evaluates Smalltalk code for the evaluate tool, in a process of its own one priority below the caller, and watches it: it stops the code at its time limit, or sooner when its stack or the image's memory runs away, and leaves alone what the code forked.
+Evaluates Smalltalk code for the evaluate tool, in a process of its own at the priority the caller's code runs at, below the caller, and watches it: it stops the code at its time limit, or sooner when its stack or the image's memory runs away, and leaves alone what the code forked.
 
 What happens in the code's process is read there, while it is there to read: the value's preview, within a limit of characters, since printing a value runs its own code; and a failure's description, before its stack unwinds. The code may also never start, end its own process, or be stopped, which this process sees, reading where a stopped evaluation was before it unwinds.
 
@@ -157,7 +157,7 @@ MCPEvaluateCommand >> evaluateWithinCallBoundary [
 
 { #category : 'executing' }
 MCPEvaluateCommand >> execute [
-	"The code runs in a process one priority below this one, which can therefore always take the processor back, however the code computes, and stop it at its time limit, or sooner when it runs away. A limit kept at the same priority cannot preempt a computing loop. That process notes what it reads in a copy of myself, which becomes the answer once the process has returned from it, before it signals done, since this process wakes above it. Until then the code may still end its own process or be stopped, and what a stopped evaluation's ensure blocks then do, fail or answer, is not part of the answer. Answer the evaluation, holding how it ended."
+	"The code runs in a process of its own at the priority the caller's code runs at, below this one, which can therefore always take the processor back, however the code computes, and stop it at its time limit, or sooner when it runs away. A limit kept at the same priority cannot preempt a computing loop. That process notes what it reads in a copy of myself, which becomes the answer once the process has returned from it, before it signals done, since this process wakes above it. Until then the code may still end its own process or be stopped, and what a stopped evaluation's ensure blocks then do, fail or answer, is not part of the answer. Answer the evaluation, holding how it ended."
 
 	| done evaluation evaluator outcome started actions stop |
 	done := Semaphore new.
@@ -171,7 +171,7 @@ MCPEvaluateCommand >> execute [
 			             MCPPostResponseActions value: actions during: [ evaluation evaluateWithinCallBoundary ].
 			             outcome := evaluation ] ensure: [ done signal ] ] newProcess.
 	evaluator
-		priority: Processor activePriority - 1;
+		priority: self class userCodePriority;
 		name: self class processName.
 	self start: evaluator.
 	stop := self watch: evaluator until: done started: [ started ].
