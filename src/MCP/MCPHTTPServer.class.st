@@ -417,16 +417,18 @@ MCPHTTPServer >> stop [
 
 { #category : 'initialization' }
 MCPHTTPServer >> streamResponse: response for: aStream [
-	"X-Accel-Buffering keeps a reverse proxy from holding events in a buffer, which would break the point of a stream."
+	"A stream that stays open has no length: Zinc would write the entity's nil length as the header Content-Length: nil, which a strict client refuses. It goes in chunks instead, which a client reads as they come and which end it cleanly. X-Accel-Buffering keeps a reverse proxy from holding events in a buffer, which would break the point of a stream."
 
+	response
+		statusLine: ZnStatusLine ok;
+		entity: (MCPEventStreamEntity on: aStream).
 	response headers
+		clearContentLength;
+		at: #'Transfer-Encoding' put: 'chunked';
 		at: #'Cache-Control' put: 'no-cache';
 		at: #Connection put: 'keep-alive';
 		at: #'X-Accel-Buffering' put: 'no'.
 	^ response
-		  statusLine: ZnStatusLine ok;
-		  entity: (MCPEventStreamEntity on: aStream);
-		  yourself
 ]
 
 { #category : 'private - modern headers' }
