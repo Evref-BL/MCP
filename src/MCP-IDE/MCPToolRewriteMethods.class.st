@@ -125,7 +125,8 @@ MCPToolRewriteMethods >> rewriteRuleSchema [
 				  ((self
 					    schemaPropertyNamed: 'match'
 					    type: 'string'
-					    description: 'Pattern the code must match. Metavariables start with a backquote, as in `@receiver.')
+					    description:
+						    'Pattern the code must match. Metavariables start with a backquote: `x matches a variable, `@x any expression.')
 					   minLength: 1;
 					   yourself).
 				  ((self
@@ -168,7 +169,8 @@ MCPToolRewriteMethods >> rewriteRulesSchemaProperty [
 	^ (self
 		   schemaPropertyNamed: 'rules'
 		   type: 'array'
-		   description: 'The patterns to rewrite with, each a match pattern and what it becomes. They are applied in order.')
+		   description:
+			   'The patterns to rewrite with, each a match pattern and what it becomes. They are applied in order, then again to what they produced until nothing more matches.')
 		  minItems: 1;
 		  items: self rewriteRuleSchema;
 		  yourself

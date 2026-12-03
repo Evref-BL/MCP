@@ -21,11 +21,6 @@ const hosts = {
   opencode: { directory: ".opencode", guide: "AGENTS.md", configuration: "opencode.json" },
 };
 
-const installedReferences = [
-  "pharo-coding.md",
-  "tool-reference.md",
-];
-
 for (const [host, { directory, guide }] of Object.entries(hosts)) {
   test(`installGuidance installs ${host} assets without direct MCP configuration`, () => {
     const project = temporaryProject();
@@ -43,13 +38,9 @@ for (const [host, { directory, guide }] of Object.entries(hosts)) {
           host === "codex",
         );
       }
-      for (const reference of installedReferences) {
-        assert.ok(fs.existsSync(path.join(project, directory, "pharo-references", reference)));
-      }
       assert.doesNotMatch(fs.readFileSync(path.join(project, directory, "pharo.AGENTS.md"), "utf8"), /https?:\/\//);
       assert.match(fs.readFileSync(path.join(project, guide), "utf8"), new RegExp(`${directory.replace(".", "\\.")}/pharo\\.AGENTS\\.md`));
       assert.equal(fs.existsSync(path.join(project, "pharo-skills")), false);
-      assert.equal(fs.existsSync(path.join(project, "pharo-references")), false);
       assert.equal(fs.existsSync(path.join(project, ".mcp.json")), false);
     } finally {
       removeProject(project);
@@ -74,10 +65,10 @@ for (const [host, { configuration }] of Object.entries(hosts)) {
   });
 }
 
-// The guide routes agents to references and skills by path.
+// The guide routes agents to skills by path.
 test("every path the guide routes to exists among the templates", () => {
   const guide = fs.readFileSync(path.join(templateDirectory(), "pharo.AGENTS.md"), "utf8");
-  const routes = [...guide.matchAll(/(?:pharo-references|skills)\/[\w./-]+\.md/g)].map(([route]) => route);
+  const routes = [...guide.matchAll(/skills\/[\w./-]+\.md/g)].map(([route]) => route);
   assert.notEqual(routes.length, 0);
   for (const route of routes) {
     assert.ok(fs.existsSync(path.join(templateDirectory(), route.replace(/^skills\//, "pharo-skills/"))), route);

@@ -30,7 +30,7 @@ MCPToolDebugSearch >> annotations [
 { #category : 'metadata' }
 MCPToolDebugSearch >> description [
 
-	^ 'Answer the debuggers open in the image, each with its exception and the frames nearest the stop, including what those frames hold. Nothing is attached or kept, so ask again for the current picture.'
+	^ 'Answer the debuggers open in the image, each with its exception and the frames nearest the stop, including what those frames hold. Nothing is attached or kept, so ask again for the current picture. Leave stepping, resuming and terminating a debugger to the person at it.'
 ]
 
 { #category : 'private - reading' }

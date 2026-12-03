@@ -137,7 +137,8 @@ MCPToolRepositoryOperation >> isModifiedSchemaProperty [
 
 	^ self
 		  booleanSchemaPropertyNamed: 'isModified'
-		  description: 'Assert whether the image holds changes the repository files do not.'
+		  description:
+		  'Assert whether Iceberg marks packages modified: the image differs from the commit it refers to, not from the files.'
 ]
 
 { #category : 'private - schema' }
@@ -151,7 +152,7 @@ MCPToolRepositoryOperation >> modifiedPackageNamesSchemaProperty [
 
 	^ self
 		  stringArraySchemaNamed: 'modifiedPackages'
-		  description: 'Assert exactly these managed packages differ from the repository files.'
+		  description: 'Assert exactly these managed packages are marked modified: the image differs from the commit it refers to.'
 		  itemDescription: 'Package name.'
 ]
 

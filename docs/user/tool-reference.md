@@ -48,8 +48,9 @@ A tool that acts on a set takes its list whole, and its answer has no
 or removes none of them.
 
 `class_update` and `method_update` are the opposite case: they take the whole
-change to one target and stop at the first part that fails, rather than leaving
-half a definition nobody asked for.
+change to one target and stop at the first part that fails, rather than going
+on with the rest of a change that already went wrong; the answer says which
+parts were applied and which were not.
 
 ## Warnings Are Not Failures
 
@@ -87,9 +88,9 @@ its rules matched.
 required: rewriting everything is something a caller asks for by naming the
 packages, not by leaving an argument out.
 
-A metavariable starts with a backquote and stands for whatever is in its place,
-however big, so one rule rewrites `anObject notNil` and `(anObject foo) notNil`
-alike. The names must be the same on both sides; a name that appears only in
+A metavariable starts with a backquote: `` `x `` stands for a variable, and
+`` `@x `` for any expression, however big, so one rule using `` `@receiver ``
+rewrites `anObject notNil` and `(anObject foo) notNil` alike. The names must be the same on both sides; a name that appears only in
 the replacement is bound to nothing. `confirm` is false by default, and the
 preview carries the old and new source of every change.
 
@@ -147,9 +148,10 @@ process forked at `Processor userBackgroundPriority` that writes its result to
 a file, which a later call reads.
 
 Compiling is the case that bites. Method source separates lines with CR, and
-`method_compile` normalizes what it is given, while a bare `compile:` from
-`evaluate` stores whatever it receives, so source read from a file keeps its LF
-and compares unequal to every other method in the image. To keep a method's text
+the server turns the line endings of every text it receives into CR, while a
+bare `compile:` from `evaluate` stores whatever it is given, so source the code
+reads from a file keeps its LF and compares unequal to every other method in
+the image. Compile with `method_compile`. To keep a method's text
 as written rather than formatted, as when restoring it from another branch, pass
 `format: false` to `method_compile` instead. To format a method already in the
 image, call `method_update` with `format: true` alone.

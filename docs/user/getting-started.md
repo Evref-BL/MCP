@@ -121,9 +121,6 @@ Continue with:
 
 - [Building on MCP](building-on-mcp.md)
 - [Observability and UI](observability.md)
-
-The guidance installed into a project covers the rest, and is published under
-`templates/pharo-references/`:
-
-- [Tool reference](../../templates/pharo-references/tool-reference.md)
-- [Pharo coding](../../templates/pharo-references/pharo-coding.md)
+- [Tool reference](tool-reference.md), for how the tools answer
+- [Pharo coding](../../templates/pharo-skills/pharo-coding/SKILL.md), the
+  skill installed for writing Pharo code

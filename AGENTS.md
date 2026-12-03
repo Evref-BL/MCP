@@ -19,14 +19,14 @@ for developing MCP itself; users of a released server should start with
 - Before MCP source, tests, schemas, packaging, developer docs, or
   verification: read `docs/developing-mcp.md`.
 - Before Pharo source changes: read
-  `templates/pharo-references/pharo-coding.md`.
-- Before calling the tools: read `templates/pharo-references/tool-reference.md`,
-  which says how they answer and what they do when a call is not simply a
-  success.
+  `templates/pharo-skills/pharo-coding/SKILL.md`.
+- Before changing how a tool answers: read `docs/user/tool-reference.md`,
+  which says how the tools answer and what they do when a call is not simply
+  a success.
 - For a tool's own contract, ask the server with `tool_get`.
-- `templates/pharo-references/` holds the guidance this repository installs
-  into other projects, and `templates/pharo-skills/` the workflows with their
-  own triggers. Neither says anything about this project in particular.
+- `templates/` holds the guidance this repository installs into other
+  projects: the guide, and in `pharo-skills/` the skills with their own
+  triggers. It says nothing about this project in particular.
 - That guidance and `README.md` describe behavior, not the implementation as it
   stands. Counting the classes in a group, the tools in a package or the
   entries in a page, and listing the advertised tools, all go stale without

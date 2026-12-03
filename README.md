@@ -71,12 +71,12 @@ and first calls.
 - [Getting started](docs/user/getting-started.md)
 - [Building on MCP](docs/user/building-on-mcp.md)
 - [Observability and UI](docs/user/observability.md)
-- [Tool reference](templates/pharo-references/tool-reference.md)
+- [Tool reference](docs/user/tool-reference.md)
 - [Developing MCP](docs/developing-mcp.md)
 
 ## Agent Templates
 
-Install the guide, local references, workflow skills, and direct MCP
+Install the guide, the skills, and direct MCP
 configuration for an agent host into the current project:
 
 ```sh
@@ -87,7 +87,7 @@ Use `--host codex` or `--host opencode` for those hosts. The direct MCP
 configuration expects port `4000`; update it when the image uses another port.
 
 Node integrations that provide their own MCP transport can install only the
-guide, skills, references, and soft-loading instruction block:
+guide, the skills, and soft-loading instruction block:
 
 ```js
 import { installGuidance } from "@evref-bl/pharo-mcp";
@@ -99,12 +99,10 @@ An integration that places those files itself reads them from
 `templateDirectory()`, the package's `templates` directory, which holds:
 
 - `pharo.AGENTS.md`, the guide;
-- `pharo-references/<name>.md`, the references it routes to;
 - `pharo-skills/<name>/SKILL.md`, the skills.
 
-The guide routes to them as `pharo-references/<name>.md` and
-`skills/<name>/SKILL.md`; an integration that installs the skills under other
-paths rewrites those routes.
+The guide routes to the skills as `skills/<name>/SKILL.md`; an integration
+that installs them under other paths rewrites those routes.
 
 ## Contributing
 
