@@ -81,8 +81,8 @@ using the client documentation rather than copying another client's JSON.
 Loopback addresses work only when the client connects from the local machine;
 cloud-brokered connectors cannot reach `127.0.0.1`.
 
-To install the guide, references, skills and MCP configuration for an agent
-host into a project, see the README's [Agent Templates](../../README.md#agent-templates).
+To install the guide, the skills and the server's entry into a project, see
+[Agent hosts](agent-hosts.md).
 
 ## First Calls
 
