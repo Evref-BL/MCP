@@ -45,6 +45,22 @@ MCPEventStreamTest >> testASilentStreamKeepsItsConnectionAlive [
 ]
 
 { #category : 'tests' }
+MCPEventStreamTest >> testAStreamIsSentInChunksWithoutALength [
+	"A stream that stays open has no length to declare, and a strict client refuses a Content-Length that is no number. It goes in chunks, which end it cleanly."
+
+	| server request response text |
+	server := MCPHTTPServer new.
+	request := ZnRequest get: '/'.
+	request headers at: 'Accept' put: 'text/event-stream'.
+	response := server answerGet: request with: ZnResponse new.
+	server closeEventStreams.
+	text := (ByteArray streamContents: [ :out | response writeOn: out ]) utf8Decoded.
+	self deny: (text includesSubstring: 'Content-Length').
+	self assert: (text includesSubstring: 'Transfer-Encoding: chunked').
+	self assert: (text endsWith: (String crlf join: #( '' '' '0' '' '' )))
+]
+
+{ #category : 'tests' }
 MCPEventStreamTest >> testAddingAPromptToACuratedCatalogTellsListeningClients [
 
 	| mcp stream |

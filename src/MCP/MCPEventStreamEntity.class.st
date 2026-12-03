@@ -1,7 +1,7 @@
 "
 The Zn entity that hands an MCPEventStream to the socket.
 
-Zn writes a response by asking its entity to write itself, so the entity is where a long-lived stream lives. It declares no content length, because the length of a stream that stays open is not known.
+Zn writes a response by asking its entity to write itself, so the entity is where a long-lived stream lives. It declares no content length, because the length of a stream that stays open is not known: the server sends it in chunks.
 "
 Class {
 	#name : 'MCPEventStreamEntity',
