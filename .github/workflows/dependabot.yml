@@ -1,26 +1,29 @@
 name: Dependabot
 
-# Merges Dependabot's patch and minor updates once the checks the default
-# branch requires have passed. A major update waits for a person: CI does not
-# run every workflow an action is bumped in (release.yml runs only after a
-# merge), and a major is where an input or a default changes.
+# Merges Dependabot's updates once the checks the default branch requires
+# have passed, majors included: an action's major changes its runtime or a
+# default, which those checks run into. CI does not run every workflow an
+# action is bumped in (release.yml runs only after a merge), so a major that
+# breaks one of those shows at the next release, whose train names the run.
 #
 # The merge is the automation app's, so that it starts what a push to main
-# starts, as a merge with this workflow's own token would not. A run that
-# Dependabot starts reads its secrets from the repository's Dependabot
-# secrets, so the app's private key is there too.
+# starts, as a merge with this workflow's own token would not. It runs on
+# pull_request_target, from main, to read the repository's Actions secrets,
+# the app's private key among them: a pull_request run that Dependabot starts
+# reads only its Dependabot secrets. It never checks out the pull request's
+# code, and reads only its address.
 #
 # Copied from pharo-release-tools' dependabot/: change it there.
 
 on:
-  pull_request:
+  pull_request_target:
 
 permissions:
   contents: read
 
 jobs:
   merge:
-    name: Merge a patch or minor update
+    name: Merge an update
     if: github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -31,27 +34,8 @@ jobs:
           client-id: ${{ vars.AUTOMATION_APP_CLIENT_ID }}
           private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY }}
 
-      # Dependabot writes each update's type into its commit message. An
-      # update of an indirect dependency, such as a security fix in the lock
-      # file, has none, so its title's versions are compared instead.
-      - name: Merge once the required checks pass, unless an update is major
+      - name: Merge once the required checks pass
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           PR: ${{ github.event.pull_request.html_url }}
-          TITLE: ${{ github.event.pull_request.title }}
-        run: |
-          body="$(gh pr view "$PR" --json commits --jq '.commits[-1].messageBody')"
-          types="$(sed -n 's/^ *update-type: version-update:semver-//p' <<<"$body" | sort -u)"
-          if [ -z "$types" ]; then
-            if [[ "$TITLE" =~ from\ v?([0-9]+)[.0-9]*\ to\ v?([0-9]+) ]]; then
-              if [ "${BASH_REMATCH[1]}" = "${BASH_REMATCH[2]}" ]; then types=minor; else types=major; fi
-            else
-              echo "Neither the commit nor the title says what kind of update this is: it waits for a person."
-              exit 0
-            fi
-          fi
-          if grep -qx major <<<"$types"; then
-            echo "A major update waits for a person."
-            exit 0
-          fi
-          gh pr merge "$PR" --auto --squash
+        run: gh pr merge "$PR" --auto --squash
