@@ -7,24 +7,27 @@ name: Dependabot
 # breaks one of those shows at the next release, whose train names the run.
 #
 # The merge is the automation app's, so that it starts what a push to main
-# starts, as a merge with this workflow's own token would not. It runs on
-# pull_request_target, from main, to read the repository's Actions secrets,
-# the app's private key among them: a pull_request run that Dependabot starts
-# reads only its Dependabot secrets. It never checks out the pull request's
-# code, and reads only its address.
+# starts, as a merge with this workflow's own token would not. A run that a
+# pull request starts cannot read the app's private key: one Dependabot
+# starts reads only its Dependabot secrets, and GitHub blocks
+# pull_request_target in public repositories. So this runs from main, every
+# day and on demand, and turns on auto-merge for each open Dependabot pull
+# request; GitHub merges it once the required checks pass, or at once when
+# they already have. It never checks out a pull request's code.
 #
 # Copied from pharo-release-tools' dependabot/: change it there.
 
 on:
-  pull_request_target:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   merge:
-    name: Merge an update
-    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    name: Merge the updates
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -34,8 +37,13 @@ jobs:
           client-id: ${{ vars.AUTOMATION_APP_CLIENT_ID }}
           private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY }}
 
-      - name: Merge once the required checks pass
+      - name: Merge each once the required checks pass
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          PR: ${{ github.event.pull_request.html_url }}
-        run: gh pr merge "$PR" --auto --squash
+        run: |
+          failed=0
+          for number in $(gh pr list --repo "$GITHUB_REPOSITORY" --author app/dependabot --state open \
+            --json number,autoMergeRequest --jq '.[] | select(.autoMergeRequest == null) | .number'); do
+            gh pr merge "$number" --repo "$GITHUB_REPOSITORY" --auto --squash || failed=1
+          done
+          exit "$failed"
