@@ -6,8 +6,8 @@ than letting source stand in for it.
 
 ## Read First
 
-- Look tools up rather than recall them: `tool_search` finds what the image
-  does not advertise, `tool_get` gives a tool's schema.
+- Look tools up rather than recall them, with the host's tool search, or with
+  `tool_search` and `tool_get` where the image lists them.
 - Prefer the least-mutating dedicated tool; `evaluate` only when none
   fits.
 - Image, Tonel, Iceberg and Git are separate states; none proves anything

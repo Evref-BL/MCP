@@ -1223,12 +1223,13 @@ MCPToolEvaluateTest >> testEvaluateTimeoutSecondsIsAnIntegerFromOneToSixHundred 
 ]
 
 { #category : 'tests' }
-MCPToolEvaluateTest >> testEvaluateToolPointsAtTheToolCatalog [
-	"evaluate is where an agent lands when it believes no dedicated tool exists, so its description has to name the way out."
+MCPToolEvaluateTest >> testEvaluateToolSendsToTheToolsFirst [
+	"evaluate is where an agent lands when it believes no dedicated tool exists, so its description has to name the way out. It names no tool: a client that searches its tools itself is not shown tool_search, and searches with its own."
 
 	| tool |
 	tool := self toolRegistry toolNamed: 'evaluate' ifAbsent: [ self fail: 'Missing evaluate tool' ].
-	self assert: (tool description includesSubstring: 'tool_search')
+	self assert: (tool description includesSubstring: 'search the tools').
+	self deny: (tool description includesSubstring: 'tool_search')
 ]
 
 { #category : 'tests' }

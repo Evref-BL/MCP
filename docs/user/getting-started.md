@@ -86,12 +86,14 @@ host into a project, see the README's [Agent Templates](../../README.md#agent-te
 
 ## First Calls
 
-Start with catalog discovery:
+Start with `tools/list`. A host that searches its tools itself, such as
+Claude Code or Codex, is shown every tool. Another host is shown the common
+ones and reaches the rest through the catalog:
 
 ```text
-tools/list
 tool_search
 tool_get
+tool_call
 ```
 
 Then inspect the image with focused read-only tools such as:
@@ -106,7 +108,7 @@ method_reference_search
 method_get
 ```
 
-The specialized tools are found with `tool_search`.
+The specialized tools are found with the host's tool search, or `tool_search`.
 Which tools `tools/list` shows can be changed for every image you run, in
 `~/.config/pharo-mcp/tools.json`: see
 [Shaping the server's surface](building-on-mcp.md#shaping-the-servers-surface).

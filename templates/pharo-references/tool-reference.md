@@ -1,8 +1,8 @@
 # Tool Reference
 
 How this server answers, and what it does when a call is not simply a success.
-What a tool takes is in its own schema: read that with `tool_get`, not from
-here.
+What a tool takes is in its own schema, which the host loads or `tool_get`
+gives: read it there, not from here.
 
 ## Reading An Answer
 

@@ -2,3 +2,5 @@
 enabled = true
 required = true
 url = "http://127.0.0.1:4000"
+# Codex gives up on a call after 60 seconds unless told otherwise; running tests or loading code can take longer.
+tool_timeout_sec = 1800

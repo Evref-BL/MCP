@@ -42,7 +42,7 @@ MCPProtocolEraTest >> modernResultFor: aMethod params: aParamsFragment [
 MCPProtocolEraTest >> testACatalogSaysHowLongItStaysGood [
 
 	| result |
-	result := self modernResultFor: 'tools/list' params: ''.
+	result := self modernResultFor: 'prompts/list' params: ''.
 	self assert: (result at: 'ttlMs') equals: MCP catalogCacheMilliseconds.
 	self assert: (result at: 'cacheScope') equals: 'public'
 ]
@@ -311,4 +311,15 @@ MCPProtocolEraTest >> testTheModernVersionIsAdvertised [
 	self assert: (MCP supportedProtocolVersions includes: '2026-07-28').
 	self assert: MCP latestProtocolVersion equals: '2026-07-28'.
 	self assert: (self mcpWithoutObservabilityExport rpcServerDiscover at: #supportedVersions) equals: MCP supportedProtocolVersions
+]
+
+{ #category : 'tests' }
+MCPProtocolEraTest >> testWhatDependsOnTheClientIsCachedPrivately [
+	"The tools listed and the instructions depend on the client asking, so a cache shared between clients must not keep them."
+
+	#( 'tools/list' 'server/discover' ) do: [ :each |
+			| result |
+			result := self modernResultFor: each params: ''.
+			self assert: (result at: 'ttlMs') equals: MCP catalogCacheMilliseconds.
+			self assert: (result at: 'cacheScope') = 'private' description: each ]
 ]

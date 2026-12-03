@@ -154,7 +154,7 @@ MCPToolEvaluate >> defaultTimeoutSeconds [
 { #category : 'metadata' }
 MCPToolEvaluate >> description [
 
-	^ 'The escape hatch: run arbitrary Smalltalk code when no tool fits; tool_search finds one. Returns result and Transcript.'
+	^ 'The escape hatch: run arbitrary Smalltalk code when no tool fits; search the tools for one first. Returns result and Transcript.'
 ]
 
 { #category : 'private' }

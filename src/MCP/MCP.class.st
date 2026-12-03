@@ -10,7 +10,7 @@ Two words govern the tool surface. A *registered* tool is in the catalog, callab
 - `mcp onlyTools: { A. B }` replaces the catalog with exactly those;
 - `mcp advertiseTools: { A. 'class_search' }` chooses what tools/list shows, registering anything not yet in the catalog;
 - `mcp advertiseAllTools` and `mcp advertiseToolDefaults` are the other two advertising states;
-- the defaults are each tool's own default exposure, as the user's tools.json moves them, which `start` reads (MCPToolChoice);
+- the defaults are each tool's own default exposure, as the user's tools.json moves them, which `start` reads (MCPToolChoice); a client that searches its tools itself is shown every tool but tool_search, tool_get and tool_call;
 - a tool class is in the catalog because its package was loaded, wherever it was defined; `MyToolClass class >> shouldAutoRegister` answering `false` keeps one out.
 "
 Class {
@@ -646,12 +646,13 @@ MCP >> notListeningDescription [
 
 { #category : 'private - observability' }
 MCP >> noteInitializedClient: clientInfo [
-	"Keeps the name and version a client gave initialize, and nothing else it said."
+	"Keeps the name and version a client gave initialize, and nothing else it said. The tool registry is told too: which tools it lists depends on the client."
 
 	lastClientInfo := clientInfo isDictionary ifTrue: [
 			                  {
 				                  (#name -> (clientInfo mcpAt: #name ifAbsent: [ nil ])).
-				                  (#version -> (clientInfo mcpAt: #version ifAbsent: [ nil ])) } asDictionary ]
+				                  (#version -> (clientInfo mcpAt: #version ifAbsent: [ nil ])) } asDictionary ].
+	self toolRegistry initializedClient: lastClientInfo
 ]
 
 { #category : 'private - notifications' }
@@ -1030,10 +1031,10 @@ MCP >> rpcToolCall: name withParams: arguments [
 
 { #category : 'rpc' }
 MCP >> rpcToolsList [
+	"The list depends on the client asking, so it is computed for this request rather than read from what another one cached."
 
 	<jrpc: #'tools/list'>
-	self refreshToolsList.
-	^ { (#tools -> (self toolRegistry listingsOf: self toolsList values) asArray) } asDictionary asJRPCJSON
+	^ { (#tools -> (self toolRegistry listingsOf: self refreshToolsList values) asArray) } asDictionary asJRPCJSON
 ]
 
 { #category : 'accessing' }
@@ -1111,6 +1112,7 @@ MCP >> toolRegistry [
 MCP >> toolRegistry: aToolRegistry [
 
 	toolRegistry := self listeningRegistry: (aToolRegistry ifNil: [ MCPToolRegistry default ]) notifying: 'tools'.
+	toolRegistry initializedClient: lastClientInfo.
 	self refreshToolsList
 ]
 
