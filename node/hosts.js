@@ -19,6 +19,8 @@
  * - `notice`: what a person still does before it starts the server.
  *
  * `agents` is not a host: it is the conventions most hosts read.
+ *
+ * The module imports nothing, so a copy of it runs as it is.
  */
 
 const commandAndArgs = (command) => ({ command: command[0], args: command.slice(1) });

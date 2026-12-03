@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { hosts, serversPlace, valueAt } from "../node/hosts.js";
@@ -8,6 +9,11 @@ const command = ["npx", "--yes", "server", "mcp"];
 
 test("the package exports the hosts as @evref-bl/pharo-mcp/hosts", async () => {
   assert.equal((await import("@evref-bl/pharo-mcp/hosts")).hosts, hosts);
+});
+
+test("the hosts module imports nothing, so a copy of it runs as it is", () => {
+  const source = fs.readFileSync(new URL("../node/hosts.js", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /^\s*import\b|\bimport\(|\brequire\(/m);
 });
 
 for (const [name, host] of Object.entries(hosts)) {
