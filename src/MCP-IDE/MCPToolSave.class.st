@@ -43,7 +43,7 @@ MCPToolSave >> changesCode [
 { #category : 'metadata' }
 MCPToolSave >> description [
 
-	^ 'Save the image in place and keep it running, so that it starts again as it is now. Answers how long the save took.'
+	^ 'Save the image in place and keep it running, so that it starts again as it is now. Until a save, every change lives only in the running image. Answers how long the save took.'
 ]
 
 { #category : 'executing' }

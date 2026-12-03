@@ -1,3 +1,8 @@
+---
+name: pharo-coding
+description: Write, review or refactor Pharo code the way Pharo does it, whichever tool edits it: messages over type checks, nil, fused collection messages, initialization, selectors, extensions and tests. Use when writing or changing Pharo code and the project has no coding guidance of its own.
+---
+
 # Pharo Coding
 
 What is particular to Pharo, for writing, reviewing or refactoring its code

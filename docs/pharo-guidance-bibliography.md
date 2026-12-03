@@ -2,7 +2,7 @@
 
 Applies when maintaining MCP-Pharo's Pharo coding guidance:
 
-- `templates/pharo-references/pharo-coding.md`
+- `templates/pharo-skills/pharo-coding/SKILL.md`
 - Pharo-related guidance in `templates/pharo.AGENTS.md`
 
 This file records the public sources behind the guidance. It is developer
@@ -49,7 +49,7 @@ maintenance context, not required reading for agents that only use MCP.
 ## Cross-Language Style And Refactoring Sources
 
 These sources back the readability rules in
-`templates/pharo-references/pharo-coding.md` and MCP's own critique rules. They
+`templates/pharo-skills/pharo-coding/SKILL.md` and MCP's own critique rules. They
 are not Pharo authorities, but they show that the guidance agrees with
 established style and refactoring practice.
 

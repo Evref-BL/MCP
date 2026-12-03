@@ -82,7 +82,11 @@ MCPToolEvaluate >> buildInputSchema [
 
 	^ MCPStructureInputSchema
 		  properties: {
-				  (self schemaPropertyNamed: 'code' type: 'string' description: 'Smalltalk code to run.').
+				  (self
+					   schemaPropertyNamed: 'code'
+					   type: 'string'
+					   description:
+					   'Smalltalk code to run. As in a Playground, a lowercase name it assigns without declaring is a variable of this call.').
 				  ((self
 					    integerSchemaPropertyNamed: 'timeoutSeconds'
 					    description: self timeoutSecondsDescription
@@ -154,7 +158,7 @@ MCPToolEvaluate >> defaultTimeoutSeconds [
 { #category : 'metadata' }
 MCPToolEvaluate >> description [
 
-	^ 'The escape hatch: run arbitrary Smalltalk code when no tool fits; search the tools for one first. Returns result and Transcript.'
+	^ 'The escape hatch: run arbitrary Smalltalk code when no tool fits; search the tools for one first. Returns result and Transcript. Compile methods with method_compile, not compile:, which keeps the LF line endings of source read from a file.'
 ]
 
 { #category : 'private' }

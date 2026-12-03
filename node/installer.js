@@ -65,7 +65,6 @@ function guidancePlan(configuration, host) {
   return [
     ...filePlan("pharo.AGENTS.md", path.join(configuration.directory, "pharo.AGENTS.md")),
     ...directoryPlan("pharo-skills", path.join(configuration.directory, "skills"), host),
-    ...directoryPlan("pharo-references", path.join(configuration.directory, "pharo-references")),
   ];
 }
 

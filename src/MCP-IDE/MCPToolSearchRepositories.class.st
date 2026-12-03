@@ -35,7 +35,8 @@ MCPToolSearchRepositories >> buildInputSchema [
 		  properties: self repositoryFieldFilterInputProperties , {
 				  (self
 					   booleanSchemaPropertyNamed: 'isModified'
-					   description: 'Keep only repositories the image holds changes for, or only those it does not.').
+					   description:
+					   'Keep only repositories with packages Iceberg marks modified, or only those without: the image differs from the commit it refers to. repository_change_list compares with the files.').
 				  self offsetInputProperty }
 		  required: #(  )
 ]

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Pharo Coding"
+  short_description: "Write Pharo code the Pharo way"
+  default_prompt: "Use $pharo-coding to write this Pharo code the way Pharo does it."

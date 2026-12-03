@@ -6,8 +6,8 @@ developer documentation.
 Read after:
 
 - `templates/pharo.AGENTS.md`
-- `templates/pharo-references/tool-reference.md`
-- `templates/pharo-references/pharo-coding.md`
+- `docs/user/tool-reference.md`
+- `templates/pharo-skills/pharo-coding/SKILL.md`
 
 ## Goal
 
@@ -38,7 +38,7 @@ Rules:
 
 ## Implementation Rules
 
-- Follow `templates/pharo-references/pharo-coding.md` for what is particular to
+- Follow `templates/pharo-skills/pharo-coding/SKILL.md` for what is particular to
   Pharo, and the critiques a compile reports for the rest.
 - A tool is one class. Its input schema declares each argument once, with its
   default and limits, and `executeWithRequest:` reads the arguments from the
