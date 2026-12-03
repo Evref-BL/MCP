@@ -21,7 +21,7 @@ MCPRepositorySpecTest >> refusalFor: aReference [
 
 { #category : 'tests' }
 MCPRepositorySpecTest >> testAMissingRepositoryAmongManySuggestsTheClosestNames [
-	"Past a few registered repositories, the refusal names those closest to the name asked for, or how many there are when none is close."
+	"Past a few registered repositories, the refusal names those closest to the name asked for, or how many there are when none is close, then how to register a checkout."
 
 	| repositories |
 	repositories := (1 to: 6) collect: [ :index |
@@ -32,15 +32,17 @@ MCPRepositorySpecTest >> testAMissingRepositoryAmongManySuggestsTheClosestNames 
 	self withRepositories: repositories do: [
 			self
 				assert: (self refusalFor: (MCPRepositoryReferenceSpec name: 'Repo7' location: nil))
-				equals: 'No repository named Repo7 is registered. Did you mean: Repo1, Repo2, Repo3, Repo4, Repo5?'.
+				equals:
+				'No repository named Repo7 is registered. Did you mean: Repo1, Repo2, Repo3, Repo4, Repo5? If it is a checkout not registered yet, repository_attach registers it.'.
 			self
 				assert: (self refusalFor: (MCPRepositoryReferenceSpec name: 'Zzqxw' location: nil))
-				equals: 'No repository named Zzqxw is registered. 6 repositories are registered: repository_search lists them.' ]
+				equals:
+				'No repository named Zzqxw is registered. 6 repositories are registered: repository_search lists them. If it is a checkout not registered yet, repository_attach registers it.' ]
 ]
 
 { #category : 'tests' }
 MCPRepositorySpecTest >> testAMissingRepositoryNamesTheRegisteredOnes [
-	"A name no registered repository has is refused saying what is registered: none, the few there are, or the same name at another location."
+	"A name no registered repository has is refused saying what is registered, none or the few there are, and how to register a checkout; or where that name is registered instead."
 
 	| alpha beta |
 	alpha := self newRepositoryNamed: 'Alpha' location: FileLocator imageDirectory / 'alpha' packageNames: #(  ).
@@ -56,14 +58,16 @@ MCPRepositorySpecTest >> testAMissingRepositoryNamesTheRegisteredOnes [
 		do: [
 				self
 					assert: (self refusalFor: (MCPRepositoryReferenceSpec name: 'Gamma' location: nil))
-					equals: 'No repository named Gamma is registered. Registered: Alpha, Beta.'.
+					equals:
+					'No repository named Gamma is registered. Registered: Alpha, Beta. If it is a checkout not registered yet, repository_attach registers it.'.
 				self
 					assert: (self refusalFor: (MCPRepositoryReferenceSpec name: 'Alpha' location: '/nowhere'))
 					equals:
 					('No repository named Alpha is registered at /nowhere. Alpha is registered at {1}.' format: { alpha location pathString }).
 				self
 					assert: (self refusalFor: (MCPRepositoryReferenceSpec name: nil location: '/nowhere'))
-					equals: 'No repository is registered at /nowhere. Registered: Alpha, Beta.' ]
+					equals:
+					'No repository is registered at /nowhere. Registered: Alpha, Beta. If it is a checkout not registered yet, repository_attach registers it.' ]
 ]
 
 { #category : 'tests' }

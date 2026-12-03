@@ -288,6 +288,31 @@ MCPToolSearchRepositoriesTest >> testSummaryCountsTheRepositoriesOfTheImage [
 					equals: 'No repositories match in the image.' ]
 ]
 
+{ #category : 'tests' }
+MCPToolSearchRepositoriesTest >> testSummarySaysHowToRegisterACheckoutWhenNoneHasOne [
+	"A fresh image registers Pharo's own repositories without their checkouts: while no registered repository has one, the answer says how to register one, and once one has, it says nothing more."
+
+	| withCheckout withoutCheckout |
+	withoutCheckout := self
+		                   newRepositoryNamed: 'MCP Gone Repository'
+		                   location: FileLocator imageDirectory / 'mcp-gone-repository'
+		                   packageNames: #(  ).
+	withCheckout := self newRepositoryNamed: 'MCP Alpha Repository' location: FileLocator imageDirectory packageNames: #( 'MCP' ).
+	self withRepositories: #(  ) do: [
+			self
+				assert: (self summaryFrom: (self callToolWith: Dictionary new))
+				equals: 'No repositories in the image. repository_attach registers an existing checkout.' ].
+	self withRepositories: { withoutCheckout } do: [
+			self
+				assert: (self summaryFrom: (self callToolWith: Dictionary new))
+				equals: '1 repository in the image. No registered repository has a checkout: repository_attach registers an existing one.' ].
+	self
+		withRepositories: {
+				withoutCheckout.
+				withCheckout }
+		do: [ self assert: (self summaryFrom: (self callToolWith: Dictionary new)) equals: '2 repositories in the image.' ]
+]
+
 { #category : 'private - calling' }
 MCPToolSearchRepositoriesTest >> toolName [
 

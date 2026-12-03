@@ -105,23 +105,27 @@ MCPRepositoryReferenceSpec >> notFoundTextAmong: registeredRepositories [
 
 { #category : 'private - resolving' }
 MCPRepositoryReferenceSpec >> printRegisteredNames: names on: aStream [
-	"The registered repositories when they are few, the names closest to the one asked for when they are many, or that the image has none."
+	"The registered repositories when they are few, the names closest to the one asked for when they are many, or that the image has none. A checkout is registered only once something attaches it, which a fresh image has not done for the caller's: the refusal says how."
 
 	| suggestions |
 	names ifEmpty: [ ^ aStream << ' The image has none: repository_attach registers an existing checkout.' ].
-	names size <= MCPScopeNameSuggester defaultLimit ifTrue: [ ^ aStream << ' Registered: ' << (', ' join: names) << '.' ].
-	suggestions := self hasName
-		               ifTrue: [
-				               MCPScopeNameSuggester
-					               suggestionsFor: self name
-					               candidates: (names collect: [ :each |
-								                {
-									                (#name -> each).
-									                (#bucket -> each) } asDictionary ])
-					               max: MCPScopeNameSuggester defaultLimit ]
-		               ifFalse: [ #(  ) ].
-	suggestions ifNotEmpty: [ ^ aStream << ' Did you mean: ' << (', ' join: suggestions) << '?' ].
-	aStream << ' ' << names size printString << ' repositories are registered: repository_search lists them.'
+	names size <= MCPScopeNameSuggester defaultLimit
+		ifTrue: [ aStream << ' Registered: ' << (', ' join: names) << '.' ]
+		ifFalse: [
+				suggestions := self hasName
+					               ifTrue: [
+							               MCPScopeNameSuggester
+								               suggestionsFor: self name
+								               candidates: (names collect: [ :each |
+											                {
+												                (#name -> each).
+												                (#bucket -> each) } asDictionary ])
+								               max: MCPScopeNameSuggester defaultLimit ]
+					               ifFalse: [ #(  ) ].
+				suggestions
+					ifNotEmpty: [ aStream << ' Did you mean: ' << (', ' join: suggestions) << '?' ]
+					ifEmpty: [ aStream << ' ' << names size printString << ' repositories are registered: repository_search lists them.' ] ].
+	aStream << ' If it is a checkout not registered yet, repository_attach registers it.'
 ]
 
 { #category : 'resolving' }
