@@ -4,8 +4,7 @@
     "pharo": {
       "type": "remote",
       "url": "http://127.0.0.1:4000",
-      "enabled": true,
-      "codemode": false
+      "enabled": true
     }
   }
 }
