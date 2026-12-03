@@ -1,7 +1,9 @@
 "
 Instance-scoped catalog of MCP tools.
 
-Two words, consistently. A *registered* tool is in the catalog and reachable through tool_search, tool_get and tool_call. An *advertised* tool is also in tools/list. advertisedToolNames carries that choice in three states: nil leaves it to the defaults, #all advertises everything, and a set of names advertises exactly those. The defaults are each tool's own default exposure, as the user's toolChoice moves them.
+Two words, consistently. A *registered* tool is in the catalog and reachable through tool_search, tool_get and tool_call. An *advertised* tool is also in tools/list. advertisedToolNames carries that choice in three states: nil leaves it to the defaults, #all advertises everything, and a set of names advertises exactly those. The defaults are each tool's own default exposure, as the user's toolChoice moves them, except for a client that searches its tools itself, which is shown every tool but the catalog's own (searchesToolsItself:).
+
+The defaults therefore depend on who asks. MCP keeps no session, so the client is the one a modern request's _meta names, else the last to initialize, which the server notes here as initializedClient.
 
 Holding, discovery and rediscovery come from MCPRegistry. What lives here is the advertising split, which the other registries have no equivalent of, and the ranking tool_search uses.
 "
@@ -10,12 +12,38 @@ Class {
 	#superclass : 'MCPRegistry',
 	#instVars : [
 		'advertisedToolNames',
-		'toolChoice'
+		'toolChoice',
+		'initializedClient'
 	],
 	#category : 'MCP-Registries',
 	#package : 'MCP',
 	#tag : 'Registries'
 }
+
+{ #category : 'advertising' }
+MCPToolRegistry class >> searchesToolsItself: aClientInfo [
+	"Whether this client searches its tools itself: it shows its model their names and loads a tool's schema when the model looks for it. Listing every tool then costs it little, and tool_search would only be a second search behind its own. Known by the name its clientInfo gives, since the protocol version cannot tell: Claude Code, and Codex from 0.142.2, which put MCP tools behind its tool search."
+
+	| clientName |
+	aClientInfo isDictionary ifFalse: [ ^ false ].
+	clientName := aClientInfo mcpAt: #name ifAbsent: [ nil ].
+	clientName = 'claude-code' ifTrue: [ ^ true ].
+	^ clientName = 'codex-mcp-client' and: [ self version: (aClientInfo mcpAt: #version ifAbsent: [ nil ]) isAtLeast: #( 0 142 2 ) ]
+]
+
+{ #category : 'advertising' }
+MCPToolRegistry class >> version: aString isAtLeast: someNumbers [
+	"Whether a dotted version such as 0.155.0 is someNumbers or later. A pre-release suffix is ignored, and a version that is not a string is not later than anything."
+
+	| numbers |
+	aString isString ifFalse: [ ^ false ].
+	numbers := ((aString copyUpTo: $-) substrings: '.') collect: [ :each | each asInteger ifNil: [ 0 ] ].
+	someNumbers withIndexDo: [ :minimum :index |
+			| number |
+			number := numbers at: index ifAbsent: [ 0 ].
+			number = minimum ifFalse: [ ^ number > minimum ] ].
+	^ true
+]
 
 { #category : 'tools' }
 MCPToolRegistry >> addTool: aToolOrToolClass [
@@ -164,6 +192,13 @@ MCPToolRegistry >> includesToolNamed: aToolName [
 	^ self includesKey: aToolName
 ]
 
+{ #category : 'advertising' }
+MCPToolRegistry >> initializedClient: aClientInfo [
+	"Note the client that last initialized, whose requests do not say who it is."
+
+	initializedClient := aClientInfo
+]
+
 { #category : 'discovery' }
 MCPToolRegistry >> isEntry: aTool before: anotherTool [
 	"Grouped, then alphabetical within a group, which is how the catalog reads to someone scanning it."
@@ -190,9 +225,19 @@ MCPToolRegistry >> isTool: aTool rankedBefore: anotherTool [
 { #category : 'advertising' }
 MCPToolRegistry >> isToolAdvertised: aTool [
 
-	advertisedToolNames ifNil: [ ^ self toolChoice advertisesToolNamed: aTool name byDefault: aTool defaultExposure = 'static' ].
+	advertisedToolNames ifNil: [
+		^ self toolChoice advertisesToolNamed: aTool name byDefault: (self isToolAdvertisedByDefault: aTool) ].
 	advertisedToolNames = #all ifTrue: [ ^ true ].
 	^ advertisedToolNames includes: aTool name
+]
+
+{ #category : 'advertising' }
+MCPToolRegistry >> isToolAdvertisedByDefault: aTool [
+	"A client that searches its tools itself is shown every tool but the catalog's own, which would only put a second search behind its own; any other client, the tools whose own default is to be listed."
+
+	^ (self class searchesToolsItself: self requestClient)
+		  ifTrue: [ (self groupNameOf: aTool) ~= MCPTool toolCatalogGroupName ]
+		  ifFalse: [ aTool defaultExposure = 'static' ]
 ]
 
 { #category : 'testing' }
@@ -257,6 +302,17 @@ MCPToolRegistry >> removeTool: aToolOrToolClassOrName [
 	self removeKey: (self heldToolNameFor: aToolOrToolClassOrName)
 ]
 
+{ #category : 'advertising' }
+MCPToolRegistry >> requestClient [
+	"The client asking: the one a modern request's _meta names, else the last to initialize, since MCP keeps no session."
+
+	| info |
+	info := MCPRequestMeta value ifNotNil: [ :meta | meta mcpAt: MCP modernClientInfoKey ifAbsent: [ nil ] ].
+	^ info isDictionary
+		  ifTrue: [ info ]
+		  ifFalse: [ initializedClient ]
+]
+
 { #category : 'tools' }
 MCPToolRegistry >> scoreForTool: aTool queryTerms: queryTerms [
 	"Term coverage dominates the score and the matched field breaks ties. Only a term identifying the tool counts as coverage, so a tool reached through its description alone scores zero and is not a match."
@@ -297,7 +353,7 @@ MCPToolRegistry >> searchMetadataForTool: aTool [
 
 { #category : 'tools' }
 MCPToolRegistry >> signalMissingToolNamed: aToolName [
-	"A name that does not resolve is the caller's mistake, not the server's, so it reads as one."
+	"A name that does not resolve is the caller's mistake, not the server's, so it reads as one. It points to tool_search only for a client that lists it: another one searches with its own."
 
 	| suggestions details |
 	suggestions := MCPSelectorSuggestion namesLike: aToolName among: self toolNames.
@@ -310,7 +366,7 @@ MCPToolRegistry >> signalMissingToolNamed: aToolName [
 		message: (String streamContents: [ :stream |
 					 stream << 'No MCP tool named ' << aToolName << '.'.
 					 suggestions
-						 ifEmpty: [ (self includesToolNamed: MCPToolSearchTools toolName) ifTrue: [ stream << ' Use tool_search to find one.' ] ]
+						 ifEmpty: [ (self isToolAdvertisedNamed: MCPToolSearchTools toolName) ifTrue: [ stream << ' Use tool_search to find one.' ] ]
 						 ifNotEmpty: [ stream << ' Did you mean: ' << (', ' join: suggestions) << '?' ] ])
 		details: details
 ]

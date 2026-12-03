@@ -440,6 +440,14 @@ A tool from outside MCP is registered and discoverable, not advertised, so it
 costs nothing in the client's context until something looks for it. Answer
 `'static'` from `defaultExposure` to be in `tools/list` from the start.
 
+A client that searches its tools itself, Claude Code or Codex, is shown every
+tool but `tool_search`, `tool_get` and `tool_call` instead. It gives its model
+the names and loads a tool's schema when the model looks for it, so listing
+every tool costs it little, and the catalog's search would be a second one
+behind its own. The server knows such a client by the name its `clientInfo`
+gives, in a request's `_meta` or else in the last `initialize`; every other
+client is shown the defaults.
+
 A user moves tools across those defaults for every server they run, whatever
 started its image, in `tools.json` in MCP's folder of their configuration:
 `$XDG_CONFIG_HOME/pharo-mcp/tools.json` when `XDG_CONFIG_HOME` is an absolute

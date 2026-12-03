@@ -65,16 +65,20 @@ MCPMessageProcessor >> batchOf: aJSONArray [
 
 { #category : 'private - results' }
 MCPMessageProcessor >> cachingHints [
-	"Public for the catalogs: they describe one image and are the same for everyone asking it, with nothing in them belonging to a caller. Private for a resource's contents, which is where anything caller-specific would first appear."
+	"Public for the catalogs that describe one image and are the same for everyone asking it. Private for the tool catalog and the discovery answer, whose list and instructions depend on the client asking, and for a resource's contents, which is where anything caller-specific would first appear."
 
-	| catalog |
+	| catalog clientCatalog |
 	catalog := Dictionary new
 		           at: #ttlMs put: MCP catalogCacheMilliseconds;
 		           at: #cacheScope put: 'public';
 		           yourself.
+	clientCatalog := Dictionary new
+		                 at: #ttlMs put: MCP catalogCacheMilliseconds;
+		                 at: #cacheScope put: 'private';
+		                 yourself.
 	^ Dictionary new
-		  at: 'server/discover' put: catalog;
-		  at: 'tools/list' put: catalog;
+		  at: 'server/discover' put: clientCatalog;
+		  at: 'tools/list' put: clientCatalog;
 		  at: 'prompts/list' put: catalog;
 		  at: 'resources/list' put: catalog;
 		  at: 'resources/templates/list' put: catalog;

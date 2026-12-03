@@ -9,8 +9,8 @@ for developing MCP itself; users of a released server should start with
 - Preserve unrelated local changes.
 - Image, Tonel, Iceberg and Git are separate states. Do not infer live-image
   behavior from Tonel source alone.
-- Prefer dedicated Pharo MCP tools over `evaluate`, and find them with
-  `tool_search`.
+- Prefer dedicated Pharo MCP tools over `evaluate`, and find them with the
+  host's tool search, or with `tool_search` where the image lists it.
 - Use live images or externally mutating workflows only with an approved image,
   repository, and cleanup boundary.
 
@@ -23,7 +23,7 @@ for developing MCP itself; users of a released server should start with
 - Before calling the tools: read `templates/pharo-references/tool-reference.md`,
   which says how they answer and what they do when a call is not simply a
   success.
-- For a tool's own contract, ask the server with `tool_search` and `tool_get`.
+- For a tool's own contract, ask the server with `tool_get`.
 - `templates/pharo-references/` holds the guidance this repository installs
   into other projects, and `templates/pharo-skills/` the workflows with their
   own triggers. Neither says anything about this project in particular.
