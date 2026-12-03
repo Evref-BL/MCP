@@ -1,0 +1,59 @@
+# Agent Hosts
+
+`npx @evref-bl/pharo-mcp install`, run in a project, writes three things there:
+
+- the guide, `pharo.AGENTS.md`, and the skills, beside it in `skills/`;
+- a block in the host's instructions file telling the agent to read the guide
+  when the task uses Pharo, replaced on the next install and leaving the rest
+  of the file alone;
+- the server's entry, `pharo` at `http://127.0.0.1:4000`, in the host's
+  project MCP file. A file that exists keeps its other keys. One that does not
+  parse as plain JSON, or that names another `pharo` server, is refused before
+  anything is written, with the entry to add by hand.
+
+With no `--host`, it writes the conventions most hosts read: the skills in
+`.agents/skills`, the guide pointed to from `AGENTS.md`, and the server in a
+root `.mcp.json`. A host that reads the first two but not `.mcp.json` takes
+the server in its own MCP settings, as Streamable HTTP at
+`http://127.0.0.1:4000`.
+
+A host that keeps them elsewhere takes `--host`, as its documentation places
+them:
+
+| `--host` | Guide and skills | Instructions | Server |
+| --- | --- | --- | --- |
+| *(none)* | `.agents` | `AGENTS.md` | `.mcp.json` |
+| `claude` | `.claude` | `CLAUDE.md` | `.mcp.json` |
+| `codex` | `.codex` | `AGENTS.md` | `.codex/config.toml` |
+| `opencode` | `.opencode` | `AGENTS.md` | `opencode.json` |
+| `copilot` | `.github` | `AGENTS.md` | `.mcp.json` |
+| `cursor` | `.agents` | `AGENTS.md` | `.cursor/mcp.json` |
+| `devin` | `.agents` | `AGENTS.md` | `.devin/mcp_config.json` |
+| `factory` | `.agents` | `AGENTS.md` | `.factory/mcp.json` |
+| `gemini` | `.agents` | `GEMINI.md` | `.gemini/settings.json` |
+| `junie` | `.agents` | `AGENTS.md` | `.junie/mcp/mcp.json` |
+| `kiro` | `.kiro` | `AGENTS.md` | `.kiro/settings/mcp.json` |
+| `qwen` | `.agents` | `AGENTS.md` | `.qwen/settings.json` |
+| `amp` | `.agents` | `AGENTS.md` | `.amp/settings.json` |
+| `zed` | `.agents` | `AGENTS.md` | `.zed/settings.json` |
+
+Some hosts start a project's server only once the project is trusted or the
+server approved, such as Codex, Amp and Zed; the host asks, or `install` says
+how.
+
+If the image serves on another port, change the address in the entry.
+
+Node integrations with a transport of their own install the guide, the skills
+and the block without the server's entry:
+
+```js
+import { installGuidance } from "@evref-bl/pharo-mcp";
+
+installGuidance({ cwd: process.cwd() });
+```
+
+It takes the same `host`. An integration that places the files itself reads
+them from `templateDirectory()`, the package's `templates` directory, which
+holds `pharo.AGENTS.md`, the guide, and `pharo-skills/<name>/SKILL.md`, the
+skills. The guide routes to the skills as `skills/<name>/SKILL.md`; an
+integration that installs them under other paths rewrites those routes.

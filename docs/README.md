@@ -12,5 +12,6 @@ and says nothing about this project in particular.
 - [Pharo guidance bibliography](pharo-guidance-bibliography.md) records the
   public sources behind the published Pharo guidance.
 - [Getting started](user/getting-started.md), [Building on MCP](user/building-on-mcp.md),
-  [Observability and UI](user/observability.md) and
-  [Tool reference](user/tool-reference.md) are the user-facing set.
+  [Observability and UI](user/observability.md),
+  [Tool reference](user/tool-reference.md) and
+  [Agent hosts](user/agent-hosts.md) are the user-facing set.

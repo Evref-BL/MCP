@@ -72,37 +72,23 @@ and first calls.
 - [Building on MCP](docs/user/building-on-mcp.md)
 - [Observability and UI](docs/user/observability.md)
 - [Tool reference](docs/user/tool-reference.md)
+- [Agent hosts](docs/user/agent-hosts.md)
 - [Developing MCP](docs/developing-mcp.md)
 
 ## Agent Templates
 
-Install the guide, the skills, and direct MCP
-configuration for an agent host into the current project:
+Install the guide, the skills and the server's entry into the current
+project, for any agent host:
 
 ```sh
-npx @evref-bl/pharo-mcp install --host claude
+npx @evref-bl/pharo-mcp install
 ```
 
-Use `--host codex` or `--host opencode` for those hosts. The direct MCP
-configuration expects port `4000`; update it when the image uses another port.
-
-Node integrations that provide their own MCP transport can install only the
-guide, the skills, and soft-loading instruction block:
-
-```js
-import { installGuidance } from "@evref-bl/pharo-mcp";
-
-installGuidance({ host: "codex", cwd: process.cwd() });
-```
-
-An integration that places those files itself reads them from
-`templateDirectory()`, the package's `templates` directory, which holds:
-
-- `pharo.AGENTS.md`, the guide;
-- `pharo-skills/<name>/SKILL.md`, the skills.
-
-The guide routes to the skills as `skills/<name>/SKILL.md`; an integration
-that installs them under other paths rewrites those routes.
+It writes what most hosts read: the skills in `.agents/skills`, the guide
+pointed to from `AGENTS.md`, and the server in `.mcp.json`. A host that keeps
+them elsewhere, Claude Code among them, takes `--host`; [Agent
+hosts](docs/user/agent-hosts.md) lists them, says what each install writes, and
+how a Node integration installs the guidance alone.
 
 ## Contributing
 
