@@ -123,6 +123,18 @@ MCPToolSearchRepositories >> queryResultDataForPage: page [
 	^ page asDictionaryWithEntriesKey: #repositories
 ]
 
+{ #category : 'private - results' }
+MCPToolSearchRepositories >> readingNoteForPage: page [
+	"A fresh image registers Pharo's own repositories without their checkouts, and none of the caller's: when every registered repository is missing, as the rows say, the answer says how to register one."
+
+	| registered |
+	registered := IceRepository repositories.
+	(registered anySatisfy: [ :each | (each isMissing ifNil: [ false ]) not ]) ifTrue: [ ^ nil ].
+	^ registered
+		  ifEmpty: [ 'repository_attach registers an existing checkout.' ]
+		  ifNotEmpty: [ 'No registered repository has a checkout: repository_attach registers an existing one.' ]
+]
+
 { #category : 'private - filtering' }
 MCPToolSearchRepositories >> repositoryEntry: anEntry matches: request fieldFilters: fieldFilters [
 	"A modified state is kept only when the caller names it, true or false."
