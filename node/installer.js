@@ -1,101 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { hosts, serversPlace, valueAt } from "./hosts.js";
 
-/** Where the image's server listens, as the templates and every entry below name it. */
+/** Where the image's server listens, as every entry names it. */
 export const serverAddress = "http://127.0.0.1:4000";
-
-/**
- * Where a server entry goes in a JSON file: under `key`, as `pharo`, with
- * `base` the content of a file written from nothing.
- */
-function jsonServer(file, key, entry, base = {}) {
-  return { kind: "json", file, key, entry, base };
-}
-
-const claudeShape = { type: "http", url: serverAddress };
-
-/**
- * The hosts, each as the files it documents: `directory` holds the guide and
- * the skills, `guide` is the instructions file the block pointing to the
- * guide goes into, `server` the project file naming the server. The default,
- * `agents`, writes the conventions most hosts read.
- */
-const hosts = {
-  agents: {
-    directory: ".agents",
-    guide: "AGENTS.md",
-    server: jsonServer(".mcp.json", "mcpServers", claudeShape),
-  },
-  claude: {
-    directory: ".claude",
-    guide: "CLAUDE.md",
-    server: jsonServer(".mcp.json", "mcpServers", claudeShape),
-  },
-  codex: {
-    directory: ".codex",
-    guide: "AGENTS.md",
-    server: { kind: "toml", file: ".codex/config.toml", template: ".codex/config.toml", table: "[mcp_servers.pharo]" },
-  },
-  opencode: {
-    directory: ".opencode",
-    guide: "AGENTS.md",
-    server: jsonServer("opencode.json", "mcp", { type: "remote", url: serverAddress, enabled: true }, {
-      $schema: "https://opencode.ai/config.json",
-    }),
-  },
-  copilot: {
-    directory: ".github",
-    guide: "AGENTS.md",
-    server: jsonServer(".mcp.json", "mcpServers", claudeShape),
-  },
-  cursor: {
-    directory: ".agents",
-    guide: "AGENTS.md",
-    server: jsonServer(".cursor/mcp.json", "mcpServers", { url: serverAddress }),
-  },
-  devin: {
-    directory: ".agents",
-    guide: "AGENTS.md",
-    server: jsonServer(".devin/mcp_config.json", "mcpServers", { url: serverAddress }),
-  },
-  factory: {
-    directory: ".agents",
-    guide: "AGENTS.md",
-    server: jsonServer(".factory/mcp.json", "mcpServers", claudeShape),
-  },
-  gemini: {
-    directory: ".agents",
-    guide: "GEMINI.md",
-    server: jsonServer(".gemini/settings.json", "mcpServers", { httpUrl: serverAddress }),
-  },
-  junie: {
-    directory: ".agents",
-    guide: "AGENTS.md",
-    server: jsonServer(".junie/mcp/mcp.json", "mcpServers", { url: serverAddress }),
-  },
-  kiro: {
-    directory: ".kiro",
-    guide: "AGENTS.md",
-    server: jsonServer(".kiro/settings/mcp.json", "mcpServers", { url: serverAddress }),
-  },
-  qwen: {
-    directory: ".agents",
-    guide: "AGENTS.md",
-    server: jsonServer(".qwen/settings.json", "mcpServers", { httpUrl: serverAddress }),
-  },
-  amp: {
-    directory: ".agents",
-    guide: "AGENTS.md",
-    server: jsonServer(".amp/settings.json", "amp.mcpServers", { url: serverAddress }),
-    notice: "Amp starts a project's server once approved: run `amp mcp approve pharo`.",
-  },
-  zed: {
-    directory: ".agents",
-    guide: "AGENTS.md",
-    server: jsonServer(".zed/settings.json", "context_servers", { url: serverAddress }),
-  },
-};
 
 /** The default host, for an install that names none. */
 export const defaultHost = "agents";
@@ -112,12 +21,18 @@ export function templateDirectory() {
   return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../templates");
 }
 
+/**
+ * What an install writes for a host: the skills in its own directory, the
+ * guide beside them, the block in its instructions file, and its HTTP entry.
+ */
 function hostConfiguration(host = defaultHost) {
-  const configuration = hosts[String(host).trim().toLowerCase()];
-  if (!configuration) {
+  const name = String(host).trim().toLowerCase();
+  const facts = hosts[name];
+  if (!facts) {
     throw new Error(`Unknown agent host: ${host}. Use one of ${hostNames.join(", ")}, or name none for any other host.`);
   }
-  return configuration;
+  const [skills] = facts.skills;
+  return { name, facts, skills, directory: path.posix.dirname(skills), guide: facts.instructions };
 }
 
 function filesIn(directory) {
@@ -127,9 +42,9 @@ function filesIn(directory) {
   });
 }
 
-// A skill's agents/openai.yaml is Codex's, which reads .codex/skills and .agents/skills.
+// A skill's agents/openai.yaml is Codex's.
 function readsOpenAiMetadata(configuration) {
-  return configuration.directory === ".codex" || configuration.directory === ".agents";
+  return hosts.codex.skills.includes(configuration.skills);
 }
 
 function directoryPlan(sourceRelativePath, targetRelativePath, configuration) {
@@ -148,7 +63,7 @@ function guidancePlan(configuration) {
       source: path.join(templateDirectory(), "pharo.AGENTS.md"),
       target: path.join(configuration.directory, "pharo.AGENTS.md"),
     },
-    ...directoryPlan("pharo-skills", path.join(configuration.directory, "skills"), configuration),
+    ...directoryPlan("pharo-skills", configuration.skills, configuration),
   ];
 }
 
@@ -228,56 +143,135 @@ function refusal(target, reason, entry) {
   return new Error(`Refusing to change ${target}: ${reason}. Add this entry by hand:\n${entry}`);
 }
 
+/** `config` with `value` at the path of `keys`, every other key kept in its place. */
+function withValueAt(config, [key, ...rest], value) {
+  const inner = rest.length === 0 ? value : withValueAt(isObject(config[key]) ? config[key] : {}, rest, value);
+  return { ...config, [key]: inner };
+}
+
+function jsonText(content) {
+  return `${JSON.stringify(content, null, 2)}\n`;
+}
+
+/**
+ * The `pharo` entry a file names already, and what it would be were it this
+ * install's: at its place, or at the older place a host still reads.
+ */
+function namedPharo(content, servers, place, entry) {
+  const listed = valueAt(content, place.path);
+  if (isObject(listed) && "pharo" in listed) {
+    return { found: listed.pharo, wanted: { ...entry, ...place.keys } };
+  }
+  const { older } = servers;
+  const olderListed = older ? valueAt(content, older.path) : undefined;
+  if (isObject(olderListed) && "pharo" in olderListed) {
+    return { found: olderListed.pharo, wanted: { ...entry, ...older.keys } };
+  }
+  return undefined;
+}
+
 /**
  * What a JSON server file becomes with the `pharo` entry: undefined when it
  * holds that entry already. Every other key is kept. Throws, naming the entry
  * to add by hand, for a file that does not parse or whose `pharo` differs.
  */
-function jsonServerContent(target, server) {
-  const shown = JSON.stringify({ [server.key]: { pharo: server.entry } }, null, 2);
+function jsonServerContent(target, servers, entry) {
   if (!fs.existsSync(target)) {
-    return `${JSON.stringify({ ...server.base, [server.key]: { pharo: server.entry } }, null, 2)}\n`;
+    return jsonText(withValueAt(servers.base ?? {}, servers.path, { pharo: entry }));
   }
+  const shownAt = (place) => JSON.stringify(withValueAt({}, place.path, { pharo: { ...entry, ...place.keys } }), null, 2);
   let content;
   try {
     content = JSON.parse(fs.readFileSync(target, "utf8"));
   } catch {
-    throw refusal(target, "it is not plain JSON", shown);
+    throw refusal(target, "it is not plain JSON", shownAt({ path: servers.path, keys: {} }));
   }
-  if (!isObject(content) || (server.key in content && !isObject(content[server.key]))) {
-    throw refusal(target, `its ${server.key} is not an object`, shown);
+  if (!isObject(content)) {
+    throw refusal(target, "it is not a JSON object", shownAt({ path: servers.path, keys: {} }));
   }
-  const servers = content[server.key] ?? {};
-  if ("pharo" in servers) {
-    if (sameJson(servers.pharo, server.entry)) {
+  const place = serversPlace(servers, content, "pharo");
+  const blocked = place.path.findIndex((_, index) => {
+    const value = valueAt(content, place.path.slice(0, index + 1));
+    return value !== undefined && !isObject(value);
+  });
+  if (blocked >= 0) {
+    throw refusal(target, `its ${place.path.slice(0, blocked + 1).join(".")} is not an object`, shownAt(place));
+  }
+  const named = namedPharo(content, servers, place, entry);
+  if (named) {
+    if (sameJson(named.found, named.wanted)) {
       return undefined;
     }
-    throw refusal(target, "it names another pharo server", shown);
+    throw refusal(target, "it names another pharo server", shownAt(place));
   }
-  return `${JSON.stringify({ ...content, [server.key]: { ...servers, pharo: server.entry } }, null, 2)}\n`;
+  const listed = valueAt(content, place.path) ?? {};
+  return jsonText(withValueAt(content, place.path, { ...listed, pharo: { ...entry, ...place.keys } }));
 }
 
-/** The same for Codex's TOML: its table is appended, or found as the template writes it. */
-function tomlServerContent(target, server) {
-  const table = fs.readFileSync(path.join(templateDirectory(), server.template), "utf8");
+const tomlHeader = /^\s*\[\s*([^\[\]]+?)\s*\]\s*(?:#.*)?$/;
+
+/** A TOML table's name with its quotes and the spaces around its dots dropped. */
+function tomlTableName(line) {
+  const header = line.trimStart().startsWith("[[") ? undefined : line.match(tomlHeader);
+  return header?.[1].replace(/\s*\.\s*/g, ".").replace(/["']/g, "");
+}
+
+function tomlTable(name, entry) {
+  const keys = Object.entries(entry).map(([key, value]) => `${key} = ${JSON.stringify(value)}`);
+  return `${[`[${name}]`, ...keys].join("\n")}\n`;
+}
+
+/** The keys a table's lines set, for the plain values an entry holds; undefined for any other. */
+function tomlKeys(lines) {
+  const keys = {};
+  for (const line of lines) {
+    const text = line.trim();
+    if (text === "" || text.startsWith("#")) {
+      continue;
+    }
+    const match = text.match(/^["']?([\w-]+)["']?\s*=\s*(.*?)\s*(?:#[^"'\]]*)?$/);
+    if (!match) {
+      return undefined;
+    }
+    try {
+      keys[match[1]] = JSON.parse(match[2].replace(/^'(.*)'$/, (_, literal) => JSON.stringify(literal)));
+    } catch {
+      return undefined;
+    }
+  }
+  return keys;
+}
+
+/** The same for a TOML file: its table is appended, or found with the same keys. */
+function tomlServerContent(target, servers, entry) {
+  const name = [...servers.path, "pharo"].join(".");
+  const table = tomlTable(name, entry);
   if (!fs.existsSync(target)) {
     return table;
   }
   const current = fs.readFileSync(target, "utf8");
-  if (current.split(/\r?\n/).some((line) => line.trim() === server.table)) {
-    if (current.includes(table.trimEnd())) {
-      return undefined;
-    }
-    throw refusal(target, "it names another pharo server", table);
+  const lines = current.split(/\r?\n/);
+  const start = lines.findIndex((line) => tomlTableName(line) === name);
+  if (start < 0) {
+    return `${current.trimEnd()}\n\n${table}`;
   }
-  return `${current.trimEnd()}\n\n${table}`;
+  const next = lines.findIndex((line, index) => index > start && tomlHeader.test(line));
+  if (sameJson(tomlKeys(lines.slice(start + 1, next < 0 ? undefined : next)), entry)) {
+    return undefined;
+  }
+  throw refusal(target, "it names another pharo server", table);
 }
 
+/** The host's server file: the first of its files that exists, else the first. */
 function serverPlan(cwd, configuration) {
-  const { server } = configuration;
-  const target = path.join(cwd, server.file);
-  const content = server.kind === "toml" ? tomlServerContent(target, server) : jsonServerContent(target, server);
-  return { target, content };
+  const { servers } = configuration.facts;
+  const file = servers.files.find((name) => fs.existsSync(path.join(cwd, name))) ?? servers.files[0];
+  const target = path.join(cwd, file);
+  const entry = configuration.facts.http(serverAddress);
+  const content = servers.format === "toml"
+    ? tomlServerContent(target, servers, entry)
+    : jsonServerContent(target, servers, entry);
+  return { file, target, content };
 }
 
 function prepare(options, direct) {
@@ -299,11 +293,11 @@ function apply(options, direct) {
   }
   return {
     cwd,
-    host: String(options.host ?? defaultHost).trim().toLowerCase(),
+    host: configuration.name,
     directory: configuration.directory,
     guide: configuration.guide,
-    ...(direct ? { server: configuration.server.file } : {}),
-    ...(direct && configuration.notice ? { notice: configuration.notice } : {}),
+    ...(direct ? { server: server.file } : {}),
+    ...(direct && configuration.facts.notice ? { notice: configuration.facts.notice } : {}),
   };
 }
 

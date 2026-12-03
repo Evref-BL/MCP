@@ -5,6 +5,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { valueAt } from "../node/hosts.js";
 import { hostNames, install, installGuidance, templateDirectory } from "../node/installer.js";
 
 function temporaryProject() {
@@ -25,20 +26,20 @@ const url = "http://127.0.0.1:4000";
 // skills go, which instructions file points to the guide, and the server entry
 // of its project MCP file. `undefined` is the default, for any other host.
 const hosts = {
-  default: { host: undefined, directory: ".agents", guide: "AGENTS.md", file: ".mcp.json", key: "mcpServers", entry: { type: "http", url } },
-  claude: { directory: ".claude", guide: "CLAUDE.md", file: ".mcp.json", key: "mcpServers", entry: { type: "http", url } },
+  default: { host: undefined, directory: ".agents", guide: "AGENTS.md", file: ".mcp.json", key: ["mcpServers"], entry: { type: "http", url } },
+  claude: { directory: ".claude", guide: "CLAUDE.md", file: ".mcp.json", key: ["mcpServers"], entry: { type: "http", url } },
   codex: { directory: ".codex", guide: "AGENTS.md", file: ".codex/config.toml" },
-  opencode: { directory: ".opencode", guide: "AGENTS.md", file: "opencode.json", key: "mcp", entry: { type: "remote", url, enabled: true } },
-  copilot: { directory: ".github", guide: "AGENTS.md", file: ".mcp.json", key: "mcpServers", entry: { type: "http", url } },
-  cursor: { directory: ".agents", guide: "AGENTS.md", file: ".cursor/mcp.json", key: "mcpServers", entry: { url } },
-  devin: { directory: ".agents", guide: "AGENTS.md", file: ".devin/mcp_config.json", key: "mcpServers", entry: { url } },
-  factory: { directory: ".agents", guide: "AGENTS.md", file: ".factory/mcp.json", key: "mcpServers", entry: { type: "http", url } },
-  gemini: { directory: ".agents", guide: "GEMINI.md", file: ".gemini/settings.json", key: "mcpServers", entry: { httpUrl: url } },
-  junie: { directory: ".agents", guide: "AGENTS.md", file: ".junie/mcp/mcp.json", key: "mcpServers", entry: { url } },
-  kiro: { directory: ".kiro", guide: "AGENTS.md", file: ".kiro/settings/mcp.json", key: "mcpServers", entry: { url } },
-  qwen: { directory: ".agents", guide: "AGENTS.md", file: ".qwen/settings.json", key: "mcpServers", entry: { httpUrl: url } },
-  amp: { directory: ".agents", guide: "AGENTS.md", file: ".amp/settings.json", key: "amp.mcpServers", entry: { url } },
-  zed: { directory: ".agents", guide: "AGENTS.md", file: ".zed/settings.json", key: "context_servers", entry: { url } },
+  opencode: { directory: ".opencode", guide: "AGENTS.md", file: "opencode.json", key: ["mcp", "servers"], entry: { type: "remote", url } },
+  copilot: { directory: ".github", guide: "AGENTS.md", file: ".mcp.json", key: ["mcpServers"], entry: { type: "http", url } },
+  cursor: { directory: ".agents", guide: "AGENTS.md", file: ".cursor/mcp.json", key: ["mcpServers"], entry: { url } },
+  devin: { directory: ".agents", guide: "AGENTS.md", file: ".devin/mcp_config.json", key: ["mcpServers"], entry: { url } },
+  factory: { directory: ".agents", guide: "AGENTS.md", file: ".factory/mcp.json", key: ["mcpServers"], entry: { type: "http", url } },
+  gemini: { directory: ".agents", guide: "GEMINI.md", file: ".gemini/settings.json", key: ["mcpServers"], entry: { httpUrl: url } },
+  junie: { directory: ".agents", guide: "AGENTS.md", file: ".junie/mcp/mcp.json", key: ["mcpServers"], entry: { url } },
+  kiro: { directory: ".kiro", guide: "AGENTS.md", file: ".kiro/settings/mcp.json", key: ["mcpServers"], entry: { url } },
+  qwen: { directory: ".agents", guide: "AGENTS.md", file: ".qwen/settings.json", key: ["mcpServers"], entry: { httpUrl: url } },
+  amp: { directory: ".agents", guide: "AGENTS.md", file: ".amp/settings.json", key: ["amp.mcpServers"], entry: { url } },
+  zed: { directory: ".agents", guide: "AGENTS.md", file: ".zed/settings.json", key: ["context_servers"], entry: { url } },
 };
 
 function hostOf(name) {
@@ -46,6 +47,7 @@ function hostOf(name) {
 }
 
 // Codex reads a skill's agents/openai.yaml, from .codex/skills and .agents/skills.
+// codex debug prompt-input lists the skills of both, codex-cli 0.155.0.
 function readsOpenAiMetadata(directory) {
   return directory === ".codex" || directory === ".agents";
 }
@@ -86,10 +88,12 @@ for (const [name, { file, key, entry }] of Object.entries(hosts)) {
       install({ host: hostOf(name), cwd: project });
       const written = fs.readFileSync(path.join(project, file), "utf8");
       if (key) {
-        assert.deepEqual(readJson(project, file)[key].pharo, entry);
+        assert.deepEqual(valueAt(readJson(project, file), key).pharo, entry);
       } else {
-        assert.match(written, /^\[mcp_servers\.pharo\]$/m);
-        assert.match(written, /^url = "http:\/\/127\.0\.0\.1:4000"$/m);
+        assert.equal(
+          written,
+          '[mcp_servers.pharo]\nenabled = true\nrequired = true\nurl = "http://127.0.0.1:4000"\ntool_timeout_sec = 1800\n',
+        );
       }
 
       install({ host: hostOf(name), cwd: project });
@@ -132,12 +136,60 @@ test("install adds its server beside the servers a JSON file already names", () 
 test("install takes a pharo entry written with its keys in another order as its own", () => {
   const project = temporaryProject();
   try {
-    const written = JSON.stringify({ mcp: { pharo: { enabled: true, url, type: "remote" } } });
+    const written = JSON.stringify({ mcp: { servers: { pharo: { url, type: "remote" } } } });
     fs.writeFileSync(path.join(project, "opencode.json"), written);
 
     install({ host: "opencode", cwd: project });
 
     assert.equal(fs.readFileSync(path.join(project, "opencode.json"), "utf8"), written);
+  } finally {
+    removeProject(project);
+  }
+});
+
+test("install takes the pharo entry an earlier release wrote in OpenCode's older shape as its own", () => {
+  const project = temporaryProject();
+  try {
+    const written = JSON.stringify({ mcp: { pharo: { type: "remote", url, enabled: true } } });
+    fs.writeFileSync(path.join(project, "opencode.json"), written);
+
+    install({ host: "opencode", cwd: project });
+
+    assert.equal(fs.readFileSync(path.join(project, "opencode.json"), "utf8"), written);
+  } finally {
+    removeProject(project);
+  }
+});
+
+test("install adds its server in OpenCode's older shape to a file listing servers that way", () => {
+  const project = temporaryProject();
+  try {
+    fs.writeFileSync(path.join(project, "opencode.json"), JSON.stringify({ mcp: { other: { type: "local", command: ["other"] } } }));
+
+    install({ host: "opencode", cwd: project });
+
+    assert.deepEqual(readJson(project, "opencode.json").mcp, {
+      other: { type: "local", command: ["other"] },
+      pharo: { type: "remote", url, enabled: true },
+    });
+  } finally {
+    removeProject(project);
+  }
+});
+
+test("install writes to opencode.jsonc when the project has that file", () => {
+  const project = temporaryProject();
+  try {
+    fs.writeFileSync(path.join(project, "opencode.jsonc"), JSON.stringify({ mcp: { timeout: { startup: 5000 } } }));
+
+    const result = install({ host: "opencode", cwd: project });
+
+    assert.equal(result.server, "opencode.jsonc");
+    assert.equal(fs.existsSync(path.join(project, "opencode.json")), false);
+    assert.deepEqual(readJson(project, "opencode.jsonc").mcp, {
+      timeout: { startup: 5000 },
+      servers: { pharo: { type: "remote", url } },
+    });
   } finally {
     removeProject(project);
   }
@@ -179,6 +231,32 @@ test("install appends its table to a Codex configuration naming other servers", 
 
     const written = fs.readFileSync(path.join(project, ".codex/config.toml"), "utf8");
     assert.match(written, /^\[mcp_servers\.other\]\nurl = "http:\/\/other"\n\n\[mcp_servers\.pharo\]/);
+  } finally {
+    removeProject(project);
+  }
+});
+
+test("install takes the Codex table an earlier release wrote as its own", () => {
+  const project = temporaryProject();
+  try {
+    fs.mkdirSync(path.join(project, ".codex"));
+    const written = [
+      "[mcp_servers.pharo]",
+      "enabled = true",
+      "required = true",
+      'url = "http://127.0.0.1:4000"',
+      "# Codex gives up on a call after 60 seconds unless told otherwise.",
+      "tool_timeout_sec = 1800",
+      "",
+      "[mcp_servers.pharo.env]",
+      'KEPT = "yes"',
+      "",
+    ].join("\n");
+    fs.writeFileSync(path.join(project, ".codex/config.toml"), written);
+
+    install({ host: "codex", cwd: project });
+
+    assert.equal(fs.readFileSync(path.join(project, ".codex/config.toml"), "utf8"), written);
   } finally {
     removeProject(project);
   }
@@ -230,7 +308,10 @@ test("CLI installs for the host it names", () => {
   try {
     const result = runCli(project, "install", "--host", "opencode");
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(readJson(project, "opencode.json").mcp.pharo, { type: "remote", url, enabled: true });
+    assert.deepEqual(readJson(project, "opencode.json"), {
+      $schema: "https://opencode.ai/config.json",
+      mcp: { servers: { pharo: { type: "remote", url } } },
+    });
     assert.ok(fs.existsSync(path.join(project, ".opencode/skills/pharo-project-load/SKILL.md")));
   } finally {
     removeProject(project);
