@@ -99,6 +99,7 @@ MCPToolIconSpec class >> domainIconMap [
 			  ('screen' -> #window).
 			  ('debug' -> #bug).
 			  ('critique' -> #smallWarning).
+			  ('profile' -> #smallProfile).
 			  ('image' -> #pharoHalfScale) }
 ]
 

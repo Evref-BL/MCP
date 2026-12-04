@@ -137,7 +137,10 @@ MCPJSONSchemaValidatorTest >> representativeArgumentsByToolClass [
 				(#version -> 1) } asDictionary;
 		at: MCPToolDebugWatch put: {
 				(#method -> 'MCPJSONSchemaValidatorTest>>testCurrentToolSchemasValidate').
-				(#run -> '1') } asDictionary.
+				(#run -> '1') } asDictionary;
+		at: MCPToolRunProfile put: {
+				(#code -> '1 + 1').
+				(#runs -> 1) } asDictionary.
 	^ arguments
 ]
 
