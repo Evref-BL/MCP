@@ -607,19 +607,20 @@ MCPOpenTelemetryObservabilityBackendTest >> testADescriptionPharoCannotCompleteK
 
 { #category : 'tests' }
 MCPOpenTelemetryObservabilityBackendTest >> testAFlushThatHangsHoldsTheCallerAtMostTheFlushTimeout [
+	"The flush is bounded by a tenth of a second rather than the backend's whole one, which forceFlush passes it."
 
 	| processor elapsed |
 	processor := MCPOpenTelemetryHangingSpanProcessor new.
 	tracerProvider addSpanProcessor: processor.
 	[
-		elapsed := Time millisecondsToRun: [ backend forceFlush ].
+		elapsed := Time millisecondsToRun: [ backend flushProvidersOf: backend recordedSignals within: 100 ].
 		self assert: processor wasEntered.
-		self assert: elapsed < (backend flushTimeoutMilliseconds * 3) ] ensure: [ processor open ]
+		self assert: elapsed < 300 ] ensure: [ processor open ]
 ]
 
 { #category : 'tests' }
 MCPOpenTelemetryObservabilityBackendTest >> testAFullRunSendsNothingWhereTheEnvironmentSaysToSend [
-	"Someone running these tests in an image that records its use must not send a record that looks like real use. With the environment and MCP's settings file both naming a receiver, which a provider made from that environment reaches before and after, every other test of the package runs, each as a run of its own would run it, and the receiver gets nothing from them."
+	"Someone running these tests in an image that records its use must not send a record that looks like real use. With the environment and MCP's settings file both naming a receiver, which a provider made from that environment reaches before and after, every other test of the package runs, each as a run of its own would run it, and the receiver gets nothing from them, not even after three of the 100 ms schedule delays and export intervals the environment sets."
 
 	| requests receiver directory suite |
 	self timeLimit: 300 seconds.
@@ -643,7 +644,7 @@ MCPOpenTelemetryObservabilityBackendTest >> testAFullRunSendsNothingWhereTheEnvi
 		suite addTests: (self class buildSuite tests reject: [ :each | each selector = self selector ]).
 		suite addTests: MCPOpenTelemetrySettingsTest buildSuite tests.
 		DefaultExecutionEnvironment beActiveDuring: [ suite run ].
-		(Delay forSeconds: 1) wait.
+		(Delay forMilliseconds: 300) wait.
 		self assert: requests isEmpty description: [
 				String streamContents: [ :stream |
 						stream nextPutAll: 'Sent to the receiver:'.

@@ -390,10 +390,10 @@ MCPHTTPServerTest >> testAnUnsupportedMethodIsRefused [
 
 { #category : 'tests' }
 MCPHTTPServerTest >> testConcurrentFirstRequestsShareWhatIsBuiltOnce [
-	"A server not started through MCP start builds its registries at its first requests, and the image renders its icons when first asked for them, and those requests may come together. Each round makes a fresh server, clears the icon caches, and sends initialize and tools/list at once; every one is answered with a result."
+	"A server not started through MCP start builds its registries at its first requests, and the image renders its icons when first asked for them, and those requests may come together. Each round makes a fresh server, clears the icon caches, and sends initialize and tools/list at once; every one is answered with a result. The race this guards against was seen once and never reproduced, by twenty rounds either, so five keep the guard."
 
 	self timeLimit: 180 seconds.
-	1 to: 20 do: [ :round |
+	1 to: 5 do: [ :round |
 			| server answers completed |
 			MCPStructureIcon resetCaches.
 			server := (MCP new

@@ -69,23 +69,26 @@ MCPToolDebugWatchTest >> testAWatchedValueIsPrintedWithinItsLimit [
 
 { #category : 'tests' }
 MCPToolDebugWatchTest >> testAnExpressionThatNeverEndsIsStoppedAtItsTimeLimit [
-	"It is stopped as evaluate stops code, and the call answers that, with the values the probes recorded until then, and without evaluate's advice to fork longer work, which would run once the probes are out. The text a client reads says it too: where the code was, then the values."
+	"It is stopped as evaluate stops code, and the call answers that, with the values the probes recorded until then, and without evaluate's advice to fork longer work, which would run once the probes are out. The text a client reads says it too: where the code was, then the values. The command is given 0.3 s, finer than timeoutSeconds can say."
 
-	| error result series text |
+	| error result series text tool |
 	self timeLimit: 30 seconds.
-	result := self watchWith: {
-			          (#method -> 'MCPDebugWatchTestTarget>>sumTo:').
-			          (#run -> 'MCPDebugWatchTestTarget new sumTo: 2. [ true ] whileTrue').
-			          (#timeoutSeconds -> 1) } asDictionary.
+	tool := MCPToolDebugWatch new.
+	result := (tool resultForWatch: ((MCPDebugWatchCommand
+			             methods: { (MCPMethodReference fromString: 'MCPDebugWatchTestTarget>>sumTo:') }
+			             variables: #(  )
+			             run: 'MCPDebugWatchTestTarget new sumTo: 2. [ true ] whileTrue')
+			            timeLimit: 0.3 previewLimit: tool evaluateTool resultPreviewCharacterLimit;
+			            execute)) asJRPCJSON.
 	self assert: (self resultIndicatesError: result).
-	self assert: (self summaryFrom: result) equals: 'Evaluation stopped after 1 s, its time limit.'.
+	self assert: (self summaryFrom: result) equals: 'Evaluation stopped after 0.3 s, its time limit.'.
 	error := self errorFrom: result.
 	self assert: (error at: #errorCode) equals: 'EvaluationTimedOut'.
 	self deny: (error includesKey: #hint).
 	series := self seriesFor: 'MCPDebugWatchTestTarget>>sumTo:' watching: 'n' in: error.
 	self assert: (series at: #values) equals: #( '2' ).
 	text := self textFrom: result.
-	self assert: text lines first equals: 'Evaluation stopped after 1 s, its time limit.'.
+	self assert: text lines first equals: 'Evaluation stopped after 0.3 s, its time limit.'.
 	self assert: (text lines includes: 'Stopped in:').
 	self assert: (text lines includes: '  method=MCPDebugWatchTestTarget>>sumTo: watching=n').
 	self assert: (text lines includes: '    values: [2]').

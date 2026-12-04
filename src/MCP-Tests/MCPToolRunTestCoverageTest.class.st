@@ -130,12 +130,19 @@ MCPToolRunTestCoverageTest >> testHierarchyScopeUsesTheSharedResolver [
 
 { #category : 'tests' }
 MCPToolRunTestCoverageTest >> testInterruptedTestRetainsItsCoverageAndRemovesInstrumentation [
+	"The run is interrupted after 300 ms, finer than timeoutSeconds can say, through the command test_coverage_run runs and the answer it makes of it."
 
-	| arguments result data |
-	arguments := self arguments.
-	arguments at: #classes put: #( 'MCPToolCoverageSlowTargetTest' ).
-	arguments at: #timeoutSeconds put: 1.
-	result := self runCoverage: arguments.
+	| result data tool |
+	tool := MCPToolRunTestCoverage new.
+	result := (tool resultOf: ((MCPRunTestCoverageCommand
+			             selections: { (MCPTestSelectionSpec className: 'MCPToolCoverageSlowTargetTest') }
+			             timeoutMilliseconds: 300)
+			            coverageScope: (MCPCompiledMethodScopeQuery new
+					             classNames: #( 'MCPToolCoverageTarget' );
+					             yourself);
+			            includeCoveredMethods: false;
+			            methodLimit: 50;
+			            yourself)) asJRPCJSON.
 	data := self dataFrom: result.
 	self assert: (data at: #timedOut).
 	self assert: (data at: #runCount) equals: 0.
