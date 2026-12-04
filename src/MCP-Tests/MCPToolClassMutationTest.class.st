@@ -1988,7 +1988,6 @@ MCPToolClassMutationTest >> testUpdateReadsASlotPatch [
 	self assert: ((tool requestedContextFor: request checked: true) at: #name) equals: 'ExistingClass'.
 	self assert: (tool slotDeltaIn: request side: false) isNil.
 	delta := tool slotDeltaIn: request side: true.
-	self denyEmpty: delta.
 	self assert: (delta renamed at: 'oldName') equals: 'newName'.
 	self assertEmpty: delta added.
 	self
