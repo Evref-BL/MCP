@@ -11,29 +11,43 @@ MCPRepositoryWorkingCopyCommand >> fileOut: aVersion in: aRepository through: aW
 
 { #category : '*MCP-IDE-Compatibility-Before12' }
 MCPRepositoryWorkingCopyCommand >> holdsTonel3: aRepository [
-	"Whether a class definition of the checkout names its package, as Tonel 3 does and earlier versions do not. One is enough: a checkout is written in one version."
+	"Whether a package of the checkout holds Tonel 3, in which a class definition names its package. A package is written in one version, so one of its class files says which. A checkout an older Pharo wrote a package of in Tonel 1 holds both, and Tonel 3 wins: Pharo 12 and later write it anyway."
 
-	(self repositorySourceDirectoryFor: aRepository) directories do: [ :each |
-		each files
-			detect: [ :file | file basename endsWith: '.class.st' ]
-			ifFound: [ :file | ^ self tonelClassFileNamesItsPackage: file ] ].
-	^ false
+	^ (self repositorySourceDirectoryFor: aRepository) directories anySatisfy: [ :each |
+		  each files
+			  detect: [ :file | file basename endsWith: '.class.st' ]
+			  ifFound: [ :file | self tonelClassFileNamesItsPackage: file ]
+			  ifNone: [ false ] ]
+]
+
+{ #category : '*MCP-IDE-Compatibility-Before12' }
+MCPRepositoryWorkingCopyCommand >> skipTonelCommentIn: aStream [
+	"A Tonel comment is a quoted string, in which a quote is doubled."
+
+	aStream skipSeparators.
+	aStream peek = $" ifFalse: [ ^ self ].
+	aStream next.
+	[ aStream atEnd ] whileFalse: [
+		aStream next = $" ifTrue: [
+			aStream peek = $" ifFalse: [ ^ self ].
+			aStream next ] ]
 ]
 
 { #category : '*MCP-IDE-Compatibility-Before12' }
 MCPRepositoryWorkingCopyCommand >> tonelClassFileNamesItsPackage: aFileReference [
-	"Tonel writes the keys of a class definition one to a line, after the class comment."
+	"Tonel writes a class file as its comment, if any, then the keys of its definition one to a line. The comment is a quoted string, in which a quote is doubled."
 
-	| inDefinition |
+	| inDefinition stream |
+	stream := aFileReference contents readStream.
+	self skipTonelCommentIn: stream.
 	inDefinition := false.
-	aFileReference readStreamDo: [ :stream |
-		[ stream atEnd ] whileFalse: [
-			| line |
-			line := stream nextLine.
-			inDefinition
-				ifTrue: [
-					line = '}' ifTrue: [ ^ false ].
-					(line trimLeft beginsWith: '#package :') ifTrue: [ ^ true ] ]
-				ifFalse: [ inDefinition := (line beginsWith: 'Class {') or: [ line beginsWith: 'Trait {' ] ] ] ].
+	[ stream atEnd ] whileFalse: [
+		| line |
+		line := stream nextLine.
+		inDefinition
+			ifTrue: [
+				line = '}' ifTrue: [ ^ false ].
+				(line trimLeft beginsWith: '#package :') ifTrue: [ ^ true ] ]
+			ifFalse: [ inDefinition := (line beginsWith: 'Class {') or: [ line beginsWith: 'Trait {' ] ] ].
 	^ false
 ]

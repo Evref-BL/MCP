@@ -1390,17 +1390,22 @@ MCPToolMethodMutationTest >> testCompileAllowsExplicitlyReturnedBlock [
 
 { #category : 'tests' }
 MCPToolMethodMutationTest >> testCompileAnExtensionIntoAClassOfNoPackage [
-	"Pharo 11 and before let a class be in no package, and an extension method of such a class is in none either. Its critiques read no manifest and its protocol no package, and the method compiles."
+	"Pharo 11 and before let a class be in no package, as one taken out of its package is, and an extension method of such a class is in none either. Its critiques read no manifest and its protocol no package, and the method compiles."
 
-	| result |
-	self withoutEpiceaDuring: [ (Object << #MCPToolMethodMutationUnpackagedTarget) install ].
+	| result target |
 	[
+		target := self
+			          createClassNamed: #MCPToolMethodMutationUnpackagedTarget
+			          superclassName: #Object
+			          slots: #(  )
+			          classSlots: #(  ).
+		self withoutEpiceaDuring: [ target package removeClass: target ].
 		result := self callToolNamed: 'method_compile' withArguments: {
-				          (#class -> 'MCPToolMethodMutationUnpackagedTarget').
+				          (#class -> target name).
 				          (#protocol -> '*MCP-Tests-Unloaded').
 				          (#source -> 'unpackagedProbe ^ 3') } asDictionary.
 		self deny: (self resultIndicatesError: result).
-		self assert: ((self class environment at: #MCPToolMethodMutationUnpackagedTarget) includesSelector: #unpackagedProbe) ] ensure: [
+		self assert: (target includesSelector: #unpackagedProbe) ] ensure: [
 		self removeClassNamed: #MCPToolMethodMutationUnpackagedTarget ]
 ]
 
@@ -1635,7 +1640,7 @@ MCPToolMethodMutationTest >> testCompileIntoAMisspeltClassSuggestsItAndClassCrea
 
 { #category : 'tests' }
 MCPToolMethodMutationTest >> testCompileIntoAnExtensionOfAnUnloadedPackageSaysWhereItWent [
-	"No package MCP-Tests-Unloaded is loaded, so Pharo files the method in MCP-Tests, whose name the protocol begins with, as Monticello read an extension's subcategory. The answer says so, or the method would be exported with MCP-Tests without a word."
+	"No package MCP-Tests-Unloaded is loaded, so Pharo files the method in MCP-Tests, whose name the protocol begins with, as Monticello read an extension's subcategory. The answer says so, or the method would be exported with MCP-Tests without a word, and leaves it to the caller whether a subcategory was meant."
 
 	| result selector |
 	selector := #unloadedPackageProbe.
@@ -1648,7 +1653,7 @@ MCPToolMethodMutationTest >> testCompileIntoAnExtensionOfAnUnloadedPackageSaysWh
 		self
 			assert: (self warningsFrom: result)
 			equals:
-			#( 'No package MCP-Tests-Unloaded is loaded, so Pharo filed it in MCP-Tests, the package that protocol''s name begins with, and an export writes it there. Compile it in an image that has MCP-Tests-Unloaded loaded.' ) ]
+			#( 'No package MCP-Tests-Unloaded is loaded, so Pharo filed it in MCP-Tests, the package that protocol''s name begins with, and an export writes it there. If it belongs to a package MCP-Tests-Unloaded, compile it in an image that has that package loaded.' ) ]
 		ensure: [ self removeSelector: selector from: MCPToolMethodMutationTestTarget ]
 ]
 

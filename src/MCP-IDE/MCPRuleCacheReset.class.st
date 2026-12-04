@@ -17,8 +17,13 @@ MCPRuleCacheReset class >> initialize [
 
 { #category : 'event handling' }
 MCPRuleCacheReset class >> methodChanged: aMethodAnnouncement [
+	"A rule's methods are its class's, ReAbstractRule's included, and those of the traits it uses. A class a rule only calls while it is made is not seen. All is checked here, for this method runs while a load may still lack any other."
 
-	(aMethodAnnouncement classAffected instanceSide inheritsFrom: ReAbstractRule) ifTrue: [ ReRuleManager reset ]
+	| behavior |
+	behavior := aMethodAnnouncement classAffected instanceSide.
+	((behavior includesBehavior: ReAbstractRule) or: [
+		 behavior isTrait and: [ behavior users anySatisfy: [ :each | each instanceSide includesBehavior: ReAbstractRule ] ] ]) ifTrue: [
+		ReRuleManager reset ]
 ]
 
 { #category : 'class initialization' }

@@ -180,7 +180,7 @@ MCPToolCompileMethod >> droppedHeaderWarning [
 
 { #category : 'private' }
 MCPToolCompileMethod >> extensionPackageWarningsFor: aCompiledMethod [
-	"An extension protocol names a package. Where no package of that name is loaded, Pharo files the method in the loaded package the name begins with, as Monticello read *Package-subcategory, and creates the package only where none does. An export writes it into that package: a method meant for a package this image lacks, such as one for another Pharo version, would join the other package without a word. A method of a class in no package, which Pharo 11 and before allow, is in no package either."
+	"An extension protocol names a package. Where no package of that name is loaded, Pharo files the method in the loaded package the name begins with, as Monticello read *Package-subcategory, and creates the package only where none does. An export writes it into that package: a method meant for a package this image lacks, such as one for another Pharo version, would join the other package without a word. A subcategory may be meant, which only the caller knows. A method of a class in no package, which Pharo 11 and before allow, is in no package either."
 
 	| named package protocolName |
 	protocolName := self protocolNameOf: aCompiledMethod.
@@ -190,8 +190,8 @@ MCPToolCompileMethod >> extensionPackageWarningsFor: aCompiledMethod [
 	(named sameAs: package name) ifTrue: [ ^ #(  ) ].
 	^ { (String streamContents: [ :stream |
 			   stream << 'No package ' << named << ' is loaded, so Pharo filed it in ' << package name
-			   << ', the package that protocol''s name begins with, and an export writes it there. Compile it in an image that has '
-			   << named << ' loaded.' ]) }
+			   << ', the package that protocol''s name begins with, and an export writes it there. If it belongs to a package ' << named
+			   << ', compile it in an image that has that package loaded.' ]) }
 ]
 
 { #category : 'private - errors' }

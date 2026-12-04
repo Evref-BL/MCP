@@ -1860,29 +1860,39 @@ MCPToolRepositoryOperationTest >> testExportKeepsTheMarkOfAChangeHeadLacks [
 
 { #category : 'tests' }
 MCPToolRepositoryOperationTest >> testExportKeepsTheTonel3TheCheckoutHolds [
-	"Pharo 12 and later write Tonel 3, which names the package of a class. Pharo 11 writes Tonel 1 unless told otherwise, and Pharo 10 knows no other version: written from them, a checkout the later versions keep would change in every file."
+	"Pharo 12 and later write Tonel 3, which names the package and tag of a class. Pharo 11 writes Tonel 1 unless told otherwise, and Pharo 10 knows no other version. Written from any of them, the files the later versions wrote stay byte for byte, though another package of the checkout is still Tonel 1 and the class comment holds a definition."
 
-	| className location packageLine packageName repositoryName sourceFile |
+	| class className expected location packageName repositoryName |
 	repositoryName := 'MCP Repository Command Tonel 3 Test'.
 	packageName := 'MCPToolRepositoryOperationTonel3Package'.
 	className := 'MCPToolRepositoryOperationTonel3Class'.
 	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestTonel3'.
-	packageLine := String streamContents: [ :stream | stream << '#package : ''' << packageName << '''' ].
+	expected := self tonel3FilesOfClassNamed: className inPackageNamed: packageName.
 	self withExportPackageNamed: packageName className: className do: [
-			self withCleanRepositoryNamed: repositoryName location: location do: [
-					self callToolNamed: 'repository_create' withArguments: {
-							(#repository -> repositoryName).
-							(#location -> location pathString).
-							(#packages -> { packageName }) } asDictionary.
-					sourceFile := location / packageName / (className , '.class.st').
-					self
-						write: (String streamContents: [ :stream |
-									 stream << 'Class {' << String lf << String tab << '#name : ''' << className << ''',' << String lf << String tab
-									 << '#superclass : ''Object'',' << String lf << String tab << '#category : ''' << packageName << ''',' << String lf
-									 << String tab << packageLine << String lf << '}' << String lf ])
-						to: sourceFile.
-					self callToolNamed: 'repository_export' withArguments: { (#repository -> repositoryName) } asDictionary.
-					self assert: (sourceFile contents includesSubstring: packageLine) ] ]
+			class := self classNamed: className.
+			[
+				self withoutEpiceaDuring: [
+						class comment: (String cr join: #( 'A probe whose comment holds a "definition":'
+						    'Class {' '}' )).
+						class compile: (String cr join: #( 'probe' '' '	^ 1' )) classified: 'probing'.
+						class class compile: (String cr join: #( 'classProbe' '' '	^ 2' )) classified: 'probing'.
+						self class compile: (String cr join: #( 'tonel3ProbeB' '' '	^ #b' )) classified: '*' , packageName.
+						self class compile: (String cr join: #( 'tonel3ProbeA' '' '	^ #a' )) classified: '*' , packageName ].
+				self withCleanRepositoryNamed: repositoryName location: location do: [
+						self callToolNamed: 'repository_create' withArguments: {
+								(#repository -> repositoryName).
+								(#location -> location pathString).
+								(#packages -> { packageName }) } asDictionary.
+						expected keysAndValuesDo: [ :name :contents | self write: contents to: location / packageName / name ].
+						self
+							write: (String lf join:
+									 #( 'Class {' '	#name : #MCPToolRepositoryOperationTonel1Class,' '	#superclass : #Object,' '	#category : #MCPToolRepositoryOperationTonel1Package'
+									    '}' '' ))
+							to: location / 'MCPToolRepositoryOperationTonel1Package' / 'MCPToolRepositoryOperationTonel1Class.class.st'.
+						self callToolNamed: 'repository_export' withArguments: { (#repository -> repositoryName) } asDictionary.
+						self assertCollection: ((location / packageName) children collect: [ :each | each basename ]) hasSameElements: expected keys.
+						expected keysAndValuesDo: [ :name :contents | self assert: (location / packageName / name) contents equals: contents ] ] ]
+				ensure: [ #( #tonel3ProbeA #tonel3ProbeB ) do: [ :each | self removeSelector: each from: self class ] ] ]
 ]
 
 { #category : 'tests' }
@@ -2941,6 +2951,106 @@ MCPToolRepositoryOperationTest >> testVerifyIdentityRequiresExpectedIdentityFiel
 			errorDetails := self errorFrom: result.
 			self assert: (errorDetails at: #errorCode) equals: 'RepositoryIdentityExpectationRequired'.
 			self assert: ((self summaryFrom: result) includesSubstring: 'requires at least one expected identity field') ]
+]
+
+{ #category : 'private' }
+MCPToolRepositoryOperationTest >> tonel3ClassFileOf: aClassName in: aPackageName [
+	"The class file Pharo 12 and later write for testExportKeepsTheTonel3TheCheckoutHolds's class."
+
+	^ String streamContents: [ :stream |
+			  stream
+				  << '"';
+				  lf.
+			  stream
+				  << 'A probe whose comment holds a ""definition"":';
+				  lf.
+			  stream
+				  << 'Class {';
+				  lf.
+			  stream
+				  << '}';
+				  lf.
+			  stream
+				  << '"';
+				  lf.
+			  stream
+				  << 'Class {';
+				  lf;
+				  tab.
+			  (stream << '#name : ''' << aClassName)
+				  << ''',';
+				  lf;
+				  tab.
+			  stream
+				  << '#superclass : ''Object'',';
+				  lf;
+				  tab.
+			  (stream << '#category : ''' << aPackageName)
+				  << '-Generated'',';
+				  lf;
+				  tab.
+			  (stream << '#package : ''' << aPackageName)
+				  << ''',';
+				  lf;
+				  tab.
+			  stream
+				  << '#tag : ''Generated''';
+				  lf.
+			  stream
+				  << '}';
+				  lf.
+			  { ' class >> classProbe'. ' >> probe' } with: #( 2 1 ) do: [ :header :answer |
+					  stream lf.
+					  stream
+						  << '{ #category : ''probing'' }';
+						  lf.
+					  (stream << aClassName << header)
+						  << ' [';
+						  lf;
+						  lf;
+						  tab.
+					  stream
+						  << '^ ';
+						  print: answer;
+						  lf.
+					  stream
+						  << ']';
+						  lf ] ]
+]
+
+{ #category : 'private' }
+MCPToolRepositoryOperationTest >> tonel3FilesOfClassNamed: aClassName inPackageNamed: aPackageName [
+	"The files Pharo 12 and later write for testExportKeepsTheTonel3TheCheckoutHolds's package, by name."
+
+	| extension |
+	extension := String streamContents: [ :stream |
+			             (stream << 'Extension { #name : ''' << self class name)
+				             << ''' }';
+				             lf.
+			             #( #tonel3ProbeA #a #tonel3ProbeB #b ) pairsDo: [ :selector :answer |
+					             stream lf.
+					             (stream << '{ #category : ''*' << aPackageName)
+						             << ''' }';
+						             lf.
+					             (stream << self class name << ' >> ' << selector)
+						             << ' [';
+						             lf;
+						             lf;
+						             tab.
+					             (stream << '^ #')
+						             << answer;
+						             lf.
+					             stream
+						             << ']';
+						             lf ] ].
+	^ Dictionary new
+		  at: aClassName , '.class.st' put: (self tonel3ClassFileOf: aClassName in: aPackageName);
+		  at: self class name asString , '.extension.st' put: extension;
+		  at: 'package.st' put: (String streamContents: [ :stream |
+						   (stream << 'Package { #name : ''' << aPackageName)
+							   << ''' }';
+							   lf ]);
+		  yourself
 ]
 
 { #category : 'private - fixtures' }
