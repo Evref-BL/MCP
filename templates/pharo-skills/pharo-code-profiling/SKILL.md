@@ -132,10 +132,56 @@ Process: (40) ...
   accounts for: its own work, primitives and inlined code included.
 - `**Leaves**` ranks by own time and is usually what to act on. The tree says
   who is responsible, the leaves say what is expensive.
+- A test spied through `(MyTest selector: #testFoo) run` opens with about
+  thirty frames of SUnit. Read from the test method down.
 - `**Memory**` is the allocation delta over the run and `**GCs**` the
   collections and the share of the run spent in them. Heavy incremental GC with
   a large young delta is an allocation problem, and optimizing the leaves will
   not touch it.
+
+## When No Leaf Stands Out
+
+Work of many different steps, such as a refactoring, spreads its cost over
+many small methods, none of which holds the cutoff's share on its own, so
+`**Leaves**` comes out short or empty. Sum each method's share of the tree instead, once per path, its blocks
+folded into it, in the call that holds the tally:
+
+```smalltalk
+| workload tally totals visit |
+workload := [ 200 timesRepeat: [ "..." ] ].
+workload value.
+tally := MessageTally
+	         spyOn: workload
+	         reportOtherProcesses: false
+	         cutoff: 2
+	         openResultWindow: false
+	         closeAfter: false.
+totals := Dictionary new.
+visit := nil.
+visit := [ :node :path |
+	| name |
+	name := node method method printString.
+	(path includes: name) ifFalse: [
+		totals at: name put: (totals at: name ifAbsent: [ 0 ]) + node tally ].
+	node receivers do: [ :each | visit value: each value: (path copyWith: name) ] ].
+(tally receivers reject: [ :each | each process isNil ]) do: [ :each |
+	visit value: each value: #(  ) ].
+String streamContents: [ :stream |
+	((totals associations select: [ :each | each value * 100 >= (tally tally * 5) ])
+		 sort: [ :a :b | a value > b value ]) do: [ :each |
+			stream
+				print: each value * 100 // tally tally;
+				nextPutAll: '% ';
+				nextPutAll: each key;
+				cr ] ]
+```
+
+Each line is a method's share of the run, what it calls included, down to 5%.
+The branches that name no process are other processes' samples, which the
+report leaves out too. The list opens with the frames every sample passes
+through; read on to where the shares split: the deepest method that still
+holds most of its caller's share is the operation to look at. In a forked
+profile, sum it in the fork, before the tally is gone.
 
 ## Whole-Image Profiling
 
