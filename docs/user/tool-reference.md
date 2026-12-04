@@ -92,7 +92,8 @@ A metavariable starts with a backquote: `` `x `` stands for a variable, and
 `` `@x `` for any expression, however big, so one rule using `` `@receiver ``
 rewrites `anObject notNil` and `(anObject foo) notNil` alike. The names must be the same on both sides; a name that appears only in
 the replacement is bound to nothing. `confirm` is false by default, and the
-preview carries the old and new source of every change.
+preview carries the old and new source of each change, a page at a time. An
+apply counts every change it made and names the first page of them.
 
 The rules are applied again to what they produced until nothing more matches,
 so a rule that takes one step at a time, such as flattening a chain of

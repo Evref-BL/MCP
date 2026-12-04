@@ -40,7 +40,8 @@ MCPManifestRules >> forces: aRuleClass [
 
 { #category : 'initialization' }
 MCPManifestRules >> setPackage: aPackage [
+	"A class in no package, which Pharo 11 and before allow, has no manifest."
 
 	builder := TheManifestBuilder new.
-	builder manifestOf: aPackage
+	aPackage ifNotNil: [ builder manifestOf: aPackage ]
 ]

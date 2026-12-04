@@ -1389,6 +1389,27 @@ MCPToolMethodMutationTest >> testCompileAllowsExplicitlyReturnedBlock [
 ]
 
 { #category : 'tests' }
+MCPToolMethodMutationTest >> testCompileAnExtensionIntoAClassOfNoPackage [
+	"Pharo 11 and before let a class be in no package, as one taken out of its package is, and an extension method of such a class is in none either. Its critiques read no manifest and its protocol no package, and the method compiles."
+
+	| result target |
+	[
+		target := self
+			          createClassNamed: #MCPToolMethodMutationUnpackagedTarget
+			          superclassName: #Object
+			          slots: #(  )
+			          classSlots: #(  ).
+		self withoutEpiceaDuring: [ target package removeClass: target ].
+		result := self callToolNamed: 'method_compile' withArguments: {
+				          (#class -> target name).
+				          (#protocol -> '*MCP-Tests-Unloaded').
+				          (#source -> 'unpackagedProbe ^ 3') } asDictionary.
+		self deny: (self resultIndicatesError: result).
+		self assert: (target includesSelector: #unpackagedProbe) ] ensure: [
+		self removeClassNamed: #MCPToolMethodMutationUnpackagedTarget ]
+]
+
+{ #category : 'tests' }
 MCPToolMethodMutationTest >> testCompileBlocksDeadBlockBeforeInstallation [
 
 	| critique critiques error result selector |
@@ -1615,6 +1636,25 @@ MCPToolMethodMutationTest >> testCompileIntoAMisspeltClassSuggestsItAndClassCrea
 	self assert: (text includesSubstring: 'MCPToolMethodMutationTestTarget').
 	self assert: (text endsWith: '. If it is a new class, create it with class_create first.').
 	self deny: (MCPToolMethodMutationTestTarget includesSelector: #headerProbe)
+]
+
+{ #category : 'tests' }
+MCPToolMethodMutationTest >> testCompileIntoAnExtensionOfAnUnloadedPackageSaysWhereItWent [
+	"No package MCP-Tests-Unloaded is loaded, so Pharo files the method in MCP-Tests, whose name the protocol begins with, as Monticello read an extension's subcategory. The answer says so, or the method would be exported with MCP-Tests without a word, and leaves it to the caller whether a subcategory was meant."
+
+	| result selector |
+	selector := #unloadedPackageProbe.
+	[
+		result := self callToolNamed: 'method_compile' withArguments: {
+				          (#class -> MCPToolMethodMutationTestTarget name).
+				          (#protocol -> '*MCP-Tests-Unloaded').
+				          (#source -> 'unloadedPackageProbe ^ 3') } asDictionary.
+		self assert: (MCPToolMethodMutationTestTarget >> selector) package name asString equals: 'MCP-Tests'.
+		self
+			assert: (self warningsFrom: result)
+			equals:
+			#( 'No package MCP-Tests-Unloaded is loaded, so Pharo filed it in MCP-Tests, the package that protocol''s name begins with, and an export writes it there. If it belongs to a package MCP-Tests-Unloaded, compile it in an image that has that package loaded.' ) ]
+		ensure: [ self removeSelector: selector from: MCPToolMethodMutationTestTarget ]
 ]
 
 { #category : 'tests' }

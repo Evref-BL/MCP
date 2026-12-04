@@ -1,6 +1,5 @@
 "
 DTO describing one method rewrite change.
-
 It records the affected method identity and, when requested, the before and after source strings returned by the rewriter.
 "
 Class {
@@ -10,8 +9,6 @@ Class {
 		'className',
 		'classSide',
 		'selector',
-		'packageName',
-		'protocol',
 		'oldSource',
 		'newSource',
 		'includeSources'
@@ -29,14 +26,15 @@ MCPMethodRewriteChangeInfo class >> fromChange: aChange includeSources: aBoolean
 
 { #category : 'converting' }
 MCPMethodRewriteChangeInfo >> asDictionary [
+	"The method, and the sources when asked for. A rewrite moves no method out of its package or protocol, so neither is named."
 
 	| data |
 	data := {
 		        (#class -> self className).
-		        (#side -> (self classSide ifTrue: [ 'class' ] ifFalse: [ 'instance' ])).
-		        (#selector -> self selector).
-		        (#package -> self packageName).
-		        (#protocol -> self protocol) } asDictionary.
+		        (#side -> (self classSide
+			          ifTrue: [ 'class' ]
+			          ifFalse: [ 'instance' ])).
+		        (#selector -> self selector) } asDictionary.
 	self includeSources ifTrue: [
 			data at: #oldSource put: self oldSource.
 			data at: #newSource put: self newSource ].
@@ -64,22 +62,14 @@ MCPMethodRewriteChangeInfo >> includeSources [
 { #category : 'initialization' }
 MCPMethodRewriteChangeInfo >> initializeFromChange: aChange includeSources: aBoolean [
 
-	| behavior compiledMethod methodInfo |
+	| behavior |
 	behavior := aChange changeClass.
 	selector := aChange selector asString.
 	classSide := behavior isMeta.
 	className := behavior instanceSide name asString.
-	compiledMethod := behavior compiledMethodAt: aChange selector ifAbsent: [ nil ].
-	compiledMethod
-		ifNil: [
-				packageName := ''.
-				protocol := ''.
-				oldSource := '' ]
-		ifNotNil: [
-				methodInfo := MCPCompiledMethodInfo fromMethod: compiledMethod.
-				packageName := methodInfo packageName.
-				protocol := methodInfo protocol.
-				oldSource := compiledMethod sourceCode ifNil: [ '' ] ].
+	oldSource := (behavior compiledMethodAt: aChange selector ifAbsent: [ nil ])
+		             ifNil: [ '' ]
+		             ifNotNil: [ :compiledMethod | compiledMethod sourceCode ifNil: [ '' ] ].
 	newSource := aChange source ifNil: [ '' ].
 	includeSources := aBoolean
 ]
@@ -94,18 +84,6 @@ MCPMethodRewriteChangeInfo >> newSource [
 MCPMethodRewriteChangeInfo >> oldSource [
 
 	^ oldSource ifNil: [ '' ]
-]
-
-{ #category : 'accessing' }
-MCPMethodRewriteChangeInfo >> packageName [
-
-	^ packageName ifNil: [ '' ]
-]
-
-{ #category : 'accessing' }
-MCPMethodRewriteChangeInfo >> protocol [
-
-	^ protocol ifNil: [ '' ]
 ]
 
 { #category : 'accessing' }

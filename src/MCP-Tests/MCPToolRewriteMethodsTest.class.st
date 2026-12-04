@@ -9,6 +9,16 @@ Class {
 }
 
 { #category : 'private' }
+MCPToolRewriteMethodsTest >> addMethodsOneMoreThanAPage [
+	"The target class is made afresh for each test, so they go with it."
+
+	1 to: MCPToolRewriteMethods new defaultPageLimit + 1 do: [ :each |
+			self targetClass
+				compile: (String streamContents: [ :stream | stream << 'pageProbe' << each printString << ' ^ self pageOldValue' ])
+				classified: 'tests' ]
+]
+
+{ #category : 'private' }
 MCPToolRewriteMethodsTest >> applyArgumentsForRule: aRule [
 
 	^ {
@@ -95,6 +105,38 @@ MCPToolRewriteMethodsTest >> tearDown [
 ]
 
 { #category : 'tests' }
+MCPToolRewriteMethodsTest >> testAChangeNamesItsMethodAlone [
+	"A rewrite moves no method out of its package or protocol."
+
+	| change |
+	change := ((self dataFrom:
+		            (self callToolWith: (self applyArgumentsForRule: (self rewriteRuleFrom: 'self oldValue' to: 'self newValue')))) at:
+		           #changes) first.
+	self assertCollection: change keys hasSameElements: #( class side selector )
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testAPreviewHoldsAPageAndSaysWhereTheNextStarts [
+
+	| data result rule |
+	self addMethodsOneMoreThanAPage.
+	rule := self rewriteRuleFrom: 'self pageOldValue' to: 'self pageNewValue'.
+	result := self callToolWith: (self previewArgumentsForRule: rule).
+	data := self dataFrom: result.
+	self assert: (data at: #changeCount) equals: 21.
+	self assert: (data at: #changes) size equals: 20.
+	self assert: (data at: #nextOffset) equals: 20.
+	self
+		assert: (self summaryFrom: result)
+		equals: ('Previewed 20 of 21 method rewrite changes in {1}. Next page: offset 20.' format: { self targetClassName }).
+	data := self dataFrom: (self callToolWith: ((self previewArgumentsForRule: rule)
+				          at: #offset put: 20;
+				          yourself)).
+	self assert: (data at: #changes) size equals: 1.
+	self deny: (data includesKey: #nextOffset)
+]
+
+{ #category : 'tests' }
 MCPToolRewriteMethodsTest >> testAPreviewRepeatsTheScopeUnderTheKeysTheCallUsed [
 	"The report says the scope back as the call gave it, never under an internal label such as hierarchyClasses."
 
@@ -131,6 +173,23 @@ MCPToolRewriteMethodsTest >> testARuleClassThatNamesNoRuleIsSaidByTheLookup [
 	error := self errorFrom: result.
 	self assert: (error at: #errorCode) equals: 'NotAClass'.
 	self assert: (error at: #message) equals: 'Transcript is a global variable, not a rewrite rule.'
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testAnApplyNamesTheFirstPageAndCountsTheRest [
+	"An apply cannot be repeated for a next page: everything it changed is changed already."
+
+	| data result |
+	self addMethodsOneMoreThanAPage.
+	result := self callToolWith: (self applyArgumentsForRule: (self rewriteRuleFrom: 'self pageOldValue' to: 'self pageNewValue')).
+	data := self dataFrom: result.
+	self assert: (data at: #appliedCount) equals: 21.
+	self assert: (data at: #changes) size equals: 20.
+	self deny: (data includesKey: #nextOffset).
+	self
+		assert: (self summaryFrom: result)
+		equals: ('Applied 21 method rewrite changes in {1}, naming the first 20.' format: { self targetClassName }).
+	self assert: ((self sourceForSelector: #pageProbe21) includesSubstring: 'pageNewValue')
 ]
 
 { #category : 'tests' }
@@ -653,7 +712,7 @@ MCPToolRewriteMethodsTest >> testSchemaAdvertisesRewriteContract [
 	self assert: (rulesProperty extraProperties at: #minItems) equals: 1.
 	self assert: (matchProperty extraProperties at: #minLength) equals: 1.
 	self assert: (replacementProperty extraProperties at: #minLength) equals: 1.
-	self assertCollection: propertyNames hasSameElements: #( 'rules' 'ruleClasses' 'confirm' 'scope' ).
+	self assertCollection: propertyNames hasSameElements: #( 'rules' 'ruleClasses' 'confirm' 'scope' 'offset' ).
 	self
 		assertCollection: scopePropertyNames
 		hasSameElements: #( 'packages' 'classes' 'subclassesOf' 'superclassesOf' 'hierarchyOf' 'side' ).

@@ -44,20 +44,26 @@ MCPToolRewriteMethods >> changesCode [
 ]
 
 { #category : 'private - results' }
-MCPToolRewriteMethods >> dataForChanges: changeData applied: apply scopeQuery: aScopeQuery skippedTraitMethods: skippedTraitMethods [
-	"Whether the changes were applied, how many there are and how many were applied, the scope as read, each change, and the trait methods left out when there are any."
+MCPToolRewriteMethods >> dataForChanges: changeData of: count applied: apply scopeQuery: aScopeQuery [
+	"Whether the changes were applied, how many there are and how many were applied, the scope as read, and the changes of this page."
 
 	| data |
 	data := Dictionary new.
 	data at: #apply put: apply.
-	data at: #changeCount put: changeData size.
+	data at: #changeCount put: count.
 	data at: #appliedCount put: (apply
-			 ifTrue: [ changeData size ]
+			 ifTrue: [ count ]
 			 ifFalse: [ 0 ]).
 	data at: #scope put: aScopeQuery asDictionary.
 	data at: #changes put: changeData.
-	skippedTraitMethods ifNotEmpty: [ data at: #skippedTraitMethods put: skippedTraitMethods ].
 	^ data
+]
+
+{ #category : 'metadata' }
+MCPToolRewriteMethods >> defaultPageLimit [
+	"A preview carries the sources of each change, so a page holds as many as a page of critique hits."
+
+	^ 20
 ]
 
 { #category : 'metadata' }
@@ -74,9 +80,9 @@ MCPToolRewriteMethods >> executeWithRequest: request [
 
 { #category : 'private - results' }
 MCPToolRewriteMethods >> keysStatedInSummary [
-	"The summary already reads 'Previewed 3 method rewrite changes in package Zoo-Animals.'"
+	"The summary already reads 'Previewed 20 of 46 method rewrite changes in package Zoo-Animals. Next page: offset 20.'"
 
-	^ #( apply appliedCount changeCount scope )
+	^ #( apply appliedCount changeCount nextOffset scope )
 ]
 
 { #category : 'private - results' }
@@ -97,7 +103,8 @@ MCPToolRewriteMethods >> rewriteInputProperties [
 		  (self methodSearchScopeSchemaProperty
 			   description:
 				   'What to rewrite. Give several entries and everything any of them selects is covered. Required: there is no rewriting the whole image.';
-			   yourself) }
+			   yourself).
+		  self offsetInputProperty }
 ]
 
 { #category : 'private - schema' }
@@ -178,9 +185,9 @@ MCPToolRewriteMethods >> rewriteRulesSchemaProperty [
 
 { #category : 'executing' }
 MCPToolRewriteMethods >> rewriteWith: request [
-	"Preview or apply the rules in the scope the call names. A preview exists to show what would change, so it carries the sources, described before anything is applied; an apply has already changed them. A trait's method is rewritten where the trait defines it, so the copies in scope are left out and named."
+	"Preview or apply the rules in the scope the call names. A preview exists to show what would change, so it carries the sources, a page at a time, described before anything is applied. An apply has already changed them and cannot be repeated for a next page, so it names the first page of them and counts the rest. A trait's method is rewritten where the trait defines it, so the copies in scope are left out and named."
 
-	| apply changeData changes rewrite rules scopeQuery skippedTraitMethods |
+	| apply changes data offset page rewrite rules scopeQuery skippedTraitMethods |
 	rules := self rewriteRulesFrom: request.
 	apply := request booleanArgumentOrDefaultNamed: 'confirm'.
 	scopeQuery := self methodScopeQueryFromRequest: request.
@@ -188,47 +195,62 @@ MCPToolRewriteMethods >> rewriteWith: request [
 	apply ifTrue: [ self validateExplicitApplyScope: scopeQuery rules: rules ].
 	rewrite := MCPRewriteMethodsCommand rules: rules scopeQuery: scopeQuery.
 	changes := rewrite execute.
-	changeData := self changeDataFor: changes includeSources: apply not.
+	offset := apply
+		          ifTrue: [ 0 ]
+		          ifFalse: [ (request integerArgumentOrDefaultNamed: 'offset') min: changes size ].
+	page := changes copyFrom: offset + 1 to: (offset + self defaultPageLimit min: changes size).
+	data := self
+		        dataForChanges: (self changeDataFor: page includeSources: apply not)
+		        of: changes size
+		        applied: apply
+		        scopeQuery: scopeQuery.
 	apply ifTrue: [ rewrite applyChanges: changes ].
+	(apply not and: [ offset + page size < changes size ]) ifTrue: [ data at: #nextOffset put: offset + page size ].
 	skippedTraitMethods := self methodReferencesForChanges: rewrite skippedTraitChanges.
-	^ self
-		  successResultText: (self
-				   successSummaryForChangeCount: changes size
-				   applied: apply
-				   scopeQuery: scopeQuery
-				   skippedTraitMethods: skippedTraitMethods)
-		  data: (self
-				   dataForChanges: changeData
-				   applied: apply
-				   scopeQuery: scopeQuery
-				   skippedTraitMethods: skippedTraitMethods)
+	skippedTraitMethods ifNotEmpty: [ data at: #skippedTraitMethods put: skippedTraitMethods ].
+	^ self successResultText: (self successSummaryForData: data scopeQuery: scopeQuery) data: data
 ]
 
 { #category : 'private - results' }
-MCPToolRewriteMethods >> successSummaryForChangeCount: count applied: apply scopeQuery: aScopeQuery skippedTraitMethods: skippedTraitMethods [
-	"Previewed 2 method rewrite changes in package Zoo-Animals., naming where it looked as a search does. The scope must name only what exists, so its phrase holds every name."
+MCPToolRewriteMethods >> successSummaryForData: data scopeQuery: aScopeQuery [
+	"Previewed 2 method rewrite changes in package Zoo-Animals., naming where it looked as a search does; Previewed 20 of 46 when the preview holds a page, with where the next one starts; Applied 46, naming the first 20. The scope must name only what exists, so its phrase holds every name."
 
-	| scopePhrase |
+	| apply count shown scopePhrase |
+	apply := data at: #apply.
+	count := data at: #changeCount.
+	shown := (data at: #changes) size.
 	scopePhrase := aScopeQuery scopePhrase.
 	^ String streamContents: [ :stream |
-			  stream
-				  nextPutAll: (apply
-						   ifTrue: [ 'Applied ' ]
-						   ifFalse: [ 'Previewed ' ]);
-				  nextPutAll: (self textForCount: count noun: 'method rewrite change').
+			  stream nextPutAll: (apply
+					   ifTrue: [ 'Applied ' ]
+					   ifFalse: [ 'Previewed ' ]).
+			  (apply not and: [ shown < count ]) ifTrue: [
+					  stream
+						  print: shown;
+						  nextPutAll: ' of ' ].
+			  stream nextPutAll: (self textForCount: count noun: 'method rewrite change').
 			  scopePhrase ifNotNil: [
 					  stream
 						  nextPutAll: ' in ';
 						  nextPutAll: scopePhrase ].
+			  (apply and: [ shown < count ]) ifTrue: [
+					  stream
+						  nextPutAll: ', naming the first ';
+						  print: shown ].
 			  stream nextPut: $..
-			  skippedTraitMethods ifNotEmpty: [ :skipped |
+			  data at: #skippedTraitMethods ifPresent: [ :skipped |
 					  skipped size = 1
 						  ifTrue: [ stream nextPutAll: ' Skipped 1 method installed from a trait.' ]
 						  ifFalse: [
 								  stream
 									  nextPutAll: ' Skipped ';
 									  print: skipped size;
-									  nextPutAll: ' methods installed from traits.' ] ] ]
+									  nextPutAll: ' methods installed from traits.' ] ].
+			  data at: #nextOffset ifPresent: [ :next |
+					  stream
+						  nextPutAll: ' Next page: offset ';
+						  print: next;
+						  nextPut: $. ] ]
 ]
 
 { #category : 'metadata' }
