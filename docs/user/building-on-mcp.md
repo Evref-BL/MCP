@@ -222,6 +222,15 @@ The text is what a model reads; the data is the same answer in a shape a
 program can use. Give both. A text that says only "Done." costs the caller
 another round trip to find out what happened.
 
+The text also names what comes next: the tool that reads what the answer
+found, or the argument a refusal needs. A RESTful API guides its client the
+same way, with links in each answer to the actions that make sense next,
+which Fielding calls hypermedia as the engine of application state
+([§5.1.5](https://ics.uci.edu/~fielding/pubs/dissertation/rest_arch_style.htm#sec_5_1_5)):
+the caller goes from one call to the next without a map of every tool, and
+reads each rule where it applies rather than in guidance it may have
+forgotten.
+
 The code says in one word which way the call failed, so that a program can
 tell failures apart without reading their text. Name the condition, as
 `WidgetNotFound` does, and give a condition the same code wherever it
