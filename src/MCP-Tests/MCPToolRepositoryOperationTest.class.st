@@ -1859,6 +1859,33 @@ MCPToolRepositoryOperationTest >> testExportKeepsTheMarkOfAChangeHeadLacks [
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportKeepsTheTonel3TheCheckoutHolds [
+	"Pharo 12 and later write Tonel 3, which names the package of a class. Pharo 11 writes Tonel 1 unless told otherwise, and Pharo 10 knows no other version: written from them, a checkout the later versions keep would change in every file."
+
+	| className location packageLine packageName repositoryName sourceFile |
+	repositoryName := 'MCP Repository Command Tonel 3 Test'.
+	packageName := 'MCPToolRepositoryOperationTonel3Package'.
+	className := 'MCPToolRepositoryOperationTonel3Class'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestTonel3'.
+	packageLine := String streamContents: [ :stream | stream << '#package : ''' << packageName << '''' ].
+	self withExportPackageNamed: packageName className: className do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self callToolNamed: 'repository_create' withArguments: {
+							(#repository -> repositoryName).
+							(#location -> location pathString).
+							(#packages -> { packageName }) } asDictionary.
+					sourceFile := location / packageName / (className , '.class.st').
+					self
+						write: (String streamContents: [ :stream |
+									 stream << 'Class {' << String lf << String tab << '#name : ''' << className << ''',' << String lf << String tab
+									 << '#superclass : ''Object'',' << String lf << String tab << '#category : ''' << packageName << ''',' << String lf
+									 << String tab << packageLine << String lf << '}' << String lf ])
+						to: sourceFile.
+					self callToolNamed: 'repository_export' withArguments: { (#repository -> repositoryName) } asDictionary.
+					self assert: (sourceFile contents includesSubstring: packageLine) ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testExportLeavesAProjectFileSayingTheSameAlone [
 	"Iceberg writes .project in its own layout. A file that says the same in another, as its project wrote it, keeps its bytes, so a commit carries no change nobody made."
 

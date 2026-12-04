@@ -118,9 +118,10 @@ MCPRepositoryWorkingCopyCommand >> exportPackage: anIcePackage in: aRepository t
 
 	| mcPackage |
 	mcPackage := anIcePackage mcPackage.
-	aWriterClass
-		forInternalStoreFileOut: (MCVersion package: mcPackage info: (IceMCVersionInfo package: mcPackage message: ''))
-		on: aRepository
+	self
+		fileOut: (MCVersion package: mcPackage info: (IceMCVersionInfo package: mcPackage message: ''))
+		in: aRepository
+		through: aWriterClass
 ]
 
 { #category : 'private - diff' }
