@@ -196,17 +196,13 @@ MCPToolRewriteMethodsTest >> testClassSideScopeRewritesOnlyClassSideMethod [
 ]
 
 { #category : 'tests' }
-MCPToolRewriteMethodsTest >> testDenyOfIsEmptyBecomesDenyEmptyWhereThatAsksOnlyIsEmpty [
-	"Before Pharo 12, denyEmpty: asks its argument isNotEmpty, which an object answering isEmpty need not understand, so deny: of isEmpty is left as it is there."
+MCPToolRewriteMethodsTest >> testDenyOfIsEmptyIsLeftAsItIs [
+	"denyEmpty: asks isNotEmpty before Pharo 12 and isEmpty from Pharo 12 on, so an object answering only isEmpty, as many do, fails it on some Pharo."
 
-	| changes |
 	self ensureMethodSource: 'probe: aTest aTest deny: aTest items isEmpty' protocol: 'tests' on: self targetClass.
-	changes := (self dataFrom: (self callToolWith: {
-				             (#ruleClasses -> { MCPCollectionAssertionRule name }).
-				             (#scope -> { (#classes -> { self targetClassName }) } asDictionary) } asDictionary)) at: #changes.
-	SystemVersion current major < 12 ifTrue: [ ^ self assertEmpty: changes ].
-	self assert: (changes collect: [ :each | each at: #selector ] as: Array) equals: #( 'probe:' ).
-	self assert: ((changes first at: #newSource) includesSubstring: 'aTest denyEmpty: aTest items')
+	self assertEmpty: ((self dataFrom: (self callToolWith: {
+					   (#ruleClasses -> { MCPCollectionAssertionRule name }).
+					   (#scope -> { (#classes -> { self targetClassName }) } asDictionary) } asDictionary)) at: #changes)
 ]
 
 { #category : 'tests' }
