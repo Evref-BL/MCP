@@ -191,6 +191,20 @@ MCPToolRunCritiquesTest >> testAsksANodeRuleWhetherItWantsTheMethod [
 ]
 
 { #category : 'tests' }
+MCPToolRunCritiquesTest >> testCollectionAssertionsOnlyWhereTheAsserterHasThem [
+	"Object answers assert: and has no assertEmpty:."
+
+	self compileFixtureMethodSource: 'objectEmptyProbe: aCollection
+
+	self assert: aCollection isEmpty'.
+	self compileFixtureMethodSource: 'testEmptyProbe: aTest on: aCollection
+
+	aTest assert: aCollection isEmpty'.
+
+	self assert: (self selectorsHitBy: MCPCollectionAssertionRule) equals: (Set with: #testEmptyProbe:on:)
+]
+
+{ #category : 'tests' }
 MCPToolRunCritiquesTest >> testDeniesOnlyWhereDenyIsUnderstood [
 	"Object answers assert: and has no deny:."
 
@@ -219,6 +233,29 @@ MCPToolRunCritiquesTest >> testDetectIfFoundOnlyWhereNothingReadsTheAnswer [
 	^ (aCollection detect: [ :each | each odd ] ifNone: [ nil ]) ifNil: [ 0 ] ifNotNil: [ :found | found ]'.
 
 	self assert: (self selectorsHitBy: MCPDetectIfFoundRule) equals: (Set with: #unusedAnswerProbe: with: #bothBranchesProbe:)
+]
+
+{ #category : 'tests' }
+MCPToolRunCritiquesTest >> testEachElementOnlyForOneStatementWhoseAnswerNothingReads [
+	"do: answers the collection, and the rewrite sends to the asserter once per element."
+
+	self compileFixtureMethodSource: 'allProbe: aTest on: aCollection
+
+	aTest assert: (aCollection allSatisfy: [ :each | each odd ])'.
+	self compileFixtureMethodSource: 'noneProbe: aTest on: aCollection
+
+	aTest deny: (aCollection anySatisfy: [ :each | each odd ])'.
+	self compileFixtureMethodSource: 'twoStatementsProbe: aTest on: aCollection
+
+	aTest assert: (aCollection allSatisfy: [ :each | each printString. each odd ])'.
+	self compileFixtureMethodSource: 'answeredProbe: aTest on: aCollection
+
+	^ aTest assert: (aCollection allSatisfy: [ :each | each odd ])'.
+	self compileFixtureMethodSource: 'computedAsserterProbe: aTest on: aCollection
+
+	aTest yourself assert: (aCollection allSatisfy: [ :each | each odd ])'.
+
+	self assert: (self selectorsHitBy: MCPAssertEachElementRule) equals: (Set with: #allProbe:on: with: #noneProbe:on:)
 ]
 
 { #category : 'tests' }
@@ -634,6 +671,26 @@ MCPToolRunCritiquesTest >> testScopeWarningsNameTheirKey [
 		equals:
 			#( 'Class Zzqxw does not exist, so scope.classes skipped it.' 'Package Zzqxw-Package does not exist, so scope.packages skipped it.' )
 				asSet
+]
+
+{ #category : 'tests' }
+MCPToolRunCritiquesTest >> testSpecificExceptionOnlyForErrorOrException [
+	"A handler that looks at the exception checks what was signaled."
+
+	self compileFixtureMethodSource: 'errorProbe: aTest
+
+	aTest should: [ 1 / 0 ] raise: Error'.
+	self compileFixtureMethodSource: 'describedExceptionProbe: aTest
+
+	aTest should: [ 1 / 0 ] raise: Exception description: ''divides'''.
+	self compileFixtureMethodSource: 'zeroDivideProbe: aTest
+
+	aTest should: [ 1 / 0 ] raise: ZeroDivide'.
+	self compileFixtureMethodSource: 'checkedErrorProbe: aTest
+
+	aTest should: [ 1 / 0 ] raise: Error withExceptionDo: [ :error | aTest assert: error class equals: ZeroDivide ]'.
+
+	self assert: (self selectorsHitBy: MCPSpecificExceptionRule) equals: (Set with: #errorProbe: with: #describedExceptionProbe:)
 ]
 
 { #category : 'tests' }

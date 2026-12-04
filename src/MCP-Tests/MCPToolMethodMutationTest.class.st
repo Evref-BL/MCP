@@ -40,6 +40,20 @@ MCPToolMethodMutationTest >> assertCompileForClass: aClass methodSource: aMethod
 ]
 
 { #category : 'private' }
+MCPToolMethodMutationTest >> assertCompilingProbe: aSelector source: aMethodSource reportsOnly: aRuleClass [
+	"Compiling aMethodSource into a test case answers one critique, from aRuleClass."
+
+	self removeSelector: aSelector from: MCPToolCompileTestCaseTarget.
+	[
+		self
+			assertCompileForClass: MCPToolCompileTestCaseTarget
+			methodSource: aMethodSource
+			protocol: 'probes'
+			returnsSingleCritiqueRuleClass: aRuleClass name
+			titledLike: aRuleClass new name ] ensure: [ self removeSelector: aSelector from: MCPToolCompileTestCaseTarget ]
+]
+
+{ #category : 'private' }
 MCPToolMethodMutationTest >> assertHeader: aHeader isRefusedIn: aSource side: aSideOrNil closingWith: aSentence [
 	"aSource, which begins with the method's reference aHeader, is refused and nothing is compiled. The answer ends with aSentence."
 
@@ -2043,6 +2057,25 @@ MCPToolMethodMutationTest >> testCompileReturnsAllowlistedWarningCritiques [
 ]
 
 { #category : 'tests' }
+MCPToolMethodMutationTest >> testCompileReturnsAssertEachElementCritique [
+
+	self
+		assertCompilingProbe: #assertEachElementProbe:
+		source: 'assertEachElementProbe: aCollection self assert: (aCollection allSatisfy: [ :each | each odd ])'
+		reportsOnly: MCPAssertEachElementRule
+]
+
+{ #category : 'tests' }
+MCPToolMethodMutationTest >> testCompileReturnsAssertEqualSignCritique [
+	"Pharo's own rule, which a compile answers an agent too."
+
+	self
+		assertCompilingProbe: #assertEqualSignProbe
+		source: 'assertEqualSignProbe self assert: 3 + 4 = 7'
+		reportsOnly: ReAssertEqualSignIntoAssertEqualsRule
+]
+
+{ #category : 'tests' }
 MCPToolMethodMutationTest >> testCompileReturnsAssignmentInBlockCritique [
 
 	| selector |
@@ -2056,6 +2089,29 @@ MCPToolMethodMutationTest >> testCompileReturnsAssignmentInBlockCritique [
 			returnsSingleCritiqueRuleClass: 'ReAssignmentInBlockRule'
 			titledLike: 'Unnecessary assignment or return in block' ] ensure: [
 		self removeSelector: selector from: MCPToolMethodMutationTestTarget ]
+]
+
+{ #category : 'tests' }
+MCPToolMethodMutationTest >> testCompileReturnsBooleanEqualityCritique [
+	"Pharo's own rule, which a compile answers an agent too."
+
+	| ruleClass |
+	ruleClass := self class environment
+		             at: #ReAssertWithBooleanEqualtiyRule
+		             ifAbsent: [ ^ self skip: 'Before Pharo 13, no rule asks to assert a boolean rather than its equality to true.' ].
+	self
+		assertCompilingProbe: #booleanEqualityProbe
+		source: 'booleanEqualityProbe self assert: 3 odd equals: true'
+		reportsOnly: ruleClass
+]
+
+{ #category : 'tests' }
+MCPToolMethodMutationTest >> testCompileReturnsCollectionAssertionCritique [
+
+	self
+		assertCompilingProbe: #collectionAssertionProbe:
+		source: 'collectionAssertionProbe: aCollection self assert: aCollection isEmpty'
+		reportsOnly: MCPCollectionAssertionRule
 ]
 
 { #category : 'tests' }
@@ -2208,6 +2264,16 @@ MCPToolMethodMutationTest >> testCompileReturnsSelectSizeCountCritique [
 ]
 
 { #category : 'tests' }
+MCPToolMethodMutationTest >> testCompileReturnsShouldntRaiseErrorCritique [
+	"Pharo's own rule, which a compile answers an agent too."
+
+	self
+		assertCompilingProbe: #shouldntRaiseErrorProbe
+		source: 'shouldntRaiseErrorProbe self shouldnt: [ 3 + 4 ] raise: Error'
+		reportsOnly: ReShouldntRaiseErrorRule
+]
+
+{ #category : 'tests' }
 MCPToolMethodMutationTest >> testCompileReturnsSmalltalkGlobalsCritique [
 
 	| selector |
@@ -2236,6 +2302,15 @@ MCPToolMethodMutationTest >> testCompileReturnsSortedCollectionConversionCritiqu
 			returnsSingleCritiqueRuleClass: 'MCPSortedCollectionConversionRule'
 			titledLike: MCPSortedCollectionConversionRule ruleName ] ensure: [
 		self removeSelector: selector from: MCPToolGetMethodTestTarget ]
+]
+
+{ #category : 'tests' }
+MCPToolMethodMutationTest >> testCompileReturnsSpecificExceptionCritique [
+
+	self
+		assertCompilingProbe: #specificExceptionProbe:
+		source: 'specificExceptionProbe: aCollection self should: [ aCollection first ] raise: Error'
+		reportsOnly: MCPSpecificExceptionRule
 ]
 
 { #category : 'tests' }
