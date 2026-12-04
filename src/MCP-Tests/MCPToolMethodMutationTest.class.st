@@ -1389,6 +1389,22 @@ MCPToolMethodMutationTest >> testCompileAllowsExplicitlyReturnedBlock [
 ]
 
 { #category : 'tests' }
+MCPToolMethodMutationTest >> testCompileAnExtensionIntoAClassOfNoPackage [
+	"Pharo 11 and before let a class be in no package, and an extension method of such a class is in none either. Its critiques read no manifest and its protocol no package, and the method compiles."
+
+	| result |
+	self withoutEpiceaDuring: [ (Object << #MCPToolMethodMutationUnpackagedTarget) install ].
+	[
+		result := self callToolNamed: 'method_compile' withArguments: {
+				          (#class -> 'MCPToolMethodMutationUnpackagedTarget').
+				          (#protocol -> '*MCP-Tests-Unloaded').
+				          (#source -> 'unpackagedProbe ^ 3') } asDictionary.
+		self deny: (self resultIndicatesError: result).
+		self assert: ((self class environment at: #MCPToolMethodMutationUnpackagedTarget) includesSelector: #unpackagedProbe) ] ensure: [
+		self removeClassNamed: #MCPToolMethodMutationUnpackagedTarget ]
+]
+
+{ #category : 'tests' }
 MCPToolMethodMutationTest >> testCompileBlocksDeadBlockBeforeInstallation [
 
 	| critique critiques error result selector |
