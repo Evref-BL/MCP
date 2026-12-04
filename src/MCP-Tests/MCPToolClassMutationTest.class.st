@@ -2351,49 +2351,6 @@ MCPToolClassMutationTest >> testUpdateRemovingATraitWhoseSlotIsInUseStopsAndName
 ]
 
 { #category : 'tests - update' }
-MCPToolClassMutationTest >> testUpdateRenameSlotKeepsItsAccessorsAndRenamesTheirSenders [
-	"A rename used to make the accessors anew, losing what the old ones did, and to leave their senders outside the class sending the old selectors (Evref-BL/MCP#402). The old names are built: renaming an accessor renames its symbols and its sends across the image, this test's included."
-
-	| oldName target sender |
-	oldName := 'probeWidth' , 'Before'.
-	target := self
-		          createClassNamed: 'MCPToolClassMutationTestRenameSlotTarget'
-		          superclassName: 'Object'
-		          slots: { oldName asSymbol }
-		          classSlots: #(  ).
-	self
-		ensureMethodSource: oldName , ': aNumber
-	"Set the width, in points."
-
-	' , oldName , ' := aNumber.
-	self changed'
-		protocol: 'accessing'
-		on: target.
-	self ensureMethodSource: oldName , ' ^ ' , oldName protocol: 'accessing' on: target.
-	self ensureMethodSource: 'exampleWide ^ self new ' , oldName , ': 3; yourself' protocol: 'examples' on: target classSide.
-	sender := self
-		          createClassNamed: 'MCPToolClassMutationTestRenameSlotSender'
-		          superclassName: 'Object'
-		          slots: #(  )
-		          classSlots: #(  ).
-	self
-		ensureMethodSource: 'use ^ MCPToolClassMutationTestRenameSlotTarget new ' , oldName , ': 4; ' , oldName
-		protocol: 'accessing'
-		on: sender.
-	self dataFrom: (self callToolNamed: 'class_update' withArguments: (self
-				  updateRequestArgumentsForSlotRenameInClassNamed: target name
-				  slotName: oldName
-				  newSlotName: 'probeWidthAfter'
-				  classSide: false)).
-	target := self classNamed: target name.
-	self assert: ((target >> #probeWidthAfter:) sourceCode includesSubstring: '"Set the width, in points."').
-	self assert: ((target >> #probeWidthAfter:) sourceCode includesSubstring: 'self changed').
-	self deny: (target includesSelector: (oldName , ':') asSymbol).
-	self assert: target exampleWide probeWidthAfter equals: 3.
-	self assert: (self classNamed: sender name) new use equals: 4
-]
-
-{ #category : 'tests - update' }
 MCPToolClassMutationTest >> testUpdateRenameSlotReformatsWithTheFormatterOfTheClassPackage [
 
 	| method result target |
@@ -2555,40 +2512,60 @@ MCPToolClassMutationTest >> testUpdateRenamesClassSideSlotAndPreservesValue [
 ]
 
 { #category : 'tests - update' }
-MCPToolClassMutationTest >> testUpdateRenamesInstanceSlotAndUpdatesReferences [
-	"An instance keeps under the new name what the slot held, and what the slot after it holds. The old names are built: renaming an accessor renames its symbols and its sends across the image, this test's included."
+MCPToolClassMutationTest >> testUpdateRenamesInstanceSlotKeepingItsAccessorsAndRenamingTheirSenders [
+	"An instance keeps under the new name what the slot held, and what the slot after it holds. A rename used to make the accessors anew, losing what the old ones did, and to leave their senders outside the class sending the old selectors (Evref-BL/MCP#402). A rename takes a second, so one rename is read every way: senders in the class, on its class side and in another class. The old names are built: renaming an accessor renames its symbols and its sends across the image, this test's included."
 
-	| instance result target |
+	| oldName instance target sender |
+	oldName := 'probeWidth' , 'Before'.
 	target := self
 		          createClassNamed: 'MCPToolClassMutationTestRenameSlotTarget'
 		          superclassName: 'Object'
 		          slots: {
-				          'formerSlot' asSymbol.
+				          oldName asSymbol.
 				          #keptSlot }
 		          classSlots: #(  ).
-	self ensureMethodSource: 'formerSlot ^ formerSlot' protocol: 'accessing' on: target.
-	self ensureMethodSource: 'formerSlot: anObject formerSlot := anObject' protocol: 'accessing' on: target.
-	self ensureMethodSource: 'slotProbe ^ self formerSlot' protocol: 'testing' on: target.
+	self
+		ensureMethodSource: oldName , ': aNumber
+	"Set the width, in points."
+
+	' , oldName , ' := aNumber.
+	self changed'
+		protocol: 'accessing'
+		on: target.
+	self ensureMethodSource: oldName , ' ^ ' , oldName protocol: 'accessing' on: target.
+	self ensureMethodSource: 'slotProbe ^ self ' , oldName protocol: 'testing' on: target.
+	self ensureMethodSource: 'exampleWide ^ self new ' , oldName , ': 3; yourself' protocol: 'examples' on: target classSide.
+	sender := self
+		          createClassNamed: 'MCPToolClassMutationTestRenameSlotSender'
+		          superclassName: 'Object'
+		          slots: #(  )
+		          classSlots: #(  ).
+	self
+		ensureMethodSource: 'use ^ MCPToolClassMutationTestRenameSlotTarget new ' , oldName , ': 4; ' , oldName
+		protocol: 'accessing'
+		on: sender.
 	instance := target new.
-	instance perform: 'formerSlot:' asSymbol with: 37.
+	instance perform: (oldName , ':') asSymbol with: 37.
 	instance instVarNamed: 'keptSlot' put: 7.
-	result := self callToolNamed: 'class_update' withArguments: (self
-			           updateRequestArgumentsForSlotRenameInClassNamed: 'MCPToolClassMutationTestRenameSlotTarget'
-			           slotName: 'formerSlot'
-			           newSlotName: 'renamedSlot'
-			           classSide: false).
-	self dataFrom: result.
-	target := self classNamed: 'MCPToolClassMutationTestRenameSlotTarget'.
-	self assert: (target slots collect: #name as: Array) equals: #( #keptSlot #renamedSlot ).
-	self deny: (target includesSelector: 'formerSlot' asSymbol).
-	self deny: (target includesSelector: 'formerSlot:' asSymbol).
-	self assert: (target includesSelector: #renamedSlot).
-	self assert: (target includesSelector: #renamedSlot:).
-	self assert: instance renamedSlot equals: 37.
+	self dataFrom: (self callToolNamed: 'class_update' withArguments: (self
+				  updateRequestArgumentsForSlotRenameInClassNamed: target name
+				  slotName: oldName
+				  newSlotName: 'probeWidthAfter'
+				  classSide: false)).
+	target := self classNamed: target name.
+	self assert: (target slots collect: #name as: Array) equals: #( #keptSlot #probeWidthAfter ).
+	self deny: (target includesSelector: oldName asSymbol).
+	self deny: (target includesSelector: (oldName , ':') asSymbol).
+	self assert: (target includesSelector: #probeWidthAfter).
+	self assert: ((target >> #probeWidthAfter:) sourceCode includesSubstring: '"Set the width, in points."').
+	self assert: ((target >> #probeWidthAfter:) sourceCode includesSubstring: 'self changed').
+	self assert: instance probeWidthAfter equals: 37.
 	self assert: instance slotProbe equals: 37.
 	self assert: (instance instVarNamed: 'keptSlot') equals: 7.
-	instance renamedSlot: 91.
-	self assert: instance slotProbe equals: 91
+	instance probeWidthAfter: 91.
+	self assert: instance slotProbe equals: 91.
+	self assert: target exampleWide probeWidthAfter equals: 3.
+	self assert: (self classNamed: sender name) new use equals: 4
 ]
 
 { #category : 'tests' }
