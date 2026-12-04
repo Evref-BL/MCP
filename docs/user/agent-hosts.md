@@ -25,7 +25,7 @@ them:
 | *(none)* | `.agents` | `AGENTS.md` | `.mcp.json` |
 | `claude` | `.claude` | `CLAUDE.md` | `.mcp.json` |
 | `codex` | `.codex` | `AGENTS.md` | `.codex/config.toml` |
-| `opencode` | `.opencode` | `AGENTS.md` | `opencode.json` |
+| `opencode` | `.opencode` | `AGENTS.md` | `opencode.json` or `opencode.jsonc` |
 | `copilot` | `.github` | `AGENTS.md` | `.mcp.json` |
 | `cursor` | `.agents` | `AGENTS.md` | `.cursor/mcp.json` |
 | `devin` | `.agents` | `AGENTS.md` | `.devin/mcp_config.json` |
@@ -40,6 +40,11 @@ them:
 Some hosts start a project's server only once the project is trusted or the
 server approved, such as Codex, Amp and Zed; the host asks, or `install` says
 how.
+
+OpenCode reads both `opencode.json` and `opencode.jsonc`: the entry goes into
+the one that is plain JSON, or into a new file beside one with comments. It
+goes under `mcp.servers`, which OpenCode reads since 1.18.24, or directly
+under `mcp` in a file that already lists its servers there.
 
 If the image serves on another port, change the address in the entry.
 
@@ -57,3 +62,14 @@ them from `templateDirectory()`, the package's `templates` directory, which
 holds `pharo.AGENTS.md`, the guide, and `pharo-skills/<name>/SKILL.md`, the
 skills. The guide routes to the skills as `skills/<name>/SKILL.md`; an
 integration that installs them under other paths rewrites those routes.
+
+An integration that writes entries of its own reads the hosts from
+`@evref-bl/pharo-mcp/hosts`: for each, the directory an install writes skills
+to and others it reads them from, its instructions file, where it reads
+servers, and its entry for a server over HTTP or started as a local command.
+
+```js
+import { hosts } from "@evref-bl/pharo-mcp/hosts";
+
+hosts.gemini.local(["my-server", "mcp"]); // { command: "my-server", args: ["mcp"] }
+```

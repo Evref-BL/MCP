@@ -4,7 +4,10 @@
   "description": "Pharo MCP agent-host templates",
   "license": "MIT",
   "type": "module",
-  "exports": "./node/installer.js",
+  "exports": {
+    ".": "./node/installer.js",
+    "./hosts": "./node/hosts.js"
+  },
   "bin": {
     "pharo-mcp": "bin/pharo-mcp.js"
   },
