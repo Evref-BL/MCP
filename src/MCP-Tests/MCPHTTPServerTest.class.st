@@ -376,7 +376,7 @@ MCPHTTPServerTest >> testAnErrorServingAConnectionEndsOnlyThatConnection [
 
 	| request |
 	request := String crlf join: #( 'POST / HTTP/1.1' 'Host: 127.0.0.1' 'Content-Length: abc' '' '' ).
-	self shouldnt: [ MCPSocketSafeZnServer new executeRequestResponseLoopOn: (ReadStream on: request asByteArray) ] raise: Error
+	MCPSocketSafeZnServer new executeRequestResponseLoopOn: (ReadStream on: request asByteArray)
 ]
 
 { #category : 'tests' }

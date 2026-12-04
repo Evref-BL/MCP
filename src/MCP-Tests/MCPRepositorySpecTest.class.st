@@ -83,7 +83,7 @@ MCPRepositorySpecTest >> testAdoptHeadNamesThePackagesItUnmarks [
 	afterInfo := MCPRepositoryInfo fromRepository: repository.
 	unmarked := tool packageNamesMarkedIn: beforeInfo andNotIn: afterInfo.
 	data := tool dataForUnmarkedPackageNames: unmarked modifiedPackageNames: afterInfo modifiedPackageNames.
-	self assert: data keys asSet equals: #( unmarkedPackages modifiedPackages ) asSet.
+	self assertCollection: data keys hasSameElements: #( unmarkedPackages modifiedPackages ).
 	self assert: (data at: #unmarkedPackages) equals: #( 'MCP' ).
 	self assert: (data at: #modifiedPackages) equals: #( 'MCP-Tests' ).
 	self
@@ -157,10 +157,10 @@ MCPRepositorySpecTest >> testCommitDataNamesPackagesAndOtherFiles [
 	| data tool |
 	tool := MCPToolCommitRepository new.
 	data := tool dataForPackageNames: #( 'MCP' ) otherFiles: #( '.project' ).
-	self assert: data keys asSet equals: #( packages otherFiles ) asSet.
+	self assertCollection: data keys hasSameElements: #( packages otherFiles ).
 	self assert: (data at: #packages) equals: #( 'MCP' ).
 	self assert: (data at: #otherFiles) equals: #( '.project' ).
-	self assert: (tool dataForPackageNames: #(  ) otherFiles: #(  )) isEmpty
+	self assertEmpty: (tool dataForPackageNames: #(  ) otherFiles: #(  ))
 ]
 
 { #category : 'tests' }
@@ -170,7 +170,7 @@ MCPRepositorySpecTest >> testDiffDataAndSummaryNameTheChanges [
 	tool := MCPToolListRepositoryChanges new.
 	repository := self newRepositoryNamed: 'MCP Diff Repository' location: FileLocator imageDirectory packageNames: #( 'MCP' ).
 	data := tool dataForImageModifiedPackages: #( 'MCP' ) modifiedPaths: #( 'src/MCP.package' ).
-	self assert: data keys asSet equals: #( imageModifiedPackages modifiedPaths ) asSet.
+	self assertCollection: data keys hasSameElements: #( imageModifiedPackages modifiedPaths ).
 	self assert: (data at: #imageModifiedPackages) equals: #( 'MCP' ).
 	self assert: (data at: #modifiedPaths) equals: #( 'src/MCP.package' ).
 	self
@@ -191,16 +191,16 @@ MCPRepositorySpecTest >> testExportDataNamesWrittenAndDeletedPaths [
 		        writtenPaths: #( 'src/MCP/MCPTool.class.st' )
 		        deletedPaths: #( 'src/MCP/MCPGone.class.st' )
 		        alsoUncommittedPaths: #( 'README.md' ).
-	self assert: data keys asSet equals: #( packages written deleted alsoUncommitted ) asSet.
+	self assertCollection: data keys hasSameElements: #( packages written deleted alsoUncommitted ).
 	self assert: (data at: #packages) equals: #( 'MCP' ).
 	self assert: (data at: #written) equals: #( 'src/MCP/MCPTool.class.st' ).
 	self assert: (data at: #deleted) equals: #( 'src/MCP/MCPGone.class.st' ).
 	self assert: (data at: #alsoUncommitted) equals: #( 'README.md' ).
-	self assert: (tool
+	self assertEmpty: (tool
 			 dataForPackageNames: #(  )
 			 writtenPaths: #(  )
 			 deletedPaths: #(  )
-			 alsoUncommittedPaths: #(  )) isEmpty
+			 alsoUncommittedPaths: #(  ))
 ]
 
 { #category : 'tests' }
@@ -227,7 +227,7 @@ MCPRepositorySpecTest >> testMutationToolsReadTheirRequests [
 			           (#removePackages -> #( 'Old-Package' )) } asDictionary.
 	self assert: (tool mutationActionFor: request checked: true) equals: 'update'.
 	self assert: (tool repositoryReferenceFor: request) name equals: 'MCP Repo'.
-	self deny: (tool suppliedUpdateArgumentNamesIn: request) isEmpty.
+	self denyEmpty: (tool suppliedUpdateArgumentNamesIn: request).
 	self
 		assert: ((tool requestedContextFor: request checked: true) at: #updateActions)
 		equals: #( 'setSubdirectory' 'addPackages' 'removePackages' ).
@@ -258,10 +258,10 @@ MCPRepositorySpecTest >> testReloadDataNamesThePackages [
 	| reloadData tool |
 	tool := MCPToolReloadRepository new.
 	reloadData := tool dataForPackageNames: #( 'MCP' 'MCP-Tests' ) removedNames: #(  ).
-	self assert: reloadData keys asSet equals: #( packages ) asSet.
+	self assertCollection: reloadData keys hasSameElements: #( packages ).
 	self assert: (reloadData at: #packages) equals: #( 'MCP' 'MCP-Tests' ).
 	self assert: ((tool dataForPackageNames: #( 'MCP' ) removedNames: #( 'MCP>>probe' )) at: #removed) equals: #( 'MCP>>probe' ).
-	self assert: (tool dataForPackageNames: #(  ) removedNames: #(  )) isEmpty
+	self assertEmpty: (tool dataForPackageNames: #(  ) removedNames: #(  ))
 ]
 
 { #category : 'tests' }
@@ -298,7 +298,7 @@ MCPRepositorySpecTest >> testVerifyIdentityReadsItsRequest [
 	self assert: (context at: #subdirectory) equals: 'src'.
 	self assert: (context at: #packages) equals: #( 'MCP' 'MCP-Tests' ).
 	self assert: (context at: #modifiedPackages) equals: #( 'MCP' ).
-	self assert: (context at: #isModified) equals: true
+	self assert: (context at: #isModified)
 ]
 
 { #category : 'tests' }
@@ -317,7 +317,7 @@ MCPRepositorySpecTest >> testVerifyIdentitySuccessAnswersNoData [
 						           (#packages -> #( 'MCP' 'MCP-Tests' )).
 						           (#isModified -> true) } asDictionary) ].
 	self deny: result isError.
-	self assert: (result structuredContent at: #data) isEmpty.
+	self assertEmpty: (result structuredContent at: #data).
 	self
 		assert: (result structuredContent at: #summary)
 		equals: 'Verified repository MCP VerifyIdentity Repository: branch, packages, isModified as expected.'

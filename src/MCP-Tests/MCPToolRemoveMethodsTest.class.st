@@ -466,7 +466,7 @@ MCPToolRemoveMethodsTest >> testToolRequiresSelectorsInSchema [
 	| classSideProperty |
 	classSideProperty := self inputPropertyNamed: 'side' inTool: MCPToolRemoveMethods new.
 	self assert: MCPToolRemoveMethods new name equals: 'method_remove'.
-	self assert: MCPToolRemoveMethods new inputSchema required asSet equals: #( 'class' 'selector' ) asSet.
+	self assertCollection: MCPToolRemoveMethods new inputSchema required hasSameElements: #( 'class' 'selector' ).
 	self assert: (classSideProperty extraProperties at: #default) equals: 'instance'
 ]
 

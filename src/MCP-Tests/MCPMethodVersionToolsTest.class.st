@@ -253,7 +253,7 @@ MCPMethodVersionToolsTest >> testTheListSaysWhenNoVersionIsRecorded [
 	| result |
 	result := self listVersionsOf: 'absent'.
 	self assert: (self summaryFrom: result) equals: (self sentence: 'The change history records no version of {1}.' about: 'absent').
-	self assert: ((self dataFrom: result) at: #versions) isEmpty
+	self assertEmpty: ((self dataFrom: result) at: #versions)
 ]
 
 { #category : 'tests' }
@@ -282,7 +282,7 @@ MCPMethodVersionToolsTest >> testTheListShowsEachVersionNewestFirstWithItsSource
 	self assert: (versions collect: [ :each | each at: #source ] as: Array) equals: {
 			second.
 			first }.
-	self assert: (versions allSatisfy: [ :each | (each at: #protocol) = 'testing' ])
+	versions do: [ :each | self assert: (each at: #protocol) equals: 'testing' ]
 ]
 
 { #category : 'tests' }

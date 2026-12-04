@@ -369,7 +369,7 @@ MCPToolContractsTest >> testAdvertisingAcceptsSymbolsAsWellAsStrings [
 	| server |
 	server := self mcpWithoutObservabilityExport.
 	server advertiseTools: #( #tool_search #tool_get ).
-	self assert: server advertisedToolNames asSet equals: #( 'tool_search' 'tool_get' ) asSet
+	self assertCollection: server advertisedToolNames hasSameElements: #( 'tool_search' 'tool_get' )
 ]
 
 { #category : 'tests' }
@@ -378,7 +378,7 @@ MCPToolContractsTest >> testAdvertisingAllToolsAdvertisesEveryRegisteredTool [
 	| registry |
 	registry := MCPToolRegistry default.
 	registry advertiseAllTools.
-	self assert: registry advertisedToolNames asSet equals: registry toolNames asSet
+	self assertCollection: registry advertisedToolNames hasSameElements: registry toolNames
 ]
 
 { #category : 'tests' }
@@ -404,7 +404,7 @@ MCPToolContractsTest >> testAllToolsHavePngIconsWithDataUris [
 	self builtInToolClasses do: [ :toolClass |
 			| icon icons |
 			icons := toolClass new icons.
-			self deny: icons isEmpty.
+			self denyEmpty: icons.
 			icon := icons first.
 			self assert: icon mimeType equals: 'image/png'.
 			self assert: (icon src beginsWith: 'data:image/png;base64,').
@@ -442,8 +442,8 @@ MCPToolContractsTest >> testArgumentValueClassesUseSpecOrDeltaSuffixes [
 	suffixes := #( 'Spec' 'Delta' ).
 	invalidNames := specClasses reject: [ :each | suffixes anySatisfy: [ :suffix | each name asString endsWith: suffix ] ].
 	self assert: (self mcpClassesInPackageTagNamed: 'Requests') asArray equals: { MCPToolRequest }.
-	self assert: specClasses isNotEmpty.
-	self assert: invalidNames isEmpty
+	self denyEmpty: specClasses.
+	self assertEmpty: invalidNames
 ]
 
 { #category : 'tests' }
@@ -455,7 +455,7 @@ MCPToolContractsTest >> testBrowseIconToolGroupsKeepRelatedToolsTogether [
 			group value do: [ :toolClass | self assert: toolClass new groupName equals: group key ].
 			groupedToolClasses addAll: group value ].
 	autoRegisteredToolClasses := MCPTool concreteSubclasses select: [ :toolClass | toolClass shouldAutoRegister ].
-	self assert: groupedToolClasses asSet equals: autoRegisteredToolClasses asSet
+	self assertCollection: groupedToolClasses hasSameElements: autoRegisteredToolClasses
 ]
 
 { #category : 'tests' }
@@ -468,7 +468,7 @@ MCPToolContractsTest >> testBuiltInToolsProvideCatalogMetadata [
 			self assert: tool groupName equals: tool class groupName.
 			self assert: (validExposures includes: tool defaultExposure).
 			self assert: (#( true nil ) includes: tool annotations readOnlyHint).
-			self assert: tool keywords isNotEmpty ]
+			self denyEmpty: tool keywords ]
 ]
 
 { #category : 'tests' }
@@ -488,7 +488,7 @@ MCPToolContractsTest >> testBuiltInToolsThatOnlyAdd [
 	additive := self toolRegistry tools
 		            select: [ :tool | (self isBuiltIn: tool class) and: [ tool annotations destructiveHint = false ] ]
 		            thenCollect: [ :tool | tool name ].
-	self assert: additive asSet equals: #( 'class_create' 'repository_attach' 'repository_create' ) asSet
+	self assertCollection: additive hasSameElements: #( 'class_create' 'repository_attach' 'repository_create' )
 ]
 
 { #category : 'tests' }
@@ -509,7 +509,7 @@ MCPToolContractsTest >> testConfiguredDiscoverableToolsAreDirectlyCallable [
 	server advertiseTools: #( 'tool_search' 'tool_get' 'tool_call' ).
 	self deny: (server toolsList includesKey: 'package_search').
 	result := server rpcToolCall: 'package_search' withParams: { (#query -> 'MCP') } asDictionary.
-	self assert: ((self dataFrom: result) at: #packages) isNotEmpty.
+	self denyEmpty: ((self dataFrom: result) at: #packages).
 	self assert: (self resultIndicatesError: (server rpcToolCall: 'no_such_tool' withParams: Dictionary new))
 ]
 
@@ -573,8 +573,8 @@ MCPToolContractsTest >> testDescriberAndResultClassesUseInfoOrResultSuffixes [
 	describerClasses := describerClasses reject: [ :each | each isAbstract ].
 	suffixes := #( 'Result' 'Info' ).
 	invalidNames := describerClasses reject: [ :each | suffixes anySatisfy: [ :suffix | each name asString endsWith: suffix ] ].
-	self assert: describerClasses isNotEmpty.
-	self assert: invalidNames isEmpty
+	self denyEmpty: describerClasses.
+	self assertEmpty: invalidNames
 ]
 
 { #category : 'tests' }
@@ -603,7 +603,7 @@ MCPToolContractsTest >> testDiscoveryInstructionsNameOnlyAdvertisedTools [
 		workflowOnly } do: [ :server |
 			| named |
 			named := (server discoveryInstructions substrings: ' ,.;:()') select: [ :each | each includes: $_ ].
-			self deny: named isEmpty.
+			self denyEmpty: named.
 			self assertEmpty: (named reject: [ :each | server advertisedToolNames includes: each ]) ]
 ]
 
@@ -623,9 +623,9 @@ MCPToolContractsTest >> testDiscoveryUsesConfiguredAdvertisedTools [
 		                  at: #tool.
 	"pageSize is there for the one that answers pages and absent from the one that does not."
 	self
-		assert: searchContract keys asSet
-		equals: #( name description group exposure annotations keywords inputSchema pageSize ) asSet.
-	self assert: createContract keys asSet equals: #( name description group exposure annotations keywords inputSchema ) asSet.
+		assertCollection: searchContract keys
+		hasSameElements: #( name description group exposure annotations keywords inputSchema pageSize ).
+	self assertCollection: createContract keys hasSameElements: #( name description group exposure annotations keywords inputSchema ).
 	self assert: (searchContract at: #exposure) equals: 'static'.
 	self assert: ((searchContract at: #annotations) at: #readOnlyHint).
 	self assert: (createContract at: #exposure) equals: 'discoverable'.
@@ -852,7 +852,7 @@ MCPToolContractsTest >> testInitializeAdvertisesPharoServerIcon [
 	response := (self mcpWithoutObservabilityExport onInitialize: nil) asJRPCJSON.
 	serverInfo := response at: #serverInfo.
 	self assert: (serverInfo includesKey: #icons).
-	self deny: (serverInfo at: #icons) isEmpty.
+	self denyEmpty: (serverInfo at: #icons).
 	icon := (serverInfo at: #icons) first.
 	self assert: icon equals: expectedIcon
 ]
@@ -868,11 +868,11 @@ MCPToolContractsTest >> testInitializeAdvertisesSupportedPharoVersions [
 	metadata := response at: #_meta.
 	self assert: (metadata includesKey: #'io.github.evref-bl/pharo').
 	pharo := metadata at: #'io.github.evref-bl/pharo'.
-	self assert: pharo keys asSet equals: #( runtimeVersion supportedMajorVersions ) asSet.
+	self assertCollection: pharo keys hasSameElements: #( runtimeVersion supportedMajorVersions ).
 	self assert: (pharo at: #supportedMajorVersions) equals: #( 10 11 12 13 14 15 ).
 	runtimeVersion := pharo at: #runtimeVersion.
 	self assert: runtimeVersion isString.
-	self deny: runtimeVersion isEmpty
+	self denyEmpty: runtimeVersion
 ]
 
 { #category : 'tests' }
@@ -894,7 +894,7 @@ MCPToolContractsTest >> testInputSchemaJSONHasCompactTopLevelShape [
 	| schema |
 	schema := MCPToolSearchMethods new inputSchema asJRPCJSON.
 	self assert: (schema keys collect: [ :key | key asString ] as: Set) equals: #( 'type' 'properties' 'additionalProperties' ) asSet.
-	self assert: (schema at: #additionalProperties) equals: false
+	self deny: (schema at: #additionalProperties)
 ]
 
 { #category : 'tests' }
@@ -1114,8 +1114,8 @@ MCPToolContractsTest >> testMutationToolSchemasAdvertiseRenameScopeConditions [
 	self deny: (classUpdatePropertyNames includes: 'hierarchyClasses').
 	self assert: (selectorPropertyNames includes: 'scope').
 	#( 'packages' 'classes' 'hierarchyClasses' ) do: [ :each | self deny: (selectorPropertyNames includes: each) ].
-	self assert: (classUpdateInputSchema asJRPCJSON at: #additionalProperties) equals: false.
-	self assert: (selectorInputSchema asJRPCJSON at: #additionalProperties) equals: false
+	self deny: (classUpdateInputSchema asJRPCJSON at: #additionalProperties).
+	self deny: (selectorInputSchema asJRPCJSON at: #additionalProperties)
 ]
 
 { #category : 'tests' }
@@ -1123,8 +1123,8 @@ MCPToolContractsTest >> testNewToolRegistryStartsEmpty [
 
 	| registry |
 	registry := MCPToolRegistry new.
-	self assert: registry toolNames isEmpty.
-	self assert: registry advertisedToolNames isEmpty
+	self assertEmpty: registry toolNames.
+	self assertEmpty: registry advertisedToolNames
 ]
 
 { #category : 'tests' }
@@ -1163,11 +1163,11 @@ MCPToolContractsTest >> testOnlyToolsCanKeepSomeOfThemDiscoverable [
 			          MCPExternalTestTool.
 			          MCPToolSearchTools }.
 	server advertiseTools: { MCPExternalTestTool }.
-	self assert: server toolRegistry toolNames asSet equals: {
+	self assertCollection: server toolRegistry toolNames hasSameElements: {
 			MCPExternalTestTool toolName.
-			MCPToolSearchTools toolName } asSet.
-	self assert: server advertisedToolNames asSet equals: { MCPExternalTestTool toolName } asSet.
-	self deny: ((server rpcToolsList at: #tools) anySatisfy: [ :each | (each at: #name) = MCPToolSearchTools toolName ])
+			MCPToolSearchTools toolName }.
+	self assertCollection: server advertisedToolNames hasSameElements: { MCPExternalTestTool toolName }.
+	(server rpcToolsList at: #tools) do: [ :each | self deny: (each at: #name) equals: MCPToolSearchTools toolName ]
 ]
 
 { #category : 'tests' }
@@ -1175,8 +1175,8 @@ MCPToolContractsTest >> testOnlyToolsRegistersExactlyThoseTools [
 
 	| server |
 	server := MCP onlyTools: { MCPExternalTestTool }.
-	self assert: server toolRegistry toolNames asSet equals: { MCPExternalTestTool toolName } asSet.
-	self assert: server advertisedToolNames asSet equals: { MCPExternalTestTool toolName } asSet
+	self assertCollection: server toolRegistry toolNames hasSameElements: { MCPExternalTestTool toolName }.
+	self assertCollection: server advertisedToolNames hasSameElements: { MCPExternalTestTool toolName }
 ]
 
 { #category : 'tests' }
@@ -1200,16 +1200,14 @@ MCPToolContractsTest >> testOptionalToolArgumentsAdvertiseDefaultsWhenAvailable 
 	removeMethodsTool := MCPToolRemoveMethods new.
 	self assert: ((self inputPropertyNamed: 'offset' inTool: getClassTool) extraProperties at: #default) equals: 0.
 	self assert: ((self inputPropertyNamed: 'side' inTool: getMethodTool) extraProperties at: #default) equals: 'instance'.
-	self
-		assert: ((self inputPropertyNamed: 'includeVariableDetails' inTool: getMethodTool) extraProperties at: #default)
-		equals: false.
+	self deny: ((self inputPropertyNamed: 'includeVariableDetails' inTool: getMethodTool) extraProperties at: #default).
 	self assert: ((self inputPropertyNamed: 'side' inTool: updateMethodTool) extraProperties at: #default) equals: 'instance'.
 	self assert: ((self inputPropertyNamed: 'format' inTool: compileMethodTool) extraProperties at: #default).
-	self assert: ((self inputPropertyNamed: 'force' inTool: updateMethodTool) extraProperties at: #default) equals: false.
+	self deny: ((self inputPropertyNamed: 'force' inTool: updateMethodTool) extraProperties at: #default).
 	self assert: ((self inputPropertyNamed: 'format' inTool: updateMethodTool) extraProperties at: #default).
-	self assert: ((self inputPropertyNamed: 'confirm' inTool: rewriteMethodsTool) extraProperties at: #default) equals: false.
+	self deny: ((self inputPropertyNamed: 'confirm' inTool: rewriteMethodsTool) extraProperties at: #default).
 	self assert: ((self scopePropertyNamed: 'side' inTool: rewriteMethodsTool) extraProperties at: #default) equals: 'both'.
-	self assert: ((self inputPropertyNamed: 'force' inTool: removeClassesTool) extraProperties at: #default) equals: false.
+	self deny: ((self inputPropertyNamed: 'force' inTool: removeClassesTool) extraProperties at: #default).
 	self assert: ((self inputPropertyNamed: 'side' inTool: removeMethodsTool) extraProperties at: #default) equals: 'instance'.
 	self
 		assert: ((self inputPropertyNamed: 'superclass' inTool: MCPToolCreateClass new) extraProperties at: #default)
@@ -1260,9 +1258,11 @@ MCPToolContractsTest >> testQueryScopeDescriptionsExplainScopeSemantics [
 	"One wording for every tool, saying both how entries combine and what omitting the scope means."
 	self assert: methodScope description equals: classScope description.
 	self assert: (classScope description includesSubstring: 'Omitted').
-	self assert: (classScope extraProperties at: #additionalProperties) equals: false.
-	self assert: (methodScope extraProperties at: #additionalProperties) equals: false.
-	self assert: scopePropertyNames asSet equals: #( 'classes' 'packages' 'superclassesOf' 'subclassesOf' 'hierarchyOf' ) asSet.
+	self deny: (classScope extraProperties at: #additionalProperties).
+	self deny: (methodScope extraProperties at: #additionalProperties).
+	self
+		assertCollection: scopePropertyNames
+		hasSameElements: #( 'classes' 'packages' 'superclassesOf' 'subclassesOf' 'hierarchyOf' ).
 	self
 		assert: ((methodScope extraProperties at: #properties) collect: [ :each | each name ] as: Set)
 		equals: scopePropertyNames asSet , #( 'side' ) asSet.
@@ -1284,8 +1284,8 @@ MCPToolContractsTest >> testRPCAdvertisesTheAdvertisedSurfaceOnly [
 	                                  'repository_change_list' 'repository_export' ).
 	discoverableToolNames := registry toolNames difference: registry advertisedToolNames.
 	self assert: expectedAdvertisedToolNames size equals: 20.
-	self assert: toolNames asSet equals: registry advertisedToolNames asSet.
-	self assert: registry advertisedToolNames asSet equals: expectedAdvertisedToolNames asSet.
+	self assertCollection: toolNames hasSameElements: registry advertisedToolNames.
+	self assertCollection: registry advertisedToolNames hasSameElements: expectedAdvertisedToolNames.
 	discoverableToolNames do: [ :each | self deny: (toolNames includes: each) ].
 	self assert: (registry toolNames includes: 'method_update').
 	self deny: (toolNames includes: 'method_update')
@@ -1346,11 +1346,11 @@ MCPToolContractsTest >> testRecordsLeadWithTheirName [
 	self assert: (lines includes: 'classes:').
 	self assert: (lines anySatisfy: [ :each | each beginsWith: '  MCPToolGetClass package=MCP-IDE' ]).
 	self assert: (lines anySatisfy: [ :each | each beginsWith: '  MCPToolHierarchyTestMid package=MCP-Tests-Resources' ]).
-	self deny: (lines anySatisfy: [ :each | each includesSubstring: 'class=' ]).
+	lines do: [ :each | self deny: (each includesSubstring: 'class=') ].
 	lines := (((self callToolNamed: 'package_search' withArguments: { (#query -> 'MCP-Tests-Resources') } asDictionary) at: #content)
 		          first at: #text) lines.
 	self assert: (lines includes: '  MCP-Tests-Resources').
-	self deny: (lines anySatisfy: [ :each | each includesSubstring: 'package=' ]).
+	lines do: [ :each | self deny: (each includesSubstring: 'package=') ].
 	lines := (MCPToolListChangeHistoryFiles new contentTextForStructuredContent: (Dictionary new
 			           at: #summary put: 'Listed 2 change history files.';
 			           at: #data put: { (#files -> {
@@ -1612,7 +1612,7 @@ MCPToolContractsTest >> testSearchToolsAnswerEntriesAsLines [
 	lines := text lines.
 	self assert: (lines first includesSubstring: 'methods').
 	self assert: ((lines second beginsWith: 'methods') and: [ lines second endsWith: ':' ]).
-	self assert: ((lines allButFirst: 2) allSatisfy: [ :each | each includesSubstring: 'MCPSelectorSuggestion class>>' ]).
+	(lines allButFirst: 2) do: [ :each | self assert: (each includesSubstring: 'MCPSelectorSuggestion class>>') ].
 	self deny: (text includesSubstring: 'selector=').
 	self deny: (text includesSubstring: 'pagination')
 ]
@@ -1624,7 +1624,7 @@ MCPToolContractsTest >> testSelectorSuggestionsPreferASharedPrefixOverACorrectio
 	self
 		assert: (MCPSelectorSuggestion selectorsLike: #errorStackTraceForContextNamed: understoodBy: MCPTool) first
 		equals: 'errorStackTraceForContext:'.
-	self assert: (MCPSelectorSuggestion selectorsLike: #zzzzUnrelatedSelector understoodBy: MCPTool) isEmpty
+	self assertEmpty: (MCPSelectorSuggestion selectorsLike: #zzzzUnrelatedSelector understoodBy: MCPTool)
 ]
 
 { #category : 'tests' }
@@ -1642,7 +1642,7 @@ MCPToolContractsTest >> testServerCanConfigureAdvertisedTools [
 	server := self mcpWithoutObservabilityExport.
 	server advertiseTools: #( 'tool_search' 'tool_get' 'tool_call' 'class_search' ).
 	toolNames := (server rpcToolsList at: #tools) collect: [ :each | each at: #name ].
-	self assert: toolNames asSet equals: #( 'tool_search' 'tool_get' 'tool_call' 'class_search' ) asSet
+	self assertCollection: toolNames hasSameElements: #( 'tool_search' 'tool_get' 'tool_call' 'class_search' )
 ]
 
 { #category : 'tests' }
@@ -1650,7 +1650,7 @@ MCPToolContractsTest >> testServerInitializationLeavesIconCacheEmpty [
 
 	MCPStructureIcon resetCaches.
 	self mcpWithoutObservabilityExport.
-	self assert: MCPStructureIcon iconCache size equals: 0
+	self assertEmpty: MCPStructureIcon iconCache
 ]
 
 { #category : 'tests' }
@@ -1658,9 +1658,9 @@ MCPToolContractsTest >> testServerWithNoToolsRegistersNone [
 
 	| server |
 	server := MCP onlyTools: #(  ).
-	self assert: server toolRegistry toolNames isEmpty.
-	self assert: server advertisedToolNames isEmpty.
-	self assert: (server rpcToolsList at: #tools) isEmpty
+	self assertEmpty: server toolRegistry toolNames.
+	self assertEmpty: server advertisedToolNames.
+	self assertEmpty: (server rpcToolsList at: #tools)
 ]
 
 { #category : 'tests' }
@@ -1776,10 +1776,10 @@ MCPToolContractsTest >> testToolRegistryAcceptsAPluginTool [
 	registry := MCPToolRegistry new.
 	added := registry addTool: MCPHaltingTestTool.
 	tool := registry toolNamed: MCPHaltingTestTool toolName ifAbsent: [ self fail ].
-	self assert: tool == added.
+	self assert: tool identicalTo: added.
 	self deny: (registry isToolAdvertisedNamed: tool name).
-	self assert: ((registry toolGroups detect: [ :each | each key = tool groupName ] ifNone: [ self fail ]) value includes:
-			 MCPHaltingTestTool)
+	self assert:
+		((registry toolGroups detect: [ :each | each key = tool groupName ] ifNone: [ self fail ]) value includes: MCPHaltingTestTool)
 ]
 
 { #category : 'tests' }
@@ -1831,8 +1831,8 @@ MCPToolContractsTest >> testToolRegistryReusesRegisteredToolInstances [
 	first := registry toolNamed: 'tool_search' ifAbsent: [ self fail ].
 	second := registry toolNamed: 'tool_search' ifAbsent: [ self fail ].
 	searchResults := registry toolsMatchingQuery: 'tool'.
-	self assert: first == second.
-	self assert: (searchResults detect: [ :each | each name = 'tool_search' ]) == first
+	self assert: first identicalTo: second.
+	self assert: (searchResults detect: [ :each | each name = 'tool_search' ]) identicalTo: first
 ]
 
 { #category : 'tests' }
@@ -1898,8 +1898,8 @@ MCPToolContractsTest >> testToolsListAdvertisesToolContracts [
 
 	| tools |
 	tools := MCP new rpcToolsList at: #tools.
-	self assert: tools isNotEmpty.
-	tools do: [ :tool | self assert: tool keys asSet equals: #( name title description annotations inputSchema ) asSet ]
+	self denyEmpty: tools.
+	tools do: [ :tool | self assertCollection: tool keys hasSameElements: #( name title description annotations inputSchema ) ]
 ]
 
 { #category : 'private' }

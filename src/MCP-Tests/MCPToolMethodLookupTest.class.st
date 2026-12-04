@@ -257,7 +257,7 @@ MCPToolMethodLookupTest >> testImplementorsLeaveOutWhatTraitedClassInstalls [
 			          (#kind -> 'implementors').
 			          (#query -> 'allTraits').
 			          (self searchScope: { (#classes -> { MCPToolMethodSearchTraitUser name }) }) } asDictionary.
-	self assert: ((self dataFrom: result) at: #methods) isEmpty
+	self assertEmpty: ((self dataFrom: result) at: #methods)
 ]
 
 { #category : 'tests' }
@@ -596,8 +596,8 @@ MCPToolMethodLookupTest >> testSourceHitsReadAsLineNumberAndText [
 	self deny: (contentText includesSubstring: 'lineNumber=').
 	self deny: (contentText includesSubstring: 'line="').
 	self deny: (contentText includesSubstring: 'protocol=').
-	self assert: (((self dataFrom: result) at: #methods) allSatisfy: [ :each |
-			 (each at: #lineNumber) = 4 and: [ (each includesKey: #line) and: [ each includesKey: #protocol ] ] ])
+	((self dataFrom: result) at: #methods) do: [ :each |
+		self assert: ((each at: #lineNumber) = 4 and: [ (each includesKey: #line) and: [ each includesKey: #protocol ] ]) ]
 ]
 
 { #category : 'tests' }
@@ -614,7 +614,7 @@ MCPToolMethodLookupTest >> testSourceSearchMatchesAnyRunOfBlanks [
 				             (#query -> filter).
 				             (self searchScope: { (#classes -> #( 'MCPToolGetMethodTestTarget' )) }) } asDictionary)) at: #methods.
 	self assert: (methods collect: [ :each | each at: #selector ] as: Set) equals: #( 'readClassSide' 'readInstanceWith:' ) asSet.
-	self assert: (methods allSatisfy: [ :each | (each at: #lineNumber) = 4 ])
+	methods do: [ :each | self assert: (each at: #lineNumber) equals: 4 ]
 ]
 
 { #category : 'tests' }
@@ -628,9 +628,9 @@ MCPToolMethodLookupTest >> testSourceSearchMatchesBlanksAcrossLines [
 	self assert: (methods collect: [ :each | each at: #selector ] as: Array) equals: #( 'readInstanceWith:' ).
 	self assert: (methods first at: #lineNumber) equals: 5.
 	self assert: (methods first at: #line) equals: '^ OrderedCollection'.
-	self assert: ((self dataFrom: (self callToolNamed: 'method_source_search' withArguments: {
+	self assertEmpty: ((self dataFrom: (self callToolNamed: 'method_source_search' withArguments: {
 					   (#query -> 'Ordered Collection').
-					   (self searchScope: { (#classes -> #( 'MCPToolGetMethodTestTarget' )) }) } asDictionary)) at: #methods) isEmpty
+					   (self searchScope: { (#classes -> #( 'MCPToolGetMethodTestTarget' )) }) } asDictionary)) at: #methods)
 ]
 
 { #category : 'tests' }
@@ -667,10 +667,10 @@ MCPToolMethodLookupTest >> testSourceSearchShowsTheLineThatMatched [
 			          (#query -> 'instanceCounter').
 			          (self searchScope: { (#classes -> #( 'MCPToolGetMethodTestTarget' )) }) } asDictionary.
 	data := self dataFrom: result.
-	self assert: (data at: #methods) isNotEmpty.
-	self assert: ((data at: #methods) allSatisfy: [ :each | (each at: #line) includesSubstring: 'instanceCounter' ]).
-	self assert: ((data at: #methods) allSatisfy: [ :each | (each at: #lineNumber) > 0 ]).
-	self deny: ((data at: #methods) anySatisfy: [ :each | each includesKey: #source ])
+	self denyEmpty: (data at: #methods).
+	(data at: #methods) do: [ :each | self assert: ((each at: #line) includesSubstring: 'instanceCounter') ].
+	(data at: #methods) do: [ :each | self assert: (each at: #lineNumber) > 0 ].
+	(data at: #methods) do: [ :each | self deny: (each includesKey: #source) ]
 ]
 
 { #category : 'tests' }
@@ -716,18 +716,17 @@ MCPToolMethodLookupTest >> testTextGroupsHitsByKind [
 	lines := contentText lines.
 	self assert: (lines at: 2) equals: 'implementors (each package=MCP-Tests-Resources):'.
 	self
-		assert: (lines copyFrom: 3 to: 4) asSet
-		equals:
-		#( '  MCPToolMethodSearchReferenceFixture class>>sharedTarget' '  MCPToolMethodSearchReferenceFixture>>sharedTarget' ) asSet.
+		assertCollection: (lines copyFrom: 3 to: 4)
+		hasSameElements:
+		#( '  MCPToolMethodSearchReferenceFixture class>>sharedTarget' '  MCPToolMethodSearchReferenceFixture>>sharedTarget' ).
 	self assert: (lines at: 5) equals: 'senders (each package=MCP-Tests-Resources):'.
 	self
-		assert: (lines copyFrom: 6 to: 7) asSet
-		equals:
-			#( '  MCPToolMethodSearchReferenceFixture class>>classSendShared'
-			   '  MCPToolMethodSearchReferenceFixture>>instanceSendShared' ) asSet.
+		assertCollection: (lines copyFrom: 6 to: 7)
+		hasSameElements:
+		#( '  MCPToolMethodSearchReferenceFixture class>>classSendShared' '  MCPToolMethodSearchReferenceFixture>>instanceSendShared' ).
 	self deny: (contentText includesSubstring: 'reference=').
 	self deny: (contentText includesSubstring: 'protocol=').
-	self assert: (((self dataFrom: result) at: #methods) allSatisfy: [ :each | each includesKey: #reference ])
+	((self dataFrom: result) at: #methods) do: [ :each | self assert: (each includesKey: #reference) ]
 ]
 
 { #category : 'tests' }
@@ -739,7 +738,7 @@ MCPToolMethodLookupTest >> testTraitMethodCopiesAreAnsweredOnceAsTheTraitDefinin
 	self assert: (entry at: #installedIn) asArray equals: {
 			MCPToolMethodSearchTraitOtherUser name.
 			MCPToolMethodSearchTraitUser name }.
-	self deny: (entries anySatisfy: [ :each | (each at: #class) = MCPToolMethodSearchTraitUser name ])
+	entries do: [ :each | self deny: (each at: #class) equals: MCPToolMethodSearchTraitUser name ]
 ]
 
 { #category : 'tests' }

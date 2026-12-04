@@ -36,7 +36,7 @@ MCPToolMethodMutationTest >> assertCompileForClass: aClass methodSource: aMethod
 	self assert: (critique at: #ruleClass) equals: aRuleClassName.
 	self assert: ((critique at: #title) includesSubstring: aSubstring).
 	self assert: (critique at: #description) isString.
-	self deny: (critique at: #description) isEmpty
+	self denyEmpty: (critique at: #description)
 ]
 
 { #category : 'private' }
@@ -484,7 +484,7 @@ MCPToolMethodMutationTest >> testACategoryLineAboveASourceGivesItsProtocol [
 tonelProbe
 	^ 1') } asDictionary.
 		self deny: (result at: #isError ifAbsent: [ false ]) description: [ self textFrom: result ].
-		self assert: (self warningsFrom: result) isEmpty.
+		self assertEmpty: (self warningsFrom: result).
 		self assert: (MCPToolMethodMutationTestTarget >> #tonelProbe) protocolName asString equals: 'accessing'.
 
 		result := self callToolNamed: 'method_compile' withArguments: {
@@ -604,7 +604,7 @@ MCPToolMethodMutationTest >> testAHeaderWithoutItsClassNamesTheCallsClass [
 			          side: nil.
 		self deny: (result at: #isError ifAbsent: [ false ]) description: [ self textFrom: result ].
 		self assert: (self summaryFrom: result) equals: 'Created MCPToolMethodMutationTestTarget>>>>.'.
-		self assert: (self warningsFrom: result) isEmpty.
+		self assertEmpty: (self warningsFrom: result).
 		self assert: MCPToolMethodMutationTestTarget new >> 5 equals: 5 ] ensure: [ self removeHeaderProbes ]
 ]
 
@@ -692,7 +692,7 @@ MCPToolMethodMutationTest >> testASourceEndingWithTheTonelClosingBracketCompiles
 ]') } asDictionary.
 		self deny: (result at: #isError ifAbsent: [ false ]) description: [ self textFrom: result ].
 		self assert: (self summaryFrom: result) equals: 'Created MCPToolMethodMutationTestTarget>>tonelProbe.'.
-		self assert: (self warningsFrom: result) isEmpty.
+		self assertEmpty: (self warningsFrom: result).
 		self deny: ((MCPToolMethodMutationTestTarget >> #tonelProbe) sourceCode includes: $]).
 		self assert: (MCPToolMethodMutationTestTarget new perform: #tonelProbe) equals: 1.
 
@@ -772,7 +772,7 @@ MCPToolMethodMutationTestTarget >> tonelProbe [
 ]') } asDictionary.
 		self deny: (result at: #isError ifAbsent: [ false ]) description: [ self textFrom: result ].
 		self assert: (self summaryFrom: result) equals: 'Created MCPToolMethodMutationTestTarget>>tonelProbe.'.
-		self assert: (self warningsFrom: result) isEmpty.
+		self assertEmpty: (self warningsFrom: result).
 		method := MCPToolMethodMutationTestTarget >> #tonelProbe.
 		self assert: (MCPToolMethodMutationTestTarget new perform: #tonelProbe) equals: 'a ] in a string'.
 		self assert: method protocolName asString equals: 'accessing'.
@@ -807,7 +807,7 @@ MCPToolMethodMutationTest >> testATonelMethodWithoutItsCategoryLineKeepsItsProto
 ]') } asDictionary.
 		self deny: (result at: #isError ifAbsent: [ false ]) description: [ self textFrom: result ].
 		self assert: (self summaryFrom: result) equals: 'Replaced MCPToolMethodMutationTestTarget>>tonelProbe.'.
-		self assert: (self warningsFrom: result) isEmpty.
+		self assertEmpty: (self warningsFrom: result).
 		self assert: (MCPToolMethodMutationTestTarget >> #tonelProbe) protocolName asString equals: 'private'.
 		self assert: (MCPToolMethodMutationTestTarget new perform: #tonelProbe) equals: 2 ] ensure: [ self removeTonelProbes ]
 ]
@@ -1056,7 +1056,7 @@ MCPToolMethodMutationTest >> testBatchCompileWarnsOnlyTheMethodsWithoutProtocol 
 	^ 41' 'unclassifiedProbe ^ 3' )) } asDictionary.
 		self deny: (result at: #isError ifAbsent: [ false ]).
 		lines := ((result at: #content) first at: #text) lines.
-		self deny: (lines anySatisfy: [ :each | each beginsWith: 'Warning for each' ]).
+		lines do: [ :each | self deny: (each beginsWith: 'Warning for each') ].
 		self assert: ((lines at: (lines indexOf: 'Created MCPToolMethodMutationTestTarget>>unclassifiedProbe.') + 1) beginsWith:
 				 'Warning: No protocol was named') ] ensure: [ self removeSelector: selector from: MCPToolMethodMutationTestTarget ]
 ]
@@ -1180,7 +1180,9 @@ MCPToolMethodMutationTest >> testChangeProtocolReturnsStructuredErrorWhenMethodI
 	self assert: (error at: #side) equals: 'instance'.
 	self assert: (error at: #selector) equals: self instanceProtocolSelector asString.
 	self assert: (error at: #protocol) equals: 'accessing'.
-	self assert: error keys asSet equals: #( action updateAction errorClass errorCode message class side selector protocol ) asSet
+	self
+		assertCollection: error keys
+		hasSameElements: #( action updateAction errorClass errorCode message class side selector protocol )
 ]
 
 { #category : 'tests' }
@@ -1524,7 +1526,7 @@ MCPToolMethodMutationTest >> testCompileCritiquesReadAsLines [
 		self assert: lines first equals: 'Created MCPToolMethodMutationTestTarget>>critiqueLinesProbe.'.
 		self assert: lines second equals: 'critiques (line numbers count the method as stored; method_get shows it):'.
 		self assert: ((lines at: 3) beginsWith: '  line 3: ').
-		self deny: (lines anySatisfy: [ :each | each matchesRegex: '.*\d+-\d+.*' ]).
+		lines do: [ :each | self deny: (each matchesRegex: '.*\d+-\d+.*') ].
 		self removeSelector: #critiqueLinesProbe from: MCPToolMethodMutationTestTarget.
 		result := self compileProbe: 'critiqueLinesProbe ^ 1'.
 		self deny: (self resultIndicatesError: result).
@@ -1749,7 +1751,7 @@ MCPToolMethodMutationTest >> testCompileNamesOnlyTheRulesMethodRewriteCanApply [
 		lines := (self textFrom: result) lines select: [ :each | each beginsWith: '  line ' ].
 		self assert: lines size equals: 2.
 		self assert: (lines anySatisfy: [ :each | each endsWith: ' (method_rewrite ruleClasses: MCPStringConcatenationRule)' ]).
-		self deny: (lines anySatisfy: [ :each | each includesSubstring: 'ReUsesTrueRule' ]).
+		lines do: [ :each | self deny: (each includesSubstring: 'ReUsesTrueRule') ].
 		self assert: (MCPMethodRewriteNamedRuleSpec canApplyRuleClass: MCPStringConcatenationRule).
 		self deny: (MCPMethodRewriteNamedRuleSpec canApplyRuleClass: ReUsesTrueRule).
 		self deny: (MCPMethodRewriteNamedRuleSpec canApplyRuleClass: Object) ] ensure: [
@@ -2147,7 +2149,7 @@ MCPToolMethodMutationTest >> testCompileReturnsErrorSeverityCritiquesOnly [
 	self assert: (critique at: #ruleClass) equals: 'ReUsesTrueRule'.
 	self assert: ((critique at: #title) includesSubstring: 'Uses True/False instead of true/false').
 	self assert: (critique at: #description) isString.
-	self deny: (critique at: #description) isEmpty.
+	self denyEmpty: (critique at: #description).
 	self assert: (critique includesKey: #start).
 	self assert: (critique includesKey: #stop).
 	self assert: (critique at: #start) isInteger.
@@ -2592,7 +2594,7 @@ MCPToolMethodMutationTest >> testCompileStatesAnUnimplementedSendOnce [
 		result := self compileProbe: 'unimplementedOnceProbe ^ self mcpProbeQuantity // Object mcpProbeDozen'.
 		critiques := (self dataFrom: result) at: #critiques.
 		self assert: critiques size equals: 2.
-		self assert: (critiques allSatisfy: [ :each | (each at: #ruleClass) = ReSentNotImplementedRule name asString ]).
+		critiques do: [ :each | self assert: (each at: #ruleClass) equals: ReSentNotImplementedRule name asString ].
 		self
 			assert: (critiques collect: [ :each | each at: #code ] as: Set)
 			equals: #( 'self mcpProbeQuantity' 'Object mcpProbeDozen' ) asSet ] ensure: [
@@ -2682,7 +2684,7 @@ MCPToolMethodMutationTest >> testCompileWithoutProtocolKeepsTheProtocolOfTheMeth
 		self deny: (result at: #isError ifAbsent: [ false ]).
 		self assert: (self summaryFrom: result) equals: 'Replaced MCPToolMethodMutationTestTarget>>keepProtocolProbe.'.
 		self assert: (MCPToolMethodMutationTestTarget >> selector) protocolName asString equals: 'private'.
-		self assert: (self warningsFrom: result) isEmpty.
+		self assertEmpty: (self warningsFrom: result).
 		self assert: MCPToolMethodMutationTestTarget new keepProtocolProbe equals: 2 ] ensure: [
 		self removeSelector: selector from: MCPToolMethodMutationTestTarget ]
 ]
@@ -2841,7 +2843,7 @@ MCPToolMethodMutationTest >> testFormatAloneFormatsTheMethodAsItIs [
 		self
 			assert: (self summaryFrom: (self callToolNamed: 'method_update' withArguments: (arguments value: { (#format -> true) })))
 			equals: ('{1} is already formatted.' format: { reference }).
-		self assert: MCPToolMethodMutationTestTarget >> #formatProbe: == method.
+		self assert: MCPToolMethodMutationTestTarget >> #formatProbe: identicalTo: method.
 		self
 			assert: (self summaryFrom: (self callToolNamed: 'method_update' withArguments: (arguments value: {
 								   (#protocol -> 'accessing').
@@ -3030,9 +3032,10 @@ MCPToolMethodMutationTest >> testMethodToolSchemasDeclareExpectedInputs [
 	self
 		assert: updatePropertyNames asArray
 		equals: #( 'class' 'side' 'force' 'format' 'selector' 'protocol' 'newSelector' 'arguments' 'scope' ).
-	self assert: MCPToolCompileMethod new inputSchema required asSet equals: #( 'class' 'source' ) asSet.
-	self assert: MCPToolUpdateMethod new inputSchema required asSet equals: #( 'class' 'selector' ) asSet.
-	self assert: MCPToolUpdateMethod new atLeastOneInputProperties asSet equals: #( 'protocol' 'newSelector' 'format' ) asSet.
+	self assertCollection: MCPToolCompileMethod new inputSchema required hasSameElements: #( 'class' 'source' ).
+	self assertCollection: MCPToolUpdateMethod new inputSchema required hasSameElements: #( 'class' 'selector' ).
+	self assertCollection: MCPToolUpdateMethod new atLeastOneInputProperties hasSameElements: #( 'protocol' 'newSelector'
+	   'format' ).
 	self assert: (classSideProperty extraProperties at: #default) equals: 'instance'
 ]
 
@@ -3062,7 +3065,7 @@ MCPToolMethodMutationTest >> testProtocolChangeSaysFromAndTo [
 	self
 		assert: (self summaryFrom: (self callToolNamed: 'method_update' withArguments: self instanceChangeArguments))
 		equals: ('{1} is already in accessing.' format: { reference }).
-	self assert: MCPToolMethodMutationTestTarget >> self instanceProtocolSelector == method.
+	self assert: MCPToolMethodMutationTestTarget >> self instanceProtocolSelector identicalTo: method.
 	self
 		assert: (MCPToolUpdateMethod new protocolChangeSummaryFor: 'ZooKeeper>>feed' from: '' to: 'feeding')
 		equals: 'Moved ZooKeeper>>feed from no protocol to feeding.'
@@ -3309,7 +3312,9 @@ MCPToolMethodMutationTest >> testRenameReturnsStructuredErrorWhenMethodIsMissing
 	self assert: (error at: #side) equals: 'instance'.
 	self assert: (error at: #selector) equals: self instanceSelector asString.
 	self assert: (error at: #newSelector) equals: self renamedInstanceSelector asString.
-	self assert: error keys asSet equals: #( action updateAction errorClass errorCode message class side selector newSelector ) asSet
+	self
+		assertCollection: error keys
+		hasSameElements: #( action updateAction errorClass errorCode message class side selector newSelector )
 ]
 
 { #category : 'tests' }
@@ -3498,7 +3503,7 @@ MCPToolMethodMutationTest >> testReplacingAnUnclassifiedMethodDoesNotWarnAgain [
 				          (#source -> 'unclassifiedProbe ^ 4') } asDictionary.
 		self deny: (result at: #isError ifAbsent: [ false ]).
 		self assert: (MCPToolMethodMutationTestTarget >> selector) protocolName asString equals: Protocol unclassified asString.
-		self assert: (self warningsFrom: result) isEmpty.
+		self assertEmpty: (self warningsFrom: result).
 		self assert: (self textFrom: result) equals: 'Replaced MCPToolMethodMutationTestTarget>>unclassifiedProbe.' ] ensure: [
 		self removeSelector: selector from: MCPToolMethodMutationTestTarget ]
 ]

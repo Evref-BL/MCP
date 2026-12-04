@@ -102,7 +102,7 @@ MCPToolSearchPackagesTest >> testProjectFilterKeepsTheProjectsPackages [
 	| entries |
 	entries := self packageSearchFixtureEntries.
 	self assert: (entries collect: [ :each | each at: #package ]) equals: self packageSearchFixturePackageNames.
-	self assert: (entries allSatisfy: [ :each | (each at: #projects) = { self packageSearchFixtureProjectName } ])
+	entries do: [ :each | self assert: (each at: #projects) equals: { self packageSearchFixtureProjectName } ]
 ]
 
 { #category : 'tests' }
@@ -122,7 +122,7 @@ MCPToolSearchPackagesTest >> testSearchPackagesHasAccurateNameAndSchema [
 	propertyNames := schema properties collect: [ :each | each name ].
 	self assert: MCPToolSearchPackages new name equals: 'package_search'.
 	self assert: schema required equals: #(  ).
-	self assert: propertyNames asSet equals: #( 'query' 'project' 'tag' 'offset' ) asSet
+	self assertCollection: propertyNames hasSameElements: #( 'query' 'project' 'tag' 'offset' )
 ]
 
 { #category : 'tests' }
@@ -131,8 +131,8 @@ MCPToolSearchPackagesTest >> testSearchPackagesReturnsStructuredArrayData [
 	| packages result |
 	result := self callToolNamed: 'package_search' withArguments: { (#query -> 'MCP-Tests-R') } asDictionary.
 	packages := (self dataFrom: result) at: #packages.
-	self assert: (packages allSatisfy: [ :each | (each includesKey: #package) and: [ each includesKey: #projects ] ]).
-	self assert: ((packages collect: [ :each | each at: #package ]) includesAll: self packageSearchFixturePackageNames)
+	packages do: [ :each | self assert: ((each includesKey: #package) and: [ each includesKey: #projects ]) ].
+	self assertCollection: (packages collect: [ :each | each at: #package ]) includesAll: self packageSearchFixturePackageNames
 ]
 
 { #category : 'private - calling' }

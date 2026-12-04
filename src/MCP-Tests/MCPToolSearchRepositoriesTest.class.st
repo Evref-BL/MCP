@@ -147,7 +147,7 @@ MCPToolSearchRepositoriesTest >> testListsRepositoryPackageMetadata [
 					data := self dataFrom: result.
 					self deny: (result at: #isError ifAbsent: [ false ]).
 					entry := self entryNamed: 'MCP Rich Repository' in: (data at: #repositories).
-					self assert: entry keys asSet equals: #( name location isModified isMissing packageCount ) asSet.
+					self assertCollection: entry keys hasSameElements: #( name location isModified isMissing packageCount ).
 					self assert: (entry at: #location) equals: repositoryDirectory pathString.
 					self assert: (entry at: #packageCount) equals: 1 ] ]
 ]
@@ -163,12 +163,12 @@ MCPToolSearchRepositoriesTest >> testListsRepositoryWhoseCheckoutIsGoneAsMissing
 		        location: goneLocation;
 		        yourself.
 	self withRepositories: { gone } do: [
-		result := self callToolWith: Dictionary new.
-		data := self dataFrom: result.
-		self deny: (result at: #isError ifAbsent: [ false ]).
-		entry := self entryNamed: 'MCP Gone Checkout' in: (data at: #repositories).
-		self assert: (entry at: #isMissing) equals: true.
-		self assert: (entry at: #location) equals: goneLocation pathString ]
+			result := self callToolWith: Dictionary new.
+			data := self dataFrom: result.
+			self deny: (result at: #isError ifAbsent: [ false ]).
+			entry := self entryNamed: 'MCP Gone Checkout' in: (data at: #repositories).
+			self assert: (entry at: #isMissing).
+			self assert: (entry at: #location) equals: goneLocation pathString ]
 ]
 
 { #category : 'tests' }
@@ -188,7 +188,7 @@ MCPToolSearchRepositoriesTest >> testListsStaleRepositoryAsMissingAndContinues [
 				self deny: (result at: #isError ifAbsent: [ false ]).
 				self assert: (data at: #repositories) size equals: 2.
 				entry := self entryNamed: 'MCP Stale Repository' in: (data at: #repositories).
-				self assert: (entry at: #isMissing) equals: true.
+				self assert: (entry at: #isMissing).
 				self assert: (entry at: #location) equals: missingLocation pathString.
 				self deny: (entry includesKey: #branch) ]
 ]
@@ -230,7 +230,7 @@ MCPToolSearchRepositoriesTest >> testRowsLeadWithTheRepositoryName [
 				lines := (((self callToolWith: Dictionary new) at: #content) first at: #text) lines.
 				self assert: (lines anySatisfy: [ :each | each beginsWith: '  MCP Unlocated Repository isMissing=true' ]).
 				self assert: (lines anySatisfy: [ :each | each beginsWith: '  MCP Located Repository isMissing=false' ]).
-				self deny: (lines anySatisfy: [ :each | each includesSubstring: 'name=' ]).
+				lines do: [ :each | self deny: (each includesSubstring: 'name=') ].
 				self deny:
 					(lines anySatisfy: [ :each | (each beginsWith: '  MCP Unlocated Repository') and: [ each includesSubstring: 'location=' ] ]) ]
 ]
@@ -264,7 +264,9 @@ MCPToolSearchRepositoriesTest >> testSearchRepositoriesHasAccurateNameAndSchema 
 	propertyNames := schema properties collect: [ :each | each name ].
 	self assert: MCPToolSearchRepositories new name equals: 'repository_search'.
 	self assert: schema required equals: #(  ).
-	self assert: propertyNames asSet equals: #( 'isModified' 'query' 'location' 'subdirectory' 'package' 'class' 'offset' ) asSet
+	self
+		assertCollection: propertyNames
+		hasSameElements: #( 'isModified' 'query' 'location' 'subdirectory' 'package' 'class' 'offset' )
 ]
 
 { #category : 'tests' }

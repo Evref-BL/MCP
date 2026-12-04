@@ -93,7 +93,7 @@ MCPToolGetMethodTest >> testGetMethodMissingClassSuggestsClassNames [
 	self assert: (error at: #class) equals: 'MCPToolGetMethodTestMissingClass'.
 	self assert: (error at: #selector) equals: 'value'.
 	self assert: ((error at: #suggestions) includes: 'MCPToolGetMethodTest').
-	self assert: ((error at: #suggestions) allSatisfy: [ :each | each isString ]).
+	(error at: #suggestions) do: [ :each | self assert: each isString ].
 	self assert: ((error at: #message) includesSubstring: 'Class MCPToolGetMethodTestMissingClass does not exist')
 ]
 
@@ -229,8 +229,8 @@ MCPToolGetMethodTest >> testGetMethodReturnsInstanceSideVariableContext [
 	self assert: (globalVariable at: #ownerName) equals: 'Smalltalk globals'.
 	self assert: (selfVariable at: #kind) equals: 'self'.
 	self assert: (data at: #variableReferences) size equals: 7.
-	self assert: ((data at: #variableReferences) allSatisfy: [ :each |
-			 #( #sourceIntervals #external #declaredInMethod ) noneSatisfy: [ :key | each includesKey: key ] ]).
+	(data at: #variableReferences) do: [ :each |
+		self assert: (#( #sourceIntervals #external #declaredInMethod ) noneSatisfy: [ :key | each includesKey: key ]) ].
 	self assert: ((data at: #source) includesSubstring: String cr asString).
 	self assert: ((data at: #source) includesSubstring: 'instanceCounter ifNil: [ SharedLimit ]').
 	self deny: (data includesKey: #class).
@@ -333,10 +333,10 @@ MCPToolGetMethodTest >> testGetMethodSupportsClassSideContext [
 	self assert: (classInstanceVariable at: #ownerName) equals: 'MCPToolGetMethodTestTarget class'.
 	self assert: (thisContextVariable at: #kind) equals: 'thisContext'.
 	self assert: (thisContextVariable at: #ownerName) equals: 'execution context'.
-	self assert: ((data at: #variableReferences) allSatisfy: [ :each |
-			 #( #sourceIntervals #external #declaredInMethod ) noneSatisfy: [ :key | each includesKey: key ] ]).
+	(data at: #variableReferences) do: [ :each |
+		self assert: (#( #sourceIntervals #external #declaredInMethod ) noneSatisfy: [ :key | each includesKey: key ]) ].
 	self assert: ((data at: #source) includesSubstring: String cr asString).
-	self assert: data keys asSet equals: #( protocol source variableReferences ) asSet
+	self assertCollection: data keys hasSameElements: #( protocol source variableReferences )
 ]
 
 { #category : 'tests' }
@@ -370,10 +370,10 @@ MCPToolGetMethodTest >> testToolRequiresOnlyTheSelectorInSchema [
 	| tool |
 	tool := MCPToolGetMethod new.
 	self assert: tool name equals: 'method_get'.
-	self assert: tool inputSchema required asSet equals: #( 'selector' ) asSet.
-	self assert:
-		((tool inputSchema properties collect: [ :each | each name ]) includesAll:
-			 #( 'class' 'selector' 'side' 'includeVariableDetails' ))
+	self assertCollection: tool inputSchema required hasSameElements: #( 'selector' ).
+	self
+		assertCollection: (tool inputSchema properties collect: [ :each | each name ])
+		includesAll: #( 'class' 'selector' 'side' 'includeVariableDetails' )
 ]
 
 { #category : 'tests' }
@@ -410,7 +410,7 @@ MCPToolGetMethodTest >> testVariableDetailsReadByName [
 	self assert: (lines includes: '  anArgument kind=argument referenceCount=2').
 	self assert: (lines includes: '  local kind=temporary referenceCount=3').
 	self assert: (lines includes: '  instanceCounter kind=instanceVariable ownerName=MCPToolGetMethodTestTarget referenceCount=1').
-	self deny: (lines anySatisfy: [ :each | each includesSubstring: 'bindingClass=' ])
+	lines do: [ :each | self deny: (each includesSubstring: 'bindingClass=') ]
 ]
 
 { #category : 'private - calling' }

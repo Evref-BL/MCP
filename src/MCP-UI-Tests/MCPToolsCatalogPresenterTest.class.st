@@ -45,7 +45,7 @@ MCPToolsCatalogPresenterTest >> testFilterNarrowsTheListAndSaysSoInTheCount [
 	presenter refreshView.
 
 	"The filter reads name, group, title and description, so a tool matches on any of them."
-	self assert: (table items allSatisfy: [ :each | (presenter searchTextFor: each) includesSubstring: 'class' ]).
+	table items do: [ :each | self assert: ((presenter searchTextFor: each) includesSubstring: 'class') ].
 	self assert: (table items anySatisfy: [ :each | each name includesSubstring: 'class' ]).
 	self assert: table items size < presenter allTools size.
 	self assert: ((presenter instVarNamed: #countLabel) label includesSubstring: ' of ')
@@ -57,8 +57,7 @@ MCPToolsCatalogPresenterTest >> testRowIconsAreBuiltOncePerToolClass [
 	| presenter tool |
 	presenter := MCPToolsCatalogPresenter new.
 	tool := presenter allTools first.
-
-	self assert: (presenter rowIconFor: tool) == (presenter rowIconFor: tool)
+	self assert: (presenter rowIconFor: tool) identicalTo: (presenter rowIconFor: tool)
 ]
 
 { #category : 'tests' }

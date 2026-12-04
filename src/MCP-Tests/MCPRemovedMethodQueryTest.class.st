@@ -117,7 +117,7 @@ MCPRemovedMethodQueryTest >> testAMethodCompiledAgainAfterItsRemovalIsNotRemoved
 	back := self selectorNamed: 'Back'.
 	self logRemovalOf: back.
 	self logAdditionOf: back.
-	self assert: self removedMethods isEmpty
+	self assertEmpty: self removedMethods
 ]
 
 { #category : 'tests' }
@@ -153,7 +153,7 @@ MCPRemovedMethodQueryTest >> testAMethodTheImageHasAgainIsNotRemoved [
 	again := self selectorNamed: 'Again'.
 	self logRemovalOf: again.
 	self compileInTarget: again.
-	self assert: self removedMethods isEmpty
+	self assertEmpty: self removedMethods
 ]
 
 { #category : 'tests' }
@@ -167,7 +167,7 @@ MCPRemovedMethodQueryTest >> testARemovalAfterTheLastSaveIsNotTheImages [
 	self logRemovalOf: gone.
 	self restart.
 	self logAdditionOf: (self selectorNamed: 'Next') following: saved.
-	self assert: self removedMethods isEmpty
+	self assertEmpty: self removedMethods
 ]
 
 { #category : 'tests' }
@@ -180,7 +180,7 @@ MCPRemovedMethodQueryTest >> testAnEarlierRemovalOfAMethodThisSessionAddedIsNotR
 	self restart.
 	self logAdditionOf: back.
 	self target removeSelector: back.
-	self assert: self removedMethods isEmpty
+	self assertEmpty: self removedMethods
 ]
 
 { #category : 'tests' }

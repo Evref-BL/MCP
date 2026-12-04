@@ -214,7 +214,7 @@ MCPMethodVersionQueryTest >> testAVersionHasTheTimeTheLogGivesIt [
 { #category : 'tests' }
 MCPMethodVersionQueryTest >> testAnImageWithoutAHistoryHasNoVersions [
 
-	self assert: ((MCPMethodVersionQuery onLog: nil directory: nil) versionsOf: target selector: #probe) isEmpty
+	self assertEmpty: ((MCPMethodVersionQuery onLog: nil directory: nil) versionsOf: target selector: #probe)
 ]
 
 { #category : 'tests' }

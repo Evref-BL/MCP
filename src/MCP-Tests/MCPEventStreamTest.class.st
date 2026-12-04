@@ -30,8 +30,8 @@ MCPEventStreamTest >> testAGetWithoutEventStreamAcceptIsStillRefused [
 	| server response |
 	server := MCPHTTPServer new.
 	response := server answerGet: (ZnRequest get: '/') with: ZnResponse new.
-	self assert: server eventStreams isEmpty.
-	self deny: response entity class = MCPEventStreamEntity
+	self assertEmpty: server eventStreams.
+	self deny: response entity class equals: MCPEventStreamEntity
 ]
 
 { #category : 'tests' }
@@ -41,7 +41,7 @@ MCPEventStreamTest >> testASilentStreamKeepsItsConnectionAlive [
 	| frame text |
 	frame := String with: $: with: Character lf.
 	text := self text: MCPEventStreamKeepingAliveAtOnce new whileDoing: [ ] untilItIncludes: frame , frame.
-	self assert: (text copyReplaceAll: frame with: '') isEmpty
+	self assertEmpty: (text copyReplaceAll: frame with: '')
 ]
 
 { #category : 'tests' }

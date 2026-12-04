@@ -667,10 +667,9 @@ MCPToolRunCritiquesTest >> testScopeWarningsNameTheirKey [
 	warnings := self warningsFrom: result.
 	self assert: warnings size equals: 2.
 	self
-		assert: warnings asSet
-		equals:
-			#( 'Class Zzqxw does not exist, so scope.classes skipped it.' 'Package Zzqxw-Package does not exist, so scope.packages skipped it.' )
-				asSet
+		assertCollection: warnings
+		hasSameElements:
+		#( 'Class Zzqxw does not exist, so scope.classes skipped it.' 'Package Zzqxw-Package does not exist, so scope.packages skipped it.' )
 ]
 
 { #category : 'tests' }

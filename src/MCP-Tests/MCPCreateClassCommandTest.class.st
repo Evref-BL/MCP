@@ -277,5 +277,5 @@ MCPCreateClassCommandTest >> testMisspeltNamesSuggestNamesOfTheirRole [
 		         configuredBy: [ :command | command traits: #( 'TAbleToRotat' ) ].
 	self assert: error errorCode equals: #TraitNotFound.
 	self assert: ((error details at: #suggestions) includes: 'TAbleToRotate').
-	self assert: ((error details at: #suggestions) allSatisfy: [ :each | (self class environment classNamed: each) isTrait ])
+	(error details at: #suggestions) do: [ :each | self assert: (self class environment classNamed: each) isTrait ]
 ]

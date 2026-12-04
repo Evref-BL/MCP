@@ -303,7 +303,7 @@ MCPToolRepositoryOperationTest >> testAdoptHeadAdoptsRepositoryHeadAndReportsBef
 				assert: (self summaryFrom: result)
 				equals:
 				'Repository MCP Adopt Head Test Repository now refers to HEAD head-2 on branch main, and no longer marks MCP as modified. It marks MCP-Tests as modified: the image differs from HEAD there.'.
-			self assert: data keys asSet equals: #( unmarkedPackages modifiedPackages ) asSet.
+			self assertCollection: data keys hasSameElements: #( unmarkedPackages modifiedPackages ).
 			self assert: (data at: #unmarkedPackages) equals: #( 'MCP' ).
 			self assert: (data at: #modifiedPackages) equals: #( 'MCP-Tests' ) ]
 ]
@@ -323,7 +323,7 @@ MCPToolRepositoryOperationTest >> testAdoptHeadClearsModifiedPackagesWhenReferen
 					          (#branch -> 'main') } asDictionary.
 			data := self dataFrom: result.
 			self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
-			self assert: repository modifiedPackages isEmpty.
+			self assertEmpty: repository modifiedPackages.
 			self
 				assert: (self summaryFrom: result)
 				equals:
@@ -353,7 +353,7 @@ MCPToolRepositoryOperationTest >> testAdoptHeadClearsTheMarkWhereTheImageHoldsWh
 					self assert: (repository modifiedPackages collect: [ :each | each name ] as: Array) equals: { packageName }.
 					result := self callToolNamed: 'repository_head_adopt' withArguments: { (#repository -> repositoryName) } asDictionary.
 					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
-					self assert: repository modifiedPackages isEmpty.
+					self assertEmpty: repository modifiedPackages.
 					self assert: ((self dataFrom: result) at: #unmarkedPackages) equals: { packageName } ] ]
 ]
 
@@ -398,7 +398,7 @@ MCPToolRepositoryOperationTest >> testAdoptHeadNamesADetachedHead [
 			self
 				assert: (self summaryFrom: result)
 				equals: 'Repository MCP Adopt Detached Head Test Repository now refers to its detached HEAD 0123456.'.
-			self assert: (self dataFrom: result) isEmpty ]
+			self assertEmpty: (self dataFrom: result) ]
 ]
 
 { #category : 'tests' }
@@ -574,7 +574,7 @@ MCPToolRepositoryOperationTest >> testAttachRegistersACheckoutAndSaysWhereItsHea
 									 location fullName.
 									 (self git: 'symbolic-ref --short HEAD' in: location) }).
 					self assert: ((self dataFrom: result) at: #packages) asArray equals: { packageName }.
-					self assert: (self warningsFrom: result) isEmpty.
+					self assertEmpty: (self warningsFrom: result).
 					repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
 					self assert: repository location pathString equals: location pathString.
 					self assert: repository subdirectory equals: 'src'.
@@ -592,7 +592,7 @@ MCPToolRepositoryOperationTest >> testAttachRegistersACheckoutAndSaysWhereItsHea
 									 repositoryName.
 									 location fullName.
 									 (headId first: 7) }).
-					self assert: (self warningsFrom: result) isEmpty ] ]
+					self assertEmpty: (self warningsFrom: result) ] ]
 ]
 
 { #category : 'tests' }
@@ -760,7 +760,7 @@ MCPToolRepositoryOperationTest >> testChangeListSaysWhenNothingIsUncommitted [
 						assert: (self summaryFrom: result)
 						equals:
 						('Repository {1} has no uncommitted changes: the image matches its files and git sees none.' format: { repositoryName }).
-					self assert: (self dataFrom: result) isEmpty ] ]
+					self assertEmpty: (self dataFrom: result) ] ]
 ]
 
 { #category : 'tests' }
@@ -823,7 +823,7 @@ MCPToolRepositoryOperationTest >> testCommitCreatesCommitAndReturnsResult [
 									 repositoryName.
 									 (self git: 'symbolic-ref --short HEAD' in: location).
 									 ((self git: 'rev-parse HEAD' in: location) first: 7) }).
-					self assert: data keys asSet equals: #( packages otherFiles ) asSet.
+					self assertCollection: data keys hasSameElements: #( packages otherFiles ).
 					self assert: (data at: #packages) asArray equals: { packageName }.
 					otherFiles := OrderedCollection with: '.project'.
 					(location / '.properties') exists ifTrue: [ otherFiles add: '.properties' ].
@@ -874,7 +874,7 @@ MCPToolRepositoryOperationTest >> testCommitNamesOnlyRegisteredPackages [
 					result := self commitRepositoryNamed: repositoryName message: 'Write the package beside other files'.
 					data := self dataFrom: result.
 					self assert: (data at: #packages) asArray equals: { packageName }.
-					self assert: ((data at: #otherFiles) includesAll: #( 'README.md' 'Other/x.st' )).
+					self assertCollection: (data at: #otherFiles) includesAll: #( 'README.md' 'Other/x.st' ).
 					self deny: ((data at: #otherFiles) anySatisfy: [ :each | each beginsWith: packageName ]) ] ]
 ]
 
@@ -925,7 +925,7 @@ MCPToolRepositoryOperationTest >> testCommitRefusesWhenGitMovedHeadOutsideTheIma
 					result := self commitRepositoryNamed: repositoryName message: 'Undo the probe'.
 					self assert: (self resultIndicatesError: result).
 					self assert: ((self errorFrom: result) at: #errorCode) equals: 'RepositoryReferenceBehindHead'.
-					self assert: (self git: 'status --porcelain' in: location) isEmpty.
+					self assertEmpty: (self git: 'status --porcelain' in: location).
 					self assert: ((location / 'src' / packageName / (className , '.class.st')) contents includesSubstring: 'probe') ] ]
 ]
 
@@ -1397,7 +1397,7 @@ MCPToolRepositoryOperationTest >> testCreateWarnsOfAPackageRegisteredElsewhere [
 								          location: firstLocation
 								          subdirectory: nil
 								          packages: { packageName }.
-							self assert: (self warningsFrom: result) isEmpty.
+							self assertEmpty: (self warningsFrom: result).
 							result := self
 								          createRepositoryNamed: repositoryName
 								          location: location
@@ -1437,7 +1437,7 @@ MCPToolRepositoryOperationTest >> testDiffCanReportImageModifiedPackagesWithoutW
 			data := self dataFrom: result.
 			self deny: (result at: #isError ifAbsent: false).
 			self assert: (self summaryFrom: result) equals: 'Repository MCP Diff Package Only Test Repository has uncommitted changes.'.
-			self assert: data keys asSet equals: #( imageModifiedPackages ) asSet.
+			self assertCollection: data keys hasSameElements: #( imageModifiedPackages ).
 			self assert: (data at: #imageModifiedPackages) equals: #( 'MCP-Test-Dirty' ) ]
 ]
 
@@ -1540,13 +1540,13 @@ MCPToolRepositoryOperationTest >> testDiffReportsImageChangesWithoutWriting [
 							(#location -> location pathString).
 							(#packages -> { packageName }) } asDictionary.
 					repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
-					self assert: repository index isEmpty.
+					self assertEmpty: repository index.
 					result := self callToolNamed: 'repository_change_list' withArguments: { (#repository -> repositoryName) } asDictionary.
 					data := self dataFrom: result.
 					childNames := self directChildNamesOf: location.
 					self deny: (result at: #isError ifAbsent: false).
 					self assert: (self summaryFrom: result) equals: ('Repository {1} has uncommitted changes.' format: { repositoryName }).
-					self assert: data keys asSet equals: #( imageModifiedPackages ) asSet.
+					self assertCollection: data keys hasSameElements: #( imageModifiedPackages ).
 					self assert: (data at: #imageModifiedPackages) equals: { packageName }.
 					self deny: (childNames anySatisfy: [ :each | each includesSubstring: packageName ]) ] ]
 ]
@@ -1561,7 +1561,7 @@ MCPToolRepositoryOperationTest >> testDiscardCleanRepositoryDoesNothing [
 			data := self dataFrom: result.
 			self deny: (result at: #isError ifAbsent: [ false ]).
 			self assert: (self summaryFrom: result) equals: 'Repository MCP Discard Clean Test Repository had no changes to discard.'.
-			self assert: data isEmpty.
+			self assertEmpty: data.
 			self assert: repository actionLog asArray equals: #(  ) ]
 ]
 
@@ -1576,9 +1576,9 @@ MCPToolRepositoryOperationTest >> testDiscardClearsImageModifiedPackages [
 			data := self dataFrom: result.
 			self deny: (result at: #isError ifAbsent: [ false ]).
 			self assert: (self summaryFrom: result) equals: 'Discarded the changes of repository MCP Discard Package Only Test Repository.'.
-			self assert: data keys asSet equals: #( discardedPackages ) asSet.
+			self assertCollection: data keys hasSameElements: #( discardedPackages ).
 			self assert: (data at: #discardedPackages) equals: #( 'MCP-Test-Dirty' ).
-			self assert: repository modifiedPackages isEmpty.
+			self assertEmpty: repository modifiedPackages.
 			self assert: repository actionLog asArray equals: #( 'discard' ) ]
 ]
 
@@ -1604,7 +1604,7 @@ MCPToolRepositoryOperationTest >> testDiscardNamesNoPackageForAnUnregisteredDire
 					self assert: (self resultIndicatesError: result).
 					details := self errorFrom: result.
 					self assert: (details at: #errorCode) equals: 'RepositoryDiscardIncomplete'.
-					self assert: (details at: #remainingPackageNames) isEmpty.
+					self assertEmpty: (details at: #remainingPackageNames).
 					self assert: ((details at: #remainingPaths) includes: 'README.md') ] ]
 ]
 
@@ -1851,7 +1851,7 @@ MCPToolRepositoryOperationTest >> testExportKeepsTheMarkOfAChangeHeadLacks [
 						packages: { packageName }.
 					self commitRepositoryNamed: repositoryName message: 'Write the package'.
 					repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
-					self assert: repository modifiedPackages isEmpty.
+					self assertEmpty: repository modifiedPackages.
 					(self classNamed: className) compile: 'probe ^ 1' classified: 'probing'.
 					self exportRepositoryNamed: repositoryName.
 					self assert: (repository modifiedPackages collect: [ :each | each name ] as: Array) equals: { packageName }.
@@ -1967,7 +1967,7 @@ MCPToolRepositoryOperationTest >> testExportNamesTheFilesItWrote [
 					(location / 'src' / '.properties') exists ifTrue: [ written add: 'src/.properties' ].
 					self assert: (data at: #written) asArray equals: written asArray sort.
 					self assert: (data at: #packages) asArray equals: { packageName }.
-					self assert: data keys asSet equals: #( packages written ) asSet ] ]
+					self assertCollection: data keys hasSameElements: #( packages written ) ] ]
 ]
 
 { #category : 'tests' }
@@ -2372,7 +2372,7 @@ MCPToolRepositoryOperationTest >> testPathRuleNamesTheRegisteredPackagesOfAPath 
 							absentPackageName.
 							packageName } sort.
 					#( 'src/Other/x.st' 'src/Other/' 'README.md' ) do: [ :path |
-						self assert: (command packageNamesForPaths: { path } in: repository) isEmpty ] ] ]
+						self assertEmpty: (command packageNamesForPaths: { path } in: repository) ] ] ]
 ]
 
 { #category : 'tests' }
@@ -2538,7 +2538,7 @@ MCPToolRepositoryOperationTest >> testReloadSaysItLoadedNothingWhenTheImageHasNo
 										  repositoryName.
 										  packageName.
 										  missingName })).
-					self assert: (self dataFrom: result) isEmpty.
+					self assertEmpty: (self dataFrom: result).
 					self deny: (self packageOrganizer hasPackage: packageName) ] ]
 ]
 
@@ -2558,7 +2558,7 @@ MCPToolRepositoryOperationTest >> testReloadSaysItLoadedNothingWhenTheRepository
 				equals:
 					('Repository {1} has no packages, so reload loaded nothing. repository_update addPackages registers them, and reload then loads those the image has.'
 						 format: { repositoryName }).
-			self assert: (self dataFrom: result) isEmpty ]
+			self assertEmpty: (self dataFrom: result) ]
 ]
 
 { #category : 'tests' }
@@ -2572,13 +2572,13 @@ MCPToolRepositoryOperationTest >> testRepositoryToolsAreDiscoverableWithExpected
 			| tool |
 			tool := self toolRegistry toolNamed: toolName ifAbsent: [ self fail: 'Missing tool ' , toolName ].
 			self assert: tool defaultExposure equals: 'discoverable'.
-			self assert: (metadataByName at: toolName) keys asSet equals: #( name description ) asSet ].
+			self assertCollection: (metadataByName at: toolName) keys hasSameElements: #( name description ) ].
 	#( 'repository_change_list' 'repository_export' ) do: [ :toolName |
 			| tool |
 			tool := self toolRegistry toolNamed: toolName ifAbsent: [ self fail: 'Missing tool ' , toolName ].
 			self assert: tool defaultExposure equals: 'static'.
 			self assert: (self toolRegistry advertisedToolNames includes: toolName).
-			self assert: (metadataByName at: toolName) keys asSet equals: #( name description ) asSet ]
+			self assertCollection: (metadataByName at: toolName) keys hasSameElements: #( name description ) ]
 ]
 
 { #category : 'tests' }
@@ -2727,7 +2727,7 @@ MCPToolRepositoryOperationTest >> testUpdateAddsPackageToWorkingCopy [
 			data := self dataFrom: result.
 			self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
 			self assert: (self packageNamesIn: repository) equals: { packageName }.
-			self assert: data keys asSet equals: #( addedPackages ) asSet.
+			self assertCollection: data keys hasSameElements: #( addedPackages ).
 			self assert: (data at: #addedPackages) equals: { packageName }.
 			self assert: (self warningsFrom: result) size equals: 1.
 			self assert: ((self warningsFrom: result) first beginsWith: packageName , ' is in neither the image nor the checkout.') ]
@@ -2797,7 +2797,7 @@ MCPToolRepositoryOperationTest >> testUpdateRemovesPackageWithoutUnloading [
 				self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
 				self assert: (self packageNamesIn: repository) equals: #(  ).
 				self assert: (self packageOrganizer hasPackage: packageName).
-				self assert: data keys asSet equals: #( removedPackages ) asSet.
+				self assertCollection: data keys hasSameElements: #( removedPackages ).
 				self assert: (data at: #removedPackages) equals: { packageName } ] ] ensure: [ self removePackageNamed: packageName ]
 ]
 
@@ -2839,7 +2839,7 @@ MCPToolRepositoryOperationTest >> testVerifyIdentityPassesWhenExpectedIdentityMa
 				assert: (self summaryFrom: result)
 				equals:
 				'Verified repository MCP VerifyIdentity Match Test Repository: location, branch, subdirectory, packages, modifiedPackages, isModified as expected.'.
-			self assert: (self dataFrom: result) isEmpty.
+			self assertEmpty: (self dataFrom: result).
 			self assert: repository actionLog asArray equals: #(  ) ]
 ]
 

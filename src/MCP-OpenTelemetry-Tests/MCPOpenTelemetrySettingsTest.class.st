@@ -156,7 +156,7 @@ MCPOpenTelemetrySettingsTest >> testSignalsAskedForInTheFileAreAskedFor [
 MCPOpenTelemetrySettingsTest >> testTheFileGivesItsOTELSettingsAndNothingElse [
 
 	| settings |
-	self assert: (self settingsWith: Dictionary new fileText: nil) fileSettings isEmpty.
+	self assertEmpty: (self settingsWith: Dictionary new fileText: nil) fileSettings.
 	settings := self settingsWith: Dictionary new fileText: '# Written by hand.
 
 export OTEL_EXPORTER_OTLP_ENDPOINT = http://127.0.0.1:4318
@@ -218,15 +218,14 @@ MCPOpenTelemetrySettingsTest >> testWithoutAHomeThereIsNoSettingsFileAndNoError 
 		            home: nil;
 		            yourself.
 	self assert: settings settingsFile isNil.
-	self assert: settings fileSettings isEmpty.
-	self assert: settings apply isEmpty.
+	self assertEmpty: settings fileSettings.
+	self assertEmpty: settings apply.
 	OSPlatform current isWindows ifTrue: [ ^ self ].
 	environment := OSEnvironment current.
 	previous := environment at: 'HOME' ifAbsent: [ nil ].
 	[
 		environment removeKey: 'HOME'.
-		self shouldnt: [ MCPOpenTelemetrySettings current fileSettings ] raise: Error ] ensure: [
-		previous ifNotNil: [ environment at: 'HOME' put: previous ] ]
+		MCPOpenTelemetrySettings current fileSettings ] ensure: [ previous ifNotNil: [ environment at: 'HOME' put: previous ] ]
 ]
 
 { #category : 'tests' }
@@ -236,7 +235,7 @@ MCPOpenTelemetrySettingsTest >> testWithoutSettingsInAFileTheEnvironmentDecides 
 PATH=/elsewhere' ) do: [ :text |
 			| environment |
 			environment := Dictionary newFrom: { ('OTEL_SERVICE_NAME' -> 'mine') }.
-			self assert: (self settingsWith: environment fileText: text) apply isEmpty.
+			self assertEmpty: (self settingsWith: environment fileText: text) apply.
 			self assert: environment equals: (Dictionary newFrom: {
 						 ('OTEL_SERVICE_NAME' -> 'mine').
 						 ('XDG_CONFIG_HOME' -> directory fullName) }) ]

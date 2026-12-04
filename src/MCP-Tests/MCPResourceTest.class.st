@@ -96,8 +96,8 @@ MCPResourceTest >> testTemplatesListSeparatelyFromResources [
 	| mcp |
 	mcp := self mcpWithoutObservabilityExport.
 	mcp addResource: MCPResourceTemplateTestFixture.
-	self deny:
-		((mcp rpcResourcesList at: #resources) anySatisfy: [ :each | (each at: #uri) = MCPResourceTemplateTestFixture resourceUriTemplate ]).
+	(mcp rpcResourcesList at: #resources) do: [ :each |
+		self deny: (each at: #uri) equals: MCPResourceTemplateTestFixture resourceUriTemplate ].
 	self assert: ((mcp rpcResourcesTemplateList at: #resourceTemplates) anySatisfy: [ :each |
 			 (each at: #uriTemplate) = MCPResourceTemplateTestFixture resourceUriTemplate ])
 ]

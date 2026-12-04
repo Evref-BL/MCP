@@ -49,7 +49,7 @@ MCPToolDebugSearchTest >> testAnswersAMatchingDebuggerWithItsExceptionAndStackUn
 		entry := self entryNamed: 'MCP searchable debugger' searchedWith: Dictionary new.
 		self deny: entry isNil.
 		self assert: ((entry at: #exception) includesSubstring: 'MCP searchable debugger').
-		self deny: (entry at: #stack) isEmpty.
+		self denyEmpty: (entry at: #stack).
 		self deny: (self entryNamed: 'MCP searchable debugger' searchedWith: { (#query -> 'searchable') } asDictionary) isNil.
 		self assert: (self entryNamed: 'MCP searchable debugger' searchedWith: { (#query -> 'other') } asDictionary) isNil ] ensure: [
 		debugger close ].

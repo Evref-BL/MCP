@@ -157,7 +157,7 @@ MCPToolRunTestCoverageTest >> testMethodSelectionAndListLimits [
 	coverage := (self dataFrom: (self runCoverage: arguments)) at: #coverage.
 	self assert: (coverage at: #coveredMethodCount) equals: 2.
 	self assert: (coverage at: #uncoveredMethodCount) equals: 2.
-	self assert: (coverage at: #uncoveredMethods) isEmpty.
+	self assertEmpty: (coverage at: #uncoveredMethods).
 	self assert: (coverage at: #uncoveredMethodsTruncated).
 	self deny: (coverage includesKey: #coveredMethods)
 ]
@@ -172,7 +172,7 @@ MCPToolRunTestCoverageTest >> testMissingScopeWarnsAndHasNoPercentage [
 	data := self dataFrom: result.
 	self assert: ((data at: #coverage) at: #methodCount) equals: 0.
 	self assert: ((data at: #coverage) at: #percentage) isNil.
-	self assert: (self warningsFrom: result) isNotEmpty
+	self denyEmpty: (self warningsFrom: result)
 ]
 
 { #category : 'tests' }

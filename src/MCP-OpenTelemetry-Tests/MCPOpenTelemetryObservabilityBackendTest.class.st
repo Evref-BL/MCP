@@ -335,7 +335,7 @@ MCPOpenTelemetryObservabilityBackendTest >> testABackendConfiguredInAnEarlierIma
 	self assert: backend isRecordingTraces.
 	backend instVarNamed: #configuredInSession put: Object new.
 	self deny: backend isRecordingTraces.
-	self assert: backend recordedSignals isEmpty.
+	self assertEmpty: backend recordedSignals.
 	self assert: backend isConfiguredToRecord
 ]
 
@@ -371,12 +371,12 @@ MCPOpenTelemetryObservabilityBackendTest >> testACallASaveCarriedIntoALaterStart
 	backend configureFor: (self serverInfoAt: '9.8.7') configured: true.
 	self assert: backend isRecordingTraces.
 	backend recordToolCallFinish: record result: self successToolResult error: nil.
-	self assert: exporter snapshots isEmpty.
-	self assert: self measurements isEmpty.
+	self assertEmpty: exporter snapshots.
+	self assertEmpty: self measurements.
 	self assert: backend totalCallCount equals: 0.
-	self assert: backend recentCallRecords isEmpty.
-	self assert: backend logs isEmpty.
-	self assert: MCPOpenTelemetryObservabilityBackend spansInFlight isEmpty.
+	self assertEmpty: backend recentCallRecords.
+	self assertEmpty: backend logs.
+	self assertEmpty: MCPOpenTelemetryObservabilityBackend spansInFlight.
 	backend recordToolCallFinish: self startToolCall result: self successToolResult error: nil.
 	self assert: exporter snapshots size equals: 1.
 	self assert: backend totalCallCount equals: 1
@@ -402,10 +402,10 @@ MCPOpenTelemetryObservabilityBackendTest >> testACallEndingAfterTheSettingsStopA
 	record := self startToolCall.
 	MCPOpenTelemetryObservabilityBackend reconfigure: { backend } with: (self settingsAskingForTraces: false).
 	backend recordToolCallFinish: record result: self successToolResult error: nil.
-	self assert: exporter snapshots isEmpty.
+	self assertEmpty: exporter snapshots.
 	self assert: OTMeterProvider currentOrNil isNil.
 	self assert: (OTTracerProvider classVariableNamed: #Current) value isNil.
-	self assert: ((MCPOpenTelemetryObservabilityBackend classVariableNamed: #RetiredTracerProviders) value ifNil: [ #(  ) ]) isEmpty
+	self assertEmpty: ((MCPOpenTelemetryObservabilityBackend classVariableNamed: #RetiredTracerProviders) value ifNil: [ #(  ) ])
 ]
 
 { #category : 'tests' }
@@ -419,7 +419,7 @@ MCPOpenTelemetryObservabilityBackendTest >> testACallRunningWhenTheSettingsChang
 	self deny: OTTracerProvider current identicalTo: tracerProvider.
 	backend recordToolCallFinish: record result: self successToolResult error: nil.
 	self assert: exporter snapshots size equals: 1.
-	self assert: ((MCPOpenTelemetryObservabilityBackend classVariableNamed: #RetiredTracerProviders) value ifNil: [ #(  ) ]) isEmpty
+	self assertEmpty: ((MCPOpenTelemetryObservabilityBackend classVariableNamed: #RetiredTracerProviders) value ifNil: [ #(  ) ])
 ]
 
 { #category : 'tests' }
@@ -454,8 +454,8 @@ MCPOpenTelemetryObservabilityBackendTest >> testACallStartingWhileTheProvidersAr
 	self assert: (self waitUntil: [ record isNotNil ]).
 	backend recordToolCallFinish: record result: self successToolResult error: nil.
 	self assert: newExporter snapshots size equals: 1.
-	self assert: exporter snapshots isEmpty.
-	self assert: MCPOpenTelemetryObservabilityBackend spansInFlight isEmpty
+	self assertEmpty: exporter snapshots.
+	self assertEmpty: MCPOpenTelemetryObservabilityBackend spansInFlight
 ]
 
 { #category : 'tests' }
@@ -508,7 +508,7 @@ MCPOpenTelemetryObservabilityBackendTest >> testACallToolCallMakesIsMeasuredOnly
 			('arguments' -> { ('query' -> 'Point') } asDictionary) } asDictionary.
 	self assert: exporter snapshots size equals: 2.
 	self assert: (self measurements count: [ :each | each instrument name = 'mcp.server.operation.duration' ]) equals: 1.
-	self assert: (self measurements allSatisfy: [ :each | (each attributes at: 'gen_ai.tool.name') = 'tool_call' ])
+	self measurements do: [ :each | self assert: (each attributes at: 'gen_ai.tool.name') equals: 'tool_call' ]
 ]
 
 { #category : 'tests' }
@@ -528,7 +528,7 @@ MCPOpenTelemetryObservabilityBackendTest >> testACallWhoseCallerNamesNoSessionHa
 		          sessionOfACallAt: start + 29 minutes
 		          context: { (#meta -> { ('traceparent' -> self remoteTraceparent) } asDictionary) } asDictionary.
 	self assert: first size equals: 32.
-	self assert: (first allSatisfy: [ :each | each isDigit or: [ 'abcdef' includes: each ] ]).
+	first do: [ :each | self assert: (each isDigit or: [ 'abcdef' includes: each ]) ].
 	self assert: second equals: first
 ]
 
@@ -763,7 +763,7 @@ MCPOpenTelemetryObservabilityBackendTest >> testAProviderThatRefusesTheDescripti
 	backend configureFor: (self serverInfoAt: '9.8.7') configured: true.
 	self deny: backend isRecordingTraces.
 	backend recordToolCallFinish: self startToolCall result: self successToolResult error: nil.
-	self assert: exporter snapshots isEmpty.
+	self assertEmpty: exporter snapshots.
 	self assert: backend totalCallCount equals: 1
 ]
 
@@ -928,7 +928,7 @@ MCPOpenTelemetryObservabilityBackendTest >> testATraceThatFailsToStartLeavesTheC
 	| record |
 	record := self startToolCallWith: nil.
 	backend recordToolCallFinish: record result: self successToolResult error: nil.
-	self assert: exporter snapshots isEmpty.
+	self assertEmpty: exporter snapshots.
 	self assert: backend totalCallCount equals: 1
 ]
 
@@ -1015,8 +1015,8 @@ MCPOpenTelemetryObservabilityBackendTest >> testAnExceptionIsNamedByItsNearestKe
 		error: (JRPCInvalidParameters new messageText: 'secret').
 	snapshot := exporter onlySnapshot.
 	self assert: (self attributeNamed: 'pharo.mcp.exception.type' in: snapshot) equals: 'Error'.
-	self assert: snapshot events isEmpty.
-	self deny: (snapshot attributes values anySatisfy: [ :each | each isString and: [ each includesSubstring: 'secret' ] ])
+	self assertEmpty: snapshot events.
+	snapshot attributes values do: [ :each | self deny: (each isString and: [ each includesSubstring: 'secret' ]) ]
 ]
 
 { #category : 'tests' }
@@ -1085,7 +1085,7 @@ MCPOpenTelemetryObservabilityBackendTest >> testAtMostMaxArgumentNamesAreReporte
 
 	| input |
 	input := ((1 to: 40) collect: [ :each | 'a' , each printString -> each ]) asDictionary.
-	self assert: (backend argumentNamesIn: input for: nil) isEmpty.
+	self assertEmpty: (backend argumentNamesIn: input for: nil).
 	self assert: (backend unknownArgumentNamesIn: input for: nil) size equals: backend maxArgumentNames
 ]
 
@@ -1286,8 +1286,8 @@ MCPOpenTelemetryObservabilityBackendTest >> testOnlyAClientNameAndVersionThatRea
 		(42 -> 1).
 		((String new: 65 withAll: $a) -> '1.0 beta').
 		('café' -> '').
-		('_private' -> 'v1') } do: [ :each | self assert: (attributesFor value: each key value: each value) isEmpty ].
-	self assert: (backend clientAttributesIn: Dictionary new) isEmpty
+		('_private' -> 'v1') } do: [ :each | self assertEmpty: (attributesFor value: each key value: each value) ].
+	self assertEmpty: (backend clientAttributesIn: Dictionary new)
 ]
 
 { #category : 'tests' }
@@ -1314,7 +1314,7 @@ MCPOpenTelemetryObservabilityBackendTest >> testOnlyTheSignalsTheSettingsAskForA
 	backend configureFor: (self serverInfoAt: '9.8.7') signals: #( #metrics ).
 	backend recordSessionStart.
 	backend recordToolCallFinish: self startToolCall result: self successToolResult error: nil.
-	self assert: exporter snapshots isEmpty.
+	self assertEmpty: exporter snapshots.
 	self deny: (self measurementNamed: 'mcp.server.operation.duration') isNil.
 	measurements := nil.
 	backend configureFor: (self serverInfoAt: '9.8.7') signals: #( #traces ).
@@ -1322,7 +1322,7 @@ MCPOpenTelemetryObservabilityBackendTest >> testOnlyTheSignalsTheSettingsAskForA
 	backend recordToolCallFinish: self startToolCall result: self successToolResult error: nil.
 	self assert: exporter snapshots size equals: 1.
 	self assert: (self measurementNamed: 'mcp.server.operation.duration') isNil.
-	self assert: logExporter eventNames isEmpty.
+	self assertEmpty: logExporter eventNames.
 	backend configureFor: (self serverInfoAt: '9.8.7') signals: #( #logs ).
 	backend recordSessionStart.
 	self assert: logExporter eventNames equals: #( 'pharo.mcp.server.start' )
@@ -1348,7 +1348,7 @@ MCPOpenTelemetryObservabilityBackendTest >> testOutputBeyondTheBudgetIsFlaggedOn
 MCPOpenTelemetryObservabilityBackendTest >> testOutputBudgetExplanationNamesTheBudgetOnlyWhenExceeded [
 
 	backend outputBudgetBytes: 100.
-	self assert: (backend outputBudgetExplanationForByteCount: 100) isEmpty.
+	self assertEmpty: (backend outputBudgetExplanationForByteCount: 100).
 	self
 		assert: (backend outputBudgetExplanationForByteCount: 101)
 		equals: 'Output 101 bytes exceeds budget 100 bytes; consider pagination, handles, or summary-first output'
@@ -1391,7 +1391,7 @@ MCPOpenTelemetryObservabilityBackendTest >> testReplacingTheProvidersWaitsForNon
 		self assert: elapsed < 5000.
 		backend recordToolCallFinish: record result: self successToolResult error: nil.
 		self assert: exporter snapshots size equals: 1.
-		self assert: ((MCPOpenTelemetryObservabilityBackend classVariableNamed: #RetiredTracerProviders) value ifNil: [ #(  ) ]) isEmpty.
+		self assertEmpty: ((MCPOpenTelemetryObservabilityBackend classVariableNamed: #RetiredTracerProviders) value ifNil: [ #(  ) ]).
 		self assert: (self waitUntil: [ reader wasEntered and: [ tracerProvider isShutdown ] ]) ] ensure: [ reader open ]
 ]
 
@@ -1414,7 +1414,7 @@ MCPOpenTelemetryObservabilityBackendTest >> testSettingsThatAskForNoTracesRecord
 	self deny: backend isRecordingTraces.
 	backend recordSessionStart.
 	backend recordToolCallFinish: self startToolCall result: self successToolResult error: nil.
-	self assert: exporter snapshots isEmpty.
+	self assertEmpty: exporter snapshots.
 	self assert: backend totalCallCount equals: 1.
 	self assert: (backend recentCalls collect: [ :each | each toolName ]) asArray equals: #( #method_compile )
 ]
@@ -1849,7 +1849,7 @@ MCPOpenTelemetryObservabilityBackendTest >> testWithoutAnEndpointNothingIsSentAn
 	self assert: OTMeterProvider currentOrNil isNil.
 	self assert: OTLoggerProvider currentOrNil isNil.
 	self assert: (OTSpanExporter classVariableNamed: #Current) value isNil.
-	self assert: exporter snapshots isEmpty
+	self assertEmpty: exporter snapshots
 ]
 
 { #category : 'private' }
