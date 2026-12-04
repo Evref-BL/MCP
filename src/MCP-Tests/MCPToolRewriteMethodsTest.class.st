@@ -196,6 +196,16 @@ MCPToolRewriteMethodsTest >> testClassSideScopeRewritesOnlyClassSideMethod [
 ]
 
 { #category : 'tests' }
+MCPToolRewriteMethodsTest >> testDenyOfIsEmptyIsLeftAsItIs [
+	"denyEmpty: asks isNotEmpty before Pharo 12 and isEmpty from Pharo 12 on, so an object answering only isEmpty, as many do, fails it on some Pharo."
+
+	self ensureMethodSource: 'probe: aTest aTest deny: aTest items isEmpty' protocol: 'tests' on: self targetClass.
+	self assertEmpty: ((self dataFrom: (self callToolWith: {
+					   (#ruleClasses -> { MCPCollectionAssertionRule name }).
+					   (#scope -> { (#classes -> { self targetClassName }) } asDictionary) } asDictionary)) at: #changes)
+]
+
+{ #category : 'tests' }
 MCPToolRewriteMethodsTest >> testInvalidLhsPatternReportsRuleDiagnostics [
 
 	| error result validRule |
@@ -530,7 +540,43 @@ MCPToolRewriteMethodsTest >> testRuleClassesRewriteToWhatTheyRecommend [
 		{
 			MCPSmalltalkGlobalsRule.
 			'probe: aName ^ Smalltalk at: aName; includesKey: aName'.
-			'^ self class environment' } } do: [ :sample |
+			'^ self class environment' }.
+		{
+			MCPCollectionAssertionRule.
+			'probe: aTest aTest assert: aTest items isEmpty'.
+			'aTest assertEmpty: aTest items' }.
+		{
+			MCPCollectionAssertionRule.
+			'probe: aTest aTest assert: aTest items size equals: 0'.
+			'aTest assertEmpty: aTest items' }.
+		{
+			MCPCollectionAssertionRule.
+			'probe: aTest aTest deny: aTest items isNotEmpty'.
+			'aTest assertEmpty: aTest items' }.
+		{
+			MCPCollectionAssertionRule.
+			'probe: aTest aTest assert: aTest items notEmpty'.
+			'aTest denyEmpty: aTest items' }.
+		{
+			MCPCollectionAssertionRule.
+			'probe: aTest aTest assert: (aTest items includesAll: #( 1 2 ))'.
+			'aTest assertCollection: aTest items includesAll: #( 1 2 )' }.
+		{
+			MCPCollectionAssertionRule.
+			'probe: aTest aTest deny: (aTest items includesAny: #( 1 2 ))'.
+			'aTest denyCollection: aTest items includesAny: #( 1 2 )' }.
+		{
+			MCPCollectionAssertionRule.
+			'probe: aTest aTest assert: aTest items asSet equals: #( 1 2 ) asSet'.
+			'aTest assertCollection: aTest items hasSameElements: #( 1 2 )' }.
+		{
+			MCPAssertEachElementRule.
+			'probe: aTest aTest assert: (aTest items allSatisfy: [ :each | each odd ])'.
+			'aTest items do: [ :each | aTest assert: each odd ]' }.
+		{
+			MCPAssertEachElementRule.
+			'probe: aTest aTest assert: (aTest items noneSatisfy: [ :each | each odd ])'.
+			'aTest items do: [ :each | aTest deny: each odd ]' } } do: [ :sample |
 			| changes |
 			self ensureMethodSource: sample second protocol: 'tests' on: self targetClass.
 			changes := (self dataFrom: (self callToolWith: {

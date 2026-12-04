@@ -81,7 +81,9 @@ MCPToolMethodMutation >> additionalKeywords [
 MCPToolMethodMutation >> allowedNonErrorCritiqueRuleClasses [
 
 	^ {
+		  MCPAssertEachElementRule.
 		  MCPCollectConversionRule.
+		  MCPCollectionAssertionRule.
 		  MCPCollectionThenDoRule.
 		  MCPDenyRule.
 		  MCPDetectIfFoundRule.
@@ -100,8 +102,11 @@ MCPToolMethodMutation >> allowedNonErrorCritiqueRuleClasses [
 		  MCPSelectSizeCountRule.
 		  MCPSmalltalkGlobalsRule.
 		  MCPSortedCollectionConversionRule.
+		  MCPSpecificExceptionRule.
 		  MCPStreamWriteCascadeRule.
 		  MCPStringConcatenationRule.
+		  ReAssertEqualSignIntoAssertEqualsRule.
+		  self assertWithBooleanEqualityRuleClass.
 		  ReAssignmentInBlockRule.
 		  ReEquivalentSuperclassMethodsRule.
 		  ReExcessiveArgumentsRule.
@@ -109,6 +114,7 @@ MCPToolMethodMutation >> allowedNonErrorCritiqueRuleClasses [
 		  self isNotNilAndConditionalRuleClass.
 		  ReMissingSuperSendsRule.
 		  ReReturnInEnsureRule.
+		  ReShouldntRaiseErrorRule.
 		  ReTempVarOverridesInstVarRule.
 		  ReUnaryAccessingMethodWithoutReturnRule.
 		  ReUseIsEmptyNotSizeRule } , self notOptimizedIfRuleClasses

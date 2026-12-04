@@ -102,9 +102,20 @@ protocol, not hypothetical defense against wrong callers.
 
 ## Tests
 
-- Use `assert:equals:` for comparisons, and `deny:` for negative assertions.
-- Use `should:raise:` and `shouldnt:raise:` with blocks for exception
-  behavior.
+- Use the assertion that prints what failed. `assert:equals:`,
+  `assertEmpty:`, `denyEmpty:`, `assertCollection:includesAll:` and
+  `assertCollection:hasSameElements:` print what they compared; a bare
+  `assert:` says only that it failed.
+- Use `assert:identicalTo:` where identity is the point: the same object
+  answered, kept or registered.
+- Assert the whole value when the test knows it.
+- Assert a condition of each element in a `do:`, so a failure stops at the
+  element that broke it.
+- Use `deny:` for negative assertions.
+- Expect the exception class the code signals with `should:raise:`, and for a
+  plain `Error` check its description with
+  `should:raise:whoseDescriptionIncludes:description:`. Run code that must not
+  fail as it is: an error then fails the test with its own stack.
 - Use memory filesystems, fakes, or injected collaborators where a unit test
   would otherwise reach outside the image.
 - Keep live-image and external-state tests separate from source-only checks.
