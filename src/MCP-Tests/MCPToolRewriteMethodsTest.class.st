@@ -196,6 +196,20 @@ MCPToolRewriteMethodsTest >> testClassSideScopeRewritesOnlyClassSideMethod [
 ]
 
 { #category : 'tests' }
+MCPToolRewriteMethodsTest >> testDenyOfIsEmptyBecomesDenyEmptyWhereThatAsksOnlyIsEmpty [
+	"Before Pharo 12, denyEmpty: asks its argument isNotEmpty, which an object answering isEmpty need not understand, so deny: of isEmpty is left as it is there."
+
+	| changes |
+	self ensureMethodSource: 'probe: aTest aTest deny: aTest items isEmpty' protocol: 'tests' on: self targetClass.
+	changes := (self dataFrom: (self callToolWith: {
+				             (#ruleClasses -> { MCPCollectionAssertionRule name }).
+				             (#scope -> { (#classes -> { self targetClassName }) } asDictionary) } asDictionary)) at: #changes.
+	SystemVersion current major < 12 ifTrue: [ ^ self assertEmpty: changes ].
+	self assert: (changes collect: [ :each | each at: #selector ] as: Array) equals: #( 'probe:' ).
+	self assert: ((changes first at: #newSource) includesSubstring: 'aTest denyEmpty: aTest items')
+]
+
+{ #category : 'tests' }
 MCPToolRewriteMethodsTest >> testInvalidLhsPatternReportsRuleDiagnostics [
 
 	| error result validRule |
@@ -543,10 +557,6 @@ MCPToolRewriteMethodsTest >> testRuleClassesRewriteToWhatTheyRecommend [
 			MCPCollectionAssertionRule.
 			'probe: aTest aTest deny: aTest items isNotEmpty'.
 			'aTest assertEmpty: aTest items' }.
-		{
-			MCPCollectionAssertionRule.
-			'probe: aTest aTest deny: aTest items isEmpty'.
-			'aTest denyEmpty: aTest items' }.
 		{
 			MCPCollectionAssertionRule.
 			'probe: aTest aTest assert: aTest items notEmpty'.

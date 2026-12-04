@@ -25,6 +25,7 @@ MCPCollectionAssertionRule class >> ruleName [
 
 { #category : 'initialization' }
 MCPCollectionAssertionRule >> initialize [
+	"deny: of isEmpty becomes denyEmpty: only where denyEmpty: asks nothing more of the collection than isEmpty."
 
 	super initialize.
 	self
@@ -36,8 +37,6 @@ MCPCollectionAssertionRule >> initialize [
 		with: '`@asserter assertEmpty: `@collection';
 		replace: '`@asserter `{ :node | MCPMethodStyleRule canSend: #assertEmpty: to: node } deny: `@collection notEmpty'
 		with: '`@asserter assertEmpty: `@collection';
-		replace: '`@asserter `{ :node | MCPMethodStyleRule canSend: #denyEmpty: to: node } deny: `@collection isEmpty'
-		with: '`@asserter denyEmpty: `@collection';
 		replace: '`@asserter `{ :node | MCPMethodStyleRule canSend: #denyEmpty: to: node } assert: `@collection isNotEmpty'
 		with: '`@asserter denyEmpty: `@collection';
 		replace: '`@asserter `{ :node | MCPMethodStyleRule canSend: #denyEmpty: to: node } assert: `@collection notEmpty'
@@ -56,5 +55,9 @@ MCPCollectionAssertionRule >> initialize [
 		with: '`@asserter denyCollection: `@collection includesAny: `@elements';
 		replace:
 			'`@asserter `{ :node | MCPMethodStyleRule canSend: #assertCollection:hasSameElements: to: node } assert: `@actual asSet equals: `@expected asSet'
-		with: '`@asserter assertCollection: `@actual hasSameElements: `@expected'
+		with: '`@asserter assertCollection: `@actual hasSameElements: `@expected'.
+	self class denyEmptyAsksOnlyIsEmpty ifTrue: [
+			self
+				replace: '`@asserter `{ :node | MCPMethodStyleRule canSend: #denyEmpty: to: node } deny: `@collection isEmpty'
+				with: '`@asserter denyEmpty: `@collection' ]
 ]
