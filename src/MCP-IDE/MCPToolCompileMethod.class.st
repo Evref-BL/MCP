@@ -178,6 +178,22 @@ MCPToolCompileMethod >> droppedHeaderWarning [
 	^ 'The source began with the method''s reference, which was dropped: a method''s source starts with its selector line.'
 ]
 
+{ #category : 'private' }
+MCPToolCompileMethod >> extensionPackageWarningsFor: aCompiledMethod [
+	"An extension protocol names a package. Where no package of that name is loaded but one its name begins with is, Pharo files the method in that one, as Monticello read *Package-subcategory, and an export writes it there: a method meant for a package this image lacks, such as one for another Pharo version, would join the other package without a word."
+
+	| named packageName protocolName |
+	protocolName := self protocolNameOf: aCompiledMethod.
+	(protocolName isNotNil and: [ protocolName beginsWith: '*' ]) ifFalse: [ ^ #(  ) ].
+	named := protocolName allButFirst.
+	packageName := aCompiledMethod package name asString.
+	(named sameAs: packageName) ifTrue: [ ^ #(  ) ].
+	^ { (String streamContents: [ :stream |
+			   stream << 'No package ' << named << ' is loaded, so Pharo filed it in ' << packageName
+			   << ', the package that protocol''s name begins with, and an export writes it there. Compile it in an image that has '
+			   << named << ' loaded.' ]) }
+]
+
 { #category : 'private - errors' }
 MCPToolCompileMethod >> failureSummaryFor: anError in: aBehaviorOrNil of: request [
 	"Names the side compiled into, which a header may have chosen when the call did not, and says when a name it did not find is a slot of the other side."
@@ -342,13 +358,10 @@ MCPToolCompileMethod >> protocolNameOf: aCompiledMethod [
 
 { #category : 'private' }
 MCPToolCompileMethod >> protocolWarningsFor: aCompiledMethod from: previousProtocolName [
-	"Nobody chose to file a method as unclassified: it is what is left when no protocol was named for it. The compile that files it there says so, and how to name one, for the call or for that source alone; a replace that leaves it there does not say it again. The summary above the warning names the method, and a batch says a warning its methods share once, so the warning does not name it again."
+	"What filing the method did that nobody asked for: no protocol, or a package other than the one its extension protocol names."
 
-	((self isUnclassified: aCompiledMethod) and: [ previousProtocolName ~= Protocol unclassified asString ]) ifFalse: [ ^ #(  ) ].
-	^ { (String streamContents: [ :stream |
-			   stream << 'No protocol was named, so it is filed under ''' << Protocol unclassified asString
-			   <<
-			   '''. Name one with protocol, or for one source with a line { #category : ''name'' } above it.' ]) }
+	^ (self unclassifiedWarningsFor: aCompiledMethod from: previousProtocolName)
+	  , (self extensionPackageWarningsFor: aCompiledMethod)
 ]
 
 { #category : 'private - header' }
@@ -657,4 +670,14 @@ MCPToolCompileMethod >> toolSpec [
 			   (self formatSchemaPropertyDescribedAs:
 				    'Reformat each method with its package''s formatter. False keeps the source as written, only trimming the whitespace it begins and ends with.') }).
 		  (#requiredProperties -> #( 'class' 'source' )) } asDictionary
+]
+
+{ #category : 'private' }
+MCPToolCompileMethod >> unclassifiedWarningsFor: aCompiledMethod from: previousProtocolName [
+	"Nobody chose to file a method as unclassified: it is what is left when no protocol was named for it. The compile that files it there says so, and how to name one, for the call or for that source alone; a replace that leaves it there does not say it again. The summary above the warning names the method, and a batch says a warning its methods share once, so the warning does not name it again."
+
+	((self isUnclassified: aCompiledMethod) and: [ previousProtocolName ~= Protocol unclassified asString ]) ifFalse: [ ^ #(  ) ].
+	^ { (String streamContents: [ :stream |
+			   stream << 'No protocol was named, so it is filed under ''' << Protocol unclassified asString
+			   << '''. Name one with protocol, or for one source with a line { #category : ''name'' } above it.' ]) }
 ]
