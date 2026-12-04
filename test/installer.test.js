@@ -133,10 +133,10 @@ test("install adds its server beside the servers a JSON file already names", () 
   }
 });
 
-test("install takes a pharo entry written with its keys in another order as its own", () => {
+test("install takes a pharo entry with its keys in another order, and keys of a person's own, as its own", () => {
   const project = temporaryProject();
   try {
-    const written = JSON.stringify({ mcp: { servers: { pharo: { url, type: "remote" } } } });
+    const written = JSON.stringify({ mcp: { servers: { pharo: { url, timeout: { tool: 60000 }, type: "remote" } } } });
     fs.writeFileSync(path.join(project, "opencode.json"), written);
 
     install({ host: "opencode", cwd: project });
@@ -195,6 +195,22 @@ test("install writes to opencode.jsonc when the project has that file", () => {
   }
 });
 
+test("install writes opencode.json beside an opencode.jsonc with comments, as OpenCode reads both", () => {
+  const project = temporaryProject();
+  try {
+    const commented = '{\n  // mine\n  "model": "anthropic/claude",\n}\n';
+    fs.writeFileSync(path.join(project, "opencode.jsonc"), commented);
+
+    const result = install({ host: "opencode", cwd: project });
+
+    assert.equal(result.server, "opencode.json");
+    assert.equal(fs.readFileSync(path.join(project, "opencode.jsonc"), "utf8"), commented);
+    assert.deepEqual(readJson(project, "opencode.json").mcp, { servers: { pharo: { type: "remote", url } } });
+  } finally {
+    removeProject(project);
+  }
+});
+
 test("install refuses another pharo server before writing anything", () => {
   const project = temporaryProject();
   try {
@@ -236,7 +252,7 @@ test("install appends its table to a Codex configuration naming other servers", 
   }
 });
 
-test("install takes the Codex table an earlier release wrote as its own", () => {
+test("install takes the Codex table an earlier release wrote as its own, with keys a person added", () => {
   const project = temporaryProject();
   try {
     fs.mkdirSync(path.join(project, ".codex"));
@@ -247,9 +263,12 @@ test("install takes the Codex table an earlier release wrote as its own", () => 
       'url = "http://127.0.0.1:4000"',
       "# Codex gives up on a call after 60 seconds unless told otherwise.",
       "tool_timeout_sec = 1800",
+      "startup_timeout_sec = 30",
+      'env = { KEPT = "yes" }',
       "",
-      "[mcp_servers.pharo.env]",
-      'KEPT = "yes"',
+      "[[skills.config]]",
+      'path = "x"',
+      "enabled = false",
       "",
     ].join("\n");
     fs.writeFileSync(path.join(project, ".codex/config.toml"), written);

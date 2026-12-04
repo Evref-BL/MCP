@@ -5,11 +5,13 @@
  * what it finds is its own.
  *
  * - `name`: what the host calls itself.
- * - `skills`: the project directories it reads skills from, its own first.
+ * - `skills`: the project directory an install writes skills to, then other
+ *   directories the host reads them from.
  * - `instructions`: the instructions file it reads at the project's root.
- * - `servers`: where it reads the project's MCP servers: the `files` it
- *   tries, in order, their `format`, the `path` of keys to the map of
- *   servers, and what a file written from nothing starts with, `base`.
+ * - `servers`: where it reads the project's MCP servers: the `files` it reads,
+ *   the one a new entry goes in first, their `format`, the `path` of keys to
+ *   the map of servers, and what a file written from nothing starts with,
+ *   `base`.
  *   `older`, when present, is a place the host still reads servers from; see
  *   `serversPlace`.
  * - `http(url)`: its entry for a server it reaches over Streamable HTTP.
@@ -20,7 +22,8 @@
  *
  * `agents` is not a host: it is the conventions most hosts read.
  *
- * The module imports nothing, so a copy of it runs as it is.
+ * The module imports nothing, so a copy of it runs as it is. Its objects are
+ * frozen: an importer that changed one would change every install.
  */
 
 const commandAndArgs = (command) => ({ command: command[0], args: command.slice(1) });
@@ -41,7 +44,15 @@ const mcpJson = json(".mcp.json", "mcpServers");
  */
 const codexCallWait = { tool_timeout_sec: 1800 };
 
-export const hosts = {
+function frozen(value) {
+  if (typeof value === "object" && value !== null) {
+    Object.values(value).forEach(frozen);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+export const hosts = frozen({
   agents: {
     name: "any host",
     skills: [".agents/skills"],
@@ -78,7 +89,8 @@ export const hosts = {
       path: ["mcp", "servers"],
       base: { $schema: "https://opencode.ai/config.json" },
       // Its older shape: servers directly under mcp, which keeps no other key
-      // the newer shape has there, each switched on by `enabled`.
+      // the newer shape has there, each switched on by `enabled`. Every
+      // version reads it; the newer shape, OpenCode 1.18.24 and later.
       older: { path: ["mcp"], newer: ["servers", "timeout"], keys: { enabled: true } },
     },
     http: (url) => ({ type: "remote", url }),
@@ -170,7 +182,7 @@ export const hosts = {
     // Its source starts a server in the worktree, and sends no roots.
     startsInProject: true,
   },
-};
+});
 
 function isObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);

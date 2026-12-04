@@ -41,9 +41,10 @@ Some hosts start a project's server only once the project is trusted or the
 server approved, such as Codex, Amp and Zed; the host asks, or `install` says
 how.
 
-A host that reads its servers from more than one file takes the first that
-exists. OpenCode's entry goes under `mcp.servers`, or directly under `mcp` in
-a file that already lists its servers there.
+OpenCode reads both `opencode.json` and `opencode.jsonc`: the entry goes into
+the one that is plain JSON, or into a new file beside one with comments. It
+goes under `mcp.servers`, which OpenCode reads since 1.18.24, or directly
+under `mcp` in a file that already lists its servers there.
 
 If the image serves on another port, change the address in the entry.
 
@@ -63,9 +64,9 @@ skills. The guide routes to the skills as `skills/<name>/SKILL.md`; an
 integration that installs them under other paths rewrites those routes.
 
 An integration that writes entries of its own reads the hosts from
-`@evref-bl/pharo-mcp/hosts`: for each, the directories it reads skills from,
-its instructions file, where it reads servers, and its entry for a server over
-HTTP or started as a local command.
+`@evref-bl/pharo-mcp/hosts`: for each, the directory an install writes skills
+to and others it reads them from, its instructions file, where it reads
+servers, and its entry for a server over HTTP or started as a local command.
 
 ```js
 import { hosts } from "@evref-bl/pharo-mcp/hosts";

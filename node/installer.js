@@ -135,6 +135,11 @@ function sameJson(left, right) {
   return JSON.stringify(canonical(left)) === JSON.stringify(canonical(right));
 }
 
+/** Whether `found` sets every key of `entry` as it does; other keys are a person's own. */
+function holdsEntry(found, entry) {
+  return isObject(found) && Object.entries(entry).every(([key, value]) => key in found && sameJson(found[key], value));
+}
+
 function isObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -172,8 +177,9 @@ function namedPharo(content, servers, place, entry) {
 
 /**
  * What a JSON server file becomes with the `pharo` entry: undefined when it
- * holds that entry already. Every other key is kept. Throws, naming the entry
- * to add by hand, for a file that does not parse or whose `pharo` differs.
+ * holds that entry already, keys of a person's own included. Every other key
+ * is kept. Throws, naming the entry to add by hand, for a file that does not
+ * parse or whose `pharo` sets one of the entry's keys otherwise.
  */
 function jsonServerContent(target, servers, entry) {
   if (!fs.existsSync(target)) {
@@ -199,7 +205,7 @@ function jsonServerContent(target, servers, entry) {
   }
   const named = namedPharo(content, servers, place, entry);
   if (named) {
-    if (sameJson(named.found, named.wanted)) {
+    if (holdsEntry(named.found, named.wanted)) {
       return undefined;
     }
     throw refusal(target, "it names another pharo server", shownAt(place));
@@ -208,7 +214,8 @@ function jsonServerContent(target, servers, entry) {
   return jsonText(withValueAt(content, place.path, { ...listed, pharo: { ...entry, ...place.keys } }));
 }
 
-const tomlHeader = /^\s*\[\s*([^\[\]]+?)\s*\]\s*(?:#.*)?$/;
+// A table's header, or an array of tables' header: both end the table before them.
+const tomlHeader = /^\s*\[\[?\s*([^\[\]]+?)\s*\]\]?\s*(?:#.*)?$/;
 
 /** A TOML table's name with its quotes and the spaces around its dots dropped. */
 function tomlTableName(line) {
@@ -221,7 +228,10 @@ function tomlTable(name, entry) {
   return `${[`[${name}]`, ...keys].join("\n")}\n`;
 }
 
-/** The keys a table's lines set, for the plain values an entry holds; undefined for any other. */
+/**
+ * The keys a table's lines set: the value of each plain one, undefined for any
+ * other, such as an inline table. Undefined for lines that set no key.
+ */
 function tomlKeys(lines) {
   const keys = {};
   for (const line of lines) {
@@ -236,13 +246,13 @@ function tomlKeys(lines) {
     try {
       keys[match[1]] = JSON.parse(match[2].replace(/^'(.*)'$/, (_, literal) => JSON.stringify(literal)));
     } catch {
-      return undefined;
+      keys[match[1]] = undefined;
     }
   }
   return keys;
 }
 
-/** The same for a TOML file: its table is appended, or found with the same keys. */
+/** The same for a TOML file: its table is appended, or found holding the entry's keys. */
 function tomlServerContent(target, servers, entry) {
   const name = [...servers.path, "pharo"].join(".");
   const table = tomlTable(name, entry);
@@ -256,16 +266,37 @@ function tomlServerContent(target, servers, entry) {
     return `${current.trimEnd()}\n\n${table}`;
   }
   const next = lines.findIndex((line, index) => index > start && tomlHeader.test(line));
-  if (sameJson(tomlKeys(lines.slice(start + 1, next < 0 ? undefined : next)), entry)) {
+  if (holdsEntry(tomlKeys(lines.slice(start + 1, next < 0 ? undefined : next)), entry)) {
     return undefined;
   }
   throw refusal(target, "it names another pharo server", table);
 }
 
-/** The host's server file: the first of its files that exists, else the first. */
+function isPlainJson(target) {
+  try {
+    JSON.parse(fs.readFileSync(target, "utf8"));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The file the entry goes into. A host reading several reads them all, so it
+ * is the first that exists and can be edited, else the first that does not
+ * exist yet; with neither, the first, which refuses.
+ */
+function serverFile(cwd, servers) {
+  const exists = (file) => fs.existsSync(path.join(cwd, file));
+  const editable = (file) => servers.format !== "json" || isPlainJson(path.join(cwd, file));
+  return servers.files.find((file) => exists(file) && editable(file))
+    ?? servers.files.find((file) => !exists(file))
+    ?? servers.files[0];
+}
+
 function serverPlan(cwd, configuration) {
   const { servers } = configuration.facts;
-  const file = servers.files.find((name) => fs.existsSync(path.join(cwd, name))) ?? servers.files[0];
+  const file = serverFile(cwd, servers);
   const target = path.join(cwd, file);
   const entry = configuration.facts.http(serverAddress);
   const content = servers.format === "toml"

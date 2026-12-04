@@ -13,7 +13,13 @@ test("the package exports the hosts as @evref-bl/pharo-mcp/hosts", async () => {
 
 test("the hosts module imports nothing, so a copy of it runs as it is", () => {
   const source = fs.readFileSync(new URL("../node/hosts.js", import.meta.url), "utf8");
-  assert.doesNotMatch(source, /^\s*import\b|\bimport\(|\brequire\(/m);
+  assert.doesNotMatch(source, /^\s*import\b|\bfrom\s*["']|\bimport\(|\brequire\(/m);
+});
+
+test("the hosts are frozen, so an importer changes no install", () => {
+  assert.throws(() => hosts.claude.servers.path.push("nested"), TypeError);
+  assert.throws(() => { hosts.opencode.servers.older.keys.enabled = false; }, TypeError);
+  assert.throws(() => { hosts.zed = {}; }, TypeError);
 });
 
 for (const [name, host] of Object.entries(hosts)) {
