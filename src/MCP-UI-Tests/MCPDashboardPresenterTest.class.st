@@ -270,7 +270,7 @@ MCPDashboardPresenterTest >> testToolRowsAreMarkedWithTheirOwnIcon [
 	tool := presenter toolRows detect: [ :each | each name = 'evaluate' ].
 
 	self assert: (presenter rowIconFor: tool) extent equals: presenter rowIconSize @ presenter rowIconSize.
-	self assert: (presenter rowIconFor: tool) == (presenter rowIconFor: tool)
+	self assert: (presenter rowIconFor: tool) identicalTo: (presenter rowIconFor: tool)
 ]
 
 { #category : 'tests' }

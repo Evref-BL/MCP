@@ -272,7 +272,7 @@ MCPCommandErrorTest >> testMissingMethodErrorCarriesClassSideAndSelector [
 	self assert: (details at: #class) equals: 'MCPToolGetMethodTestTarget'.
 	self assert: (details at: #side) equals: 'class'.
 	self assert: (details at: #selector) equals: 'mcpDefinitelyMissingSelectorForErrorTest'.
-	self assert: details keys asSet equals: #( errorClass errorCode message class side selector ) asSet.
+	self assertCollection: details keys hasSameElements: #( errorClass errorCode message class side selector ).
 	self
 		assert: (details at: #message)
 		equals: 'Method MCPToolGetMethodTestTarget class>>mcpDefinitelyMissingSelectorForErrorTest does not exist.'

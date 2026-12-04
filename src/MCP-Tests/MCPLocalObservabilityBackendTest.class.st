@@ -56,9 +56,9 @@ MCPLocalObservabilityBackendTest >> testACallStartedInAnEarlierImageSessionIsNot
 	self assert: record startedInAnEarlierImageSession.
 	state recordToolCallFinish: record result: nil error: ZeroDivide new.
 	self assert: state totalCallCount equals: 0.
-	self assert: state recentCallRecords isEmpty.
-	self assert: state traceRecords isEmpty.
-	self assert: state logs isEmpty
+	self assertEmpty: state recentCallRecords.
+	self assertEmpty: state traceRecords.
+	self assertEmpty: state logs
 ]
 
 { #category : 'tests' }
@@ -151,7 +151,7 @@ MCPLocalObservabilityBackendTest >> testEnabledByDefaultRecords [
 	self assert: state enabled.
 	self assert: record isNotNil.
 	self assert: state totalCallCount equals: 0.
-	self assert: state logs isEmpty
+	self assertEmpty: state logs
 ]
 
 { #category : 'tests' }
@@ -211,7 +211,7 @@ MCPLocalObservabilityBackendTest >> testLargeOutputExceedingBudgetBecomesATrace 
 
 	self assert: exceedsBudget.
 	self assert: record outputBudgetExceeded.
-	self assert: record outputBudgetExplanation isNotEmpty.
+	self denyEmpty: record outputBudgetExplanation.
 	self assert: record isTraceWorthy.
 	self assert: state traceRecords asArray equals: { record }.
 	self assert: record outputSnapshot isNotNil.
@@ -276,7 +276,7 @@ MCPLocalObservabilityBackendTest >> testMCPRecordsToolCallsWhenObservabilityIsEn
 		self assert: record inputSnapshot isNil.
 		self assert: record outputSnapshot isNil.
 		self assert: record inputObject isNil.
-		self assert: mcp observabilityLogs isNotEmpty.
+		self denyEmpty: mcp observabilityLogs.
 		self assert: mcp observability logFileReference exists.
 		self assert: mcp observability metricsFileReference exists ] ensure: [ directory exists ifTrue: [ directory deleteAll ] ]
 ]
@@ -292,8 +292,8 @@ MCPLocalObservabilityBackendTest >> testMCPTestToolsDoNotRecordObservability [
 
 	self deny: (result at: #isError ifAbsent: [ false ]).
 	self assert: mcp observability totalCallCount equals: 0.
-	self assert: mcp observabilityMetrics isEmpty.
-	self assert: mcp observability recentCallRecords isEmpty
+	self assertEmpty: mcp observabilityMetrics.
+	self assertEmpty: mcp observability recentCallRecords
 ]
 
 { #category : 'tests' }
@@ -338,8 +338,8 @@ MCPLocalObservabilityBackendTest >> testOutlierExplanationUsesPriorAverage [
 	state := MCPLocalObservabilityBackend new.
 	self assert:
 		((state outlierExplanationForDurationMilliseconds: 400 stats: (self statsOfThreeCallsLasting: 100)) beginsWith: '400 ms is').
-	self assert: (state outlierExplanationForDurationMilliseconds: 280 stats: (self statsOfThreeCallsLasting: 100)) isEmpty.
-	self assert: (state outlierExplanationForDurationMilliseconds: 200 stats: (self statsOfThreeCallsLasting: 50)) isEmpty
+	self assertEmpty: (state outlierExplanationForDurationMilliseconds: 280 stats: (self statsOfThreeCallsLasting: 100)).
+	self assertEmpty: (state outlierExplanationForDurationMilliseconds: 200 stats: (self statsOfThreeCallsLasting: 50))
 ]
 
 { #category : 'tests' }
@@ -361,7 +361,7 @@ MCPLocalObservabilityBackendTest >> testRecordsErrorCall [
 	self assert: (recentCall outputSnapshot at: #errorClass) equals: 'Error'.
 	self assert: recentCall inputObject isNil.
 	self assert: (state logs anySatisfy: [ :each | each message includesSubstring: 'Error tool method_compile #' ]).
-	self deny: (state logs anySatisfy: [ :each | each message includesSubstring: 'error tool method_compile #' ])
+	state logs do: [ :each | self deny: (each message includesSubstring: 'error tool method_compile #') ]
 ]
 
 { #category : 'tests' }
@@ -380,15 +380,15 @@ MCPLocalObservabilityBackendTest >> testRecordsOutputBudgetMetadata [
 	self assert: record inputByteCount equals: 0.
 	self assert: record approximateOutputTokenCount equals: record outputByteCount + 3 // 4.
 	self deny: record outputBudgetExceeded.
-	self assert: record outputBudgetExplanation isEmpty.
+	self assertEmpty: record outputBudgetExplanation.
 	self assert: record outputSnapshot isNil.
 	self assert: stats lastOutputBytes equals: record outputByteCount.
 	self assert: stats outputBudgetExceededCount equals: 0.
 	self assert: (recordData at: #outputBytes) equals: record outputByteCount.
 	self assert: (recordData at: #approximateOutputTokens) equals: record approximateOutputTokenCount.
 	self assert: (statsData at: #lastOutputBytes) equals: record outputByteCount.
-	self assert: (statsData at: #firstCallAt) isNotEmpty.
-	self assert: (statsData at: #lastCallAt) isNotEmpty
+	self denyEmpty: (statsData at: #firstCallAt).
+	self denyEmpty: (statsData at: #lastCallAt)
 ]
 
 { #category : 'tests' }
@@ -454,7 +454,7 @@ MCPLocalObservabilityBackendTest >> testRecordsSuccessfulCallMetricsAndLogs [
 	self assert: state recentCallRecords size equals: 1.
 	self assert: (state logs count: [ :each | each message includesSubstring: 'tool method_search #' ]) equals: 1.
 	self assert: (state logs anySatisfy: [ :each | each message includesSubstring: 'OK tool method_search #' ]).
-	self deny: (state logs anySatisfy: [ :each | each message includesSubstring: 'ok tool method_search #' ])
+	state logs do: [ :each | self deny: (each message includesSubstring: 'ok tool method_search #') ]
 ]
 
 { #category : 'tests' }

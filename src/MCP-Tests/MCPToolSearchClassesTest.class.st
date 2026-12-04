@@ -107,7 +107,7 @@ MCPToolSearchClassesTest >> testClassNamesReturnExactClassInfos [
 	self assert: (classes collect: [ :each | each at: #class ]) equals: {
 			self baseClassName.
 			self childClassName } asArray.
-	self assert: (classes allSatisfy: [ :each | each includesKey: #package ]).
+	classes do: [ :each | self assert: (each includesKey: #package) ].
 	self assert: (baseEntry at: #package) equals: self generatedPackageName.
 	self assert: (baseEntry at: #tag) equals: self generatedTagName.
 	self deny: (baseEntry includesKey: #instanceSlots).
@@ -194,12 +194,12 @@ MCPToolSearchClassesTest >> testMissingScopeEntriesAreNamedByTheirKey [
 					              (#superclassesOf -> #( 'Zzqxw' )).
 					              (#subclassesOf -> #( 'Zzqxw' )) }) } asDictionary).
 	self
-		assert: warnings asSet
-		equals:
+		assertCollection: warnings
+		hasSameElements:
 			#( 'Class Zzqxw does not exist, so scope.classes skipped it.' 'Transcript is a global variable, not a class, so scope.classes skipped it.'
 			   'Class Zzqxw does not exist, so scope.hierarchyOf skipped it.'
 			   'Class Zzqxw does not exist, so scope.superclassesOf skipped it.'
-			   'Class Zzqxw does not exist, so scope.subclassesOf skipped it.' ) asSet
+			   'Class Zzqxw does not exist, so scope.subclassesOf skipped it.' )
 ]
 
 { #category : 'tests' }
@@ -288,8 +288,8 @@ MCPToolSearchClassesTest >> testReturnsWarningsAndEmptyResultsWhenClassIsMissing
 	result := self callToolWith: { (self searchScope: { (#classes -> { self missingClassName }) }) } asDictionary.
 	data := self dataFrom: result.
 	warnings := self warningsFrom: result.
-	self assert: (data at: #classes) size equals: 0.
-	self assert: (data at: #classes) isEmpty.
+	self assertEmpty: (data at: #classes).
+	self assertEmpty: (data at: #classes).
 	self assert: warnings size equals: 1.
 	self assert: (warnings first includesSubstring: self missingClassName).
 	self assert: (warnings first includesSubstring: 'Did you mean:')
@@ -303,8 +303,8 @@ MCPToolSearchClassesTest >> testReturnsWarningsAndEmptyResultsWhenPackageIsMissi
 	data := self dataFrom: result.
 	warnings := self warningsFrom: result.
 	self deny: ((self structuredContentFrom: result) includesKey: #error).
-	self assert: (data at: #classes) size equals: 0.
-	self assert: (data at: #classes) isEmpty.
+	self assertEmpty: (data at: #classes).
+	self assertEmpty: (data at: #classes).
 	self assert: warnings size equals: 1.
 	self assert: (warnings first includesSubstring: 'MCP-Definitely-Missing').
 	self assert: (warnings first includesSubstring: 'does not exist, so ').
@@ -343,7 +343,7 @@ MCPToolSearchClassesTest >> testRowsReachedByInheritanceSayWhatTheyInheritFrom [
 			(self childClassName -> self baseClassName) }.
 	rows := (self dataFrom: (self callToolWith: { (#query -> self fixturePrefix) } asDictionary)) at: #classes.
 	self assert: rows size equals: 3.
-	self deny: (rows anySatisfy: [ :each | each includesKey: #superclass ])
+	rows do: [ :each | self deny: (each includesKey: #superclass) ]
 ]
 
 { #category : 'tests' }
@@ -360,13 +360,13 @@ MCPToolSearchClassesTest >> testScopeEntriesWrittenWithTheirSideSelectTheirClass
 
 	| result |
 	result := self callToolWith: { (self searchScope: { (#classes -> { (self baseClassName , ' class') }) }) } asDictionary.
-	self assert: (self warningsFrom: result) isEmpty.
+	self assertEmpty: (self warningsFrom: result).
 	self assert: (((self dataFrom: result) at: #classes) collect: [ :each | each at: #class ]) equals: { self baseClassName }.
 	self assert: (self summaryFrom: result) equals: '1 class in ' , self baseClassName , '.'.
 	result := self callToolWith: {
 			          (self searchScope: { (#hierarchyOf -> { (self childClassName , ' class') }) }).
 			          (#query -> self fixturePrefix) } asDictionary.
-	self assert: (self warningsFrom: result) isEmpty.
+	self assertEmpty: (self warningsFrom: result).
 	self assert: (((self dataFrom: result) at: #classes) collect: [ :each | each at: #class ]) equals: {
 			self baseClassName.
 			self childClassName.

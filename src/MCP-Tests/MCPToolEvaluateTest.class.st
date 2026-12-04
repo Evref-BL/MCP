@@ -715,7 +715,7 @@ MCPToolEvaluateTest >> testEvaluateReturnsRuntimeFailureInformation [
 	self assert: ((error at: #message) includesSubstring: 'boom').
 	self assert: (error includesKey: #signalerContext).
 	self assert: stackTrace class equals: Array.
-	self deny: stackTrace isEmpty.
+	self denyEmpty: stackTrace.
 	self assert: (stackTrace first beginsWith: (error at: #signalerContext))
 ]
 
@@ -823,8 +823,8 @@ MCPToolEvaluateTest >> testEvaluateStackTraceStopsAtTheEvaluatedCode [
 		         (self callToolNamed: 'evaluate' withArguments: { (#code -> '#( 1 2 3 ) do: [ :each | each frobnicate ]') } asDictionary).
 	stackTrace := error at: #stackTrace.
 	self assert: stackTrace last equals: 'UndefinedObject>>DoIt'.
-	self deny: (stackTrace anySatisfy: [ :each | each includesSubstring: 'MCP' ]).
-	self deny: (stackTrace anySatisfy: [ :each | each includesSubstring: 'OpalCompiler' ])
+	stackTrace do: [ :each | self deny: (each includesSubstring: 'MCP') ].
+	stackTrace do: [ :each | self deny: (each includesSubstring: 'OpalCompiler') ]
 ]
 
 { #category : 'tests' }

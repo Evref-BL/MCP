@@ -75,9 +75,11 @@ MCPCompletionTest >> testCompletingAnArgumentNobodyCompletesAnswersNothing [
 	| completion |
 	completion := (self serverWithCompletableReferences
 		               rpcCompletionComplete: self promptReference
-		               argument: { (#name -> 'who') . (#value -> '') } asDictionary
+		               argument: {
+				               (#name -> 'who').
+				               (#value -> '') } asDictionary
 		               context: nil) at: #completion.
-	self assert: (completion at: #values) isEmpty.
+	self assertEmpty: (completion at: #values).
 	self assert: (completion at: #total) equals: 0
 ]
 

@@ -66,7 +66,7 @@ MCPUserInterfaceToolTest >> testCaptureScreenPackagesTheFormAsImageContent [
 	self assert: (data at: #width) equals: 2.
 	self assert: (data at: #height) equals: 3.
 	self assert: imageContent mimeType equals: 'image/png'.
-	self assert: imageContent data isNotEmpty.
+	self denyEmpty: imageContent data.
 	self assert: (imageJSON at: #type) equals: 'image'.
 	self assert: (imageJSON at: #mimeType) equals: 'image/png'
 ]

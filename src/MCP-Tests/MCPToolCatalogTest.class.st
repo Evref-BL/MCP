@@ -87,8 +87,8 @@ MCPToolCatalogTest >> testCallToolInvokesDiscoverableToolAfterStaticConfiguratio
 			          (#name -> 'package_search').
 			          (#arguments -> { (#query -> 'MCP') } asDictionary) } asDictionary.
 	data := self dataFrom: result.
-	self assert: (data at: #packages) isNotEmpty.
-	self assert: ((data at: #packages) allSatisfy: [ :each | (each at: #package) includesSubstring: 'MCP' ])
+	self denyEmpty: (data at: #packages).
+	(data at: #packages) do: [ :each | self assert: ((each at: #package) includesSubstring: 'MCP') ]
 ]
 
 { #category : 'tests' }
@@ -99,8 +99,8 @@ MCPToolCatalogTest >> testCallToolInvokesTargetToolThroughServerPath [
 			          (#name -> 'package_search').
 			          (#arguments -> { (#query -> 'MCP') } asDictionary) } asDictionary.
 	data := self dataFrom: result.
-	self assert: (data at: #packages) isNotEmpty.
-	self assert: ((data at: #packages) allSatisfy: [ :each | (each at: #package) includesSubstring: 'MCP' ])
+	self denyEmpty: (data at: #packages).
+	(data at: #packages) do: [ :each | self assert: ((each at: #package) includesSubstring: 'MCP') ]
 ]
 
 { #category : 'tests' }
@@ -126,7 +126,7 @@ MCPToolCatalogTest >> testCatalogToolsUseOwningRegistry [
 	#( 'tool_search' 'tool_get' ) do: [ :toolName |
 			| tool |
 			tool := registry toolNamed: toolName ifAbsent: [ self fail ].
-			self assert: tool toolRegistry == registry ]
+			self assert: tool toolRegistry identicalTo: registry ]
 ]
 
 { #category : 'tests' }
@@ -136,13 +136,13 @@ MCPToolCatalogTest >> testGetToolReturnsSchemaForCatalogTool [
 	result := self callToolNamed: 'tool_get' withArguments: { (#name -> 'repository_create') } asDictionary.
 	contract := (self dataFrom: result) at: #tool.
 	self assert: (contract at: #name) equals: 'repository_create'.
-	self assert: contract keys asSet equals: #( name description group exposure annotations keywords inputSchema ) asSet.
+	self assertCollection: contract keys hasSameElements: #( name description group exposure annotations keywords inputSchema ).
 	self assert: (contract at: #group) equals: 'repositories'.
 	self assert: (contract at: #exposure) equals: 'discoverable'.
 	self deny: ((contract at: #annotations) includesKey: #readOnlyHint).
 	self assert: ((contract at: #keywords) includes: 'repo').
 	inputProperties := ((contract at: #inputSchema) at: #properties) keys.
-	self assert: inputProperties asSet equals: #( 'repository' 'location' 'packages' 'subdirectory' ) asSet.
+	self assertCollection: inputProperties hasSameElements: #( 'repository' 'location' 'packages' 'subdirectory' ).
 	self assert: ((contract at: #inputSchema) at: #required) asArray equals: #( 'repository' ).
 	getToolPropertyNames := MCPToolGetTool new inputSchema properties collect: [ :each | each name ].
 	self assert: getToolPropertyNames equals: #( 'name' )
@@ -203,7 +203,7 @@ MCPToolCatalogTest >> testSearchToolsAnswersCatalogOverviewWhenNothingMatches [
 	| result summary |
 	result := self callToolNamed: 'tool_search' withArguments: { (#query -> 'frobnicate the widget') } asDictionary.
 	summary := self summaryFrom: result.
-	self assert: ((self dataFrom: result) at: #tools) isEmpty.
+	self assertEmpty: ((self dataFrom: result) at: #tools).
 	self assert: (summary beginsWith: 'No tool matched. ').
 	self assert: (summary includesSubstring: ' tools in ').
 	self assert: (summary includesSubstring: 'classes ')
@@ -215,7 +215,7 @@ MCPToolCatalogTest >> testSearchToolsAnswersCatalogOverviewWithoutQuery [
 	| result summary |
 	result := self callToolNamed: 'tool_search' withArguments: Dictionary new.
 	summary := self summaryFrom: result.
-	self assert: ((self dataFrom: result) at: #tools) isEmpty.
+	self assertEmpty: ((self dataFrom: result) at: #tools).
 	self assert: (summary includesSubstring: self toolRegistry tools size asString , ' tools in ').
 	self assert: (summary includesSubstring: 'classes ')
 ]
@@ -247,15 +247,15 @@ MCPToolCatalogTest >> testSearchToolsKeywordsAreSingleSearchTerms [
 	| evaluateTool searchTool |
 	searchTool := MCPToolSearchTools new.
 	evaluateTool := MCPToolEvaluate new.
-	self assert: searchTool keywords asSet equals: #( 'tool' 'tools' 'catalog' 'search' ) asSet.
-	self assert: evaluateTool keywords asSet equals: #( 'evaluate' 'runtime' 'expression' 'smalltalk' 'code' ) asSet
+	self assertCollection: searchTool keywords hasSameElements: #( 'tool' 'tools' 'catalog' 'search' ).
+	self assertCollection: evaluateTool keywords hasSameElements: #( 'evaluate' 'runtime' 'expression' 'smalltalk' 'code' )
 ]
 
 { #category : 'tests' }
 MCPToolCatalogTest >> testSearchToolsLetDescriptionsRefineRankingWithoutAdmittingTools [
 	"'the' appears in most descriptions, so a word found only there must not turn a tool into a result, but it still ranks a tool that already matches."
 
-	self assert: (self searchedToolNamesFor: 'frobnicate the widget') isEmpty.
+	self assertEmpty: (self searchedToolNamesFor: 'frobnicate the widget').
 	self assert: (self searchedToolNamesFor: 'rename a method everywhere') first equals: 'method_update'
 ]
 
@@ -339,7 +339,7 @@ MCPToolCatalogTest >> testSearchToolsReturnsDiscoverableMetadata [
 	self assert: (names includes: 'repository_reload').
 	self deny: (names includes: 'class_search').
 	createRepositoryMetadata := tools detect: [ :each | (each at: #name) = 'repository_create' ].
-	self assert: createRepositoryMetadata keys asSet equals: #( name description exposure arguments requiredArguments ) asSet.
+	self assertCollection: createRepositoryMetadata keys hasSameElements: #( name description exposure arguments requiredArguments ).
 	self assert: (createRepositoryMetadata at: #exposure) equals: 'discoverable'
 ]
 
@@ -398,7 +398,7 @@ MCPToolCatalogTest >> testToolGetTextCarriesOnlyWhatACallNeeds [
 	#( '  annotations:' '  exposure:' '  group:' '  keywords:' ) do: [ :label |
 		self deny: (lines anySatisfy: [ :each | each beginsWith: label ]) description: label ].
 	contract := (self dataFrom: result) at: #tool.
-	self assert: contract keys asSet equals: #( name description group exposure annotations keywords inputSchema ) asSet.
+	self assertCollection: contract keys hasSameElements: #( name description group exposure annotations keywords inputSchema ).
 	result := self callToolNamed: 'tool_get' withArguments: { (#name -> 'class_search') } asDictionary.
 	lines := (self textFrom: result) lines.
 	self assert: lines first equals: 'Tool class_search.'.

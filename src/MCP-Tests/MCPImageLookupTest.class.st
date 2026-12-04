@@ -139,7 +139,7 @@ MCPImageLookupTest >> testAMisspeltNameSuggestsNamesOfItsKind [
 	suggestions := error structuredDetails at: #suggestions.
 	self assert: (error messageText beginsWith: 'Class MCPToolGetMethodTestTargt does not exist. Did you mean: ').
 	self assert: (suggestions includes: 'MCPToolGetMethodTestTarget').
-	self assert: (suggestions allSatisfy: [ :each | each isString ]).
+	suggestions do: [ :each | self assert: each isString ].
 	error := self capture: [ MCPImageLookup classNamed: 'TMCPToolMethodSearchFixtur' ].
 	self assert: ((error structuredDetails at: #suggestions) includes: 'TMCPToolMethodSearchFixture').
 	error := self capture: [ MCPImageLookup traitNamed: 'TMCPToolMethodSearchFixtur' details: #(  ) ].
@@ -147,7 +147,7 @@ MCPImageLookupTest >> testAMisspeltNameSuggestsNamesOfItsKind [
 	self assert: error errorCode equals: #TraitNotFound.
 	self assert:
 		(error messageText beginsWith: 'Trait TMCPToolMethodSearchFixtur does not exist. Did you mean: TMCPToolMethodSearchFixture').
-	self assert: (suggestions allSatisfy: [ :each | (self class environment classNamed: each) isTrait ])
+	suggestions do: [ :each | self assert: (self class environment classNamed: each) isTrait ]
 ]
 
 { #category : 'tests' }
@@ -173,7 +173,7 @@ MCPImageLookupTest >> testANameNothingResemblesIsMissing [
 			self assert: error errorCode equals: #ClassNotFound.
 			self assert: error messageText equals: 'Class Zzqxw does not exist.'.
 			self assert: (details at: #class) equals: 'Zzqxw'.
-			self assert: (details at: #suggestions) isEmpty.
+			self assertEmpty: (details at: #suggestions).
 			self deny: (details includesKey: #scope) ]
 ]
 
@@ -296,7 +296,7 @@ MCPImageLookupTest >> testEachRoleAnswersItsCodeUnderItsKey [
 			details := error structuredDetails.
 			self assert: error errorCode equals: each second.
 			self assert: (details at: each third) equals: 'Zzqxw'.
-			self assert: (details at: #suggestions) isEmpty.
+			self assertEmpty: (details at: #suggestions).
 			self deny: (details includesKey: #scope) ]
 ]
 

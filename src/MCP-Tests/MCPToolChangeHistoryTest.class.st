@@ -232,7 +232,7 @@ MCPToolChangeHistoryTest >> testApplySaysWhichSelectedEntriesChangeNothing [
 						          additionIndex.
 						          modificationIndex }) } asDictionary).
 			reasons := (data at: #selectedEntries) collect: [ :each | (each at: #index) -> (each at: #changesNothing) ] as: Dictionary.
-			self assert: (data at: #changes) isEmpty.
+			self assertEmpty: (data at: #changes).
 			self
 				assert: (reasons at: additionIndex)
 				equals: (String streamContents: [ :stream | stream << 'overridden by entry ' << modificationIndex printString ]).
@@ -270,7 +270,7 @@ MCPToolChangeHistoryTest >> testChangeHistoryToolsAreDiscoverableWithExpectedMet
 			tool := self toolRegistry toolNamed: toolName ifAbsent: [ self fail: 'Missing tool ' , toolName ].
 			self assert: tool defaultExposure equals: 'discoverable'.
 			metadata := metadataByName at: toolName.
-			self assert: metadata keys asSet equals: #( name description exposure arguments requiredArguments ) asSet.
+			self assertCollection: metadata keys hasSameElements: #( name description exposure arguments requiredArguments ).
 			self assert: (metadata at: #exposure) equals: 'discoverable' ]
 ]
 
@@ -365,13 +365,14 @@ MCPToolChangeHistoryTest >> testListEntriesOfOneClass [
 				class addInstVarNamed: 'rescuedState'.
 				EpMonitor current sessionStore flush.
 				entries := self entriesListedFor: { (#class -> class name asString) }.
-				self assert: (entries allSatisfy: [ :each | (each at: #behavior) = class name asString ]).
-				self assert:
-					((entries collect: [ :each | (each at: #eventClass) -> (each at: #side ifAbsent: [ 'instance' ]) ] as: Set) includesAll: {
-							 ('EpMethodAddition' -> 'instance').
-							 ('EpMethodAddition' -> 'class').
-							 ('EpBehaviorCommentChange' -> 'instance').
-							 ('EpClassModification' -> 'instance') }).
+				entries do: [ :each | self assert: (each at: #behavior) equals: class name asString ].
+				self
+					assertCollection: (entries collect: [ :each | (each at: #eventClass) -> (each at: #side ifAbsent: [ 'instance' ]) ] as: Set)
+					includesAll: {
+							('EpMethodAddition' -> 'instance').
+							('EpMethodAddition' -> 'class').
+							('EpBehaviorCommentChange' -> 'instance').
+							('EpClassModification' -> 'instance') }.
 				self assert: (self entriesListedFor: { (#class -> (class name asString , ' class')) }) equals: entries ] ensure: [
 				self removeClassNamed: otherClassName ] ]
 ]
@@ -421,7 +422,7 @@ MCPToolChangeHistoryTest >> testListEntriesReturnsGranularCodeChangeData [
 			data := self dataFrom: result.
 			entries := data at: #entries.
 			self deny: (result at: #isError ifAbsent: [ false ]).
-			self assert: entries isNotEmpty.
+			self denyEmpty: entries.
 			firstEntry := entries first.
 			self assert: (firstEntry includesKey: #index).
 			self assert: (firstEntry includesKey: #eventClass).
@@ -488,10 +489,10 @@ MCPToolChangeHistoryTest >> testListFilesReturnsCurrentHistoryFile [
 	data := self dataFrom: result.
 	files := data at: #files.
 	allowedFileKeys := #( file exists fileSize modificationTime isCurrent ) asSet.
-	self assert: files isNotEmpty.
+	self denyEmpty: files.
 	self assert: (files anySatisfy: [ :each | each at: #isCurrent ifAbsent: [ false ] ]).
-	self assert:
-		(files allSatisfy: [ :each | (each includesKey: #file) and: [ each keys allSatisfy: [ :key | allowedFileKeys includes: key ] ] ])
+	files do: [ :each |
+		self assert: ((each includesKey: #file) and: [ each keys allSatisfy: [ :key | allowedFileKeys includes: key ] ]) ]
 ]
 
 { #category : 'tests' }
@@ -504,7 +505,7 @@ MCPToolChangeHistoryTest >> testListFilesSupportsDirectoryPath [
 	data := self dataFrom: result.
 	files := data at: #files.
 	self deny: (data includesKey: #action).
-	self assert: files isNotEmpty.
+	self denyEmpty: files.
 	self assert: (files anySatisfy: [ :each | each at: #isCurrent ifAbsent: [ false ] ])
 ]
 

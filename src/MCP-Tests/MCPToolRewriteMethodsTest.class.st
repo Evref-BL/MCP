@@ -297,7 +297,7 @@ MCPToolRewriteMethodsTest >> testNamingARuleClassBringsEveryOneOfItsRewrites [
 	self
 		assert: (changes collect: [ :each | each at: #selector ] as: Set)
 		equals: (Set with: 'foundTarget:' with: 'foundOrNoneTarget:').
-	self assert: (changes allSatisfy: [ :each | (each at: #newSource) includesSubstring: 'ifFound:' ])
+	changes do: [ :each | self assert: ((each at: #newSource) includesSubstring: 'ifFound:') ]
 ]
 
 { #category : 'tests' }
@@ -616,9 +616,9 @@ MCPToolRewriteMethodsTest >> testRulesApplyUntilNothingMatches [
 	source := self sourceForSelector: #chainTarget:with:with:.
 	self deny: (source includesSubstring: ' , ').
 	self assert: (source allRangesOfSubstring: 'streamContents:') size equals: 1.
-	self assert:
-		(((source substrings: '<<') collect: [ :each | each trimBoth ]) includesAll:
-			 #( '''one ''' 'a' ''' two ''' 'b' ''' three ''' 'c' ))
+	self
+		assertCollection: ((source substrings: '<<') collect: [ :each | each trimBoth ])
+		includesAll: #( '''one ''' 'a' ''' two ''' 'b' ''' three ''' 'c' )
 ]
 
 { #category : 'tests' }
@@ -647,16 +647,16 @@ MCPToolRewriteMethodsTest >> testSchemaAdvertisesRewriteContract [
 	scopePropertyNames := (scopeProperty extraProperties at: #properties) collect: [ :each | each name ].
 
 	self assert: tool name equals: 'method_rewrite'.
-	self assert: tool inputSchema required asSet equals: #( 'scope' ) asSet.
+	self assertCollection: tool inputSchema required hasSameElements: #( 'scope' ).
 	self assert: (tool description includesSubstring: 'Smalltalk AST pattern syntax').
 	self assert: (tool description includesSubstring: 'not regex').
 	self assert: (rulesProperty extraProperties at: #minItems) equals: 1.
 	self assert: (matchProperty extraProperties at: #minLength) equals: 1.
 	self assert: (replacementProperty extraProperties at: #minLength) equals: 1.
-	self assert: propertyNames asSet equals: #( 'rules' 'ruleClasses' 'confirm' 'scope' ) asSet.
+	self assertCollection: propertyNames hasSameElements: #( 'rules' 'ruleClasses' 'confirm' 'scope' ).
 	self
-		assert: scopePropertyNames asSet
-		equals: #( 'packages' 'classes' 'subclassesOf' 'superclassesOf' 'hierarchyOf' 'side' ) asSet.
+		assertCollection: scopePropertyNames
+		hasSameElements: #( 'packages' 'classes' 'subclassesOf' 'superclassesOf' 'hierarchyOf' 'side' ).
 	self assert: (ruleProperties includes: 'match').
 	self assert: (ruleProperties includes: 'replacement').
 	self assert: (ruleProperties includes: 'isForMethod')

@@ -54,7 +54,7 @@ MCPSearchingClientTest >> testALegacyClientIsTheLastToInitialize [
 	server onInitialize: '2025-06-18' clientInfo: (self clientNamed: 'codex-mcp-client' version: '0.155.0').
 	listed := (server rpcToolsList at: #tools) collect: [ :each | each at: #name ].
 	self denyEmpty: listed.
-	self deny: (listed includesAny: self catalogToolNames).
+	self denyCollection: listed includesAny: self catalogToolNames.
 	self assert: (listed includes: 'repository_search')
 ]
 
@@ -87,7 +87,7 @@ MCPSearchingClientTest >> testAModernRequestNamesItsOwnClient [
 	server := self mcpWithoutObservabilityExport.
 	server onInitialize: '2025-06-18' clientInfo: (self clientNamed: 'claude-code' version: '2.1.334').
 	listed := self as: 'opencode' version: '2.2.7' do: [ (server rpcToolsList at: #tools) collect: [ :each | each at: #name ] ].
-	self assert: (listed includesAll: self catalogToolNames).
+	self assertCollection: listed includesAll: self catalogToolNames.
 	self deny: (listed includes: 'repository_search')
 ]
 
@@ -98,8 +98,8 @@ MCPSearchingClientTest >> testAServerConfiguredInCodeKeepsItsTools [
 	registry := MCPToolRegistry default.
 	registry advertiseTools: #( 'class_get' 'tool_search' ).
 	self
-		assert: (self as: 'claude-code' version: '2.1.334' do: [ registry advertisedToolNames ]) asSet
-		equals: #( 'class_get' 'tool_search' ) asSet
+		assertCollection: (self as: 'claude-code' version: '2.1.334' do: [ registry advertisedToolNames ])
+		hasSameElements: #( 'class_get' 'tool_search' )
 ]
 
 { #category : 'tests' }
@@ -125,7 +125,7 @@ MCPSearchingClientTest >> testInstructionsNameOnlyWhatTheClientIsShown [
 			instructions := server discoveryInstructions.
 			named := (instructions substrings: ' ,.;:()') select: [ :each | each includes: $_ ].
 			self denyEmpty: named.
-			self deny: (named includesAny: self catalogToolNames).
+			self denyCollection: named includesAny: self catalogToolNames.
 			self assertEmpty: (named reject: [ :each | server advertisedToolNames includes: each ]) ]
 ]
 
@@ -136,7 +136,7 @@ MCPSearchingClientTest >> testOtherClientsKeepTheDefaults [
 	| registry defaults |
 	registry := MCPToolRegistry default.
 	defaults := registry advertisedToolNames.
-	self assert: (defaults includesAll: self catalogToolNames).
+	self assertCollection: defaults includesAll: self catalogToolNames.
 	self assert: defaults size < registry toolNames size.
 	#( 'opencode' 'plexus' 'some-client' ) do: [ :each |
 		self assert: (self as: each version: '1.0.0' do: [ registry advertisedToolNames ]) equals: defaults ]

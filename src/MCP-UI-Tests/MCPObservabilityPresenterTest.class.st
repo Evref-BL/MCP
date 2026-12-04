@@ -64,7 +64,7 @@ MCPObservabilityPresenterTest >> testASelectionSurvivesARefreshAndIsForgottenOnc
 	self assert: (self tableNamed: #tracesTable of: presenter) items size equals: 1.
 
 	presenter clearObservability.
-	self assert: (self tableNamed: #tracesTable of: presenter) items isEmpty.
+	self assertEmpty: (self tableNamed: #tracesTable of: presenter) items.
 	self assert: (presenter instVarNamed: #tracesLabel) label equals: 'Traces (0)'
 ]
 
@@ -171,7 +171,7 @@ MCPObservabilityPresenterTest >> testSelectingAMetricFiltersTheTracesAndLogsToIt
 	metrics selectItem: (metrics items detect: [ :stats | stats toolName = 'a' ]).
 
 	self assert: (self tableNamed: #tracesTable of: presenter) items size equals: 2.
-	self assert: ((self tableNamed: #tracesTable of: presenter) items allSatisfy: [ :record | record toolName = 'a' ]).
+	(self tableNamed: #tracesTable of: presenter) items do: [ :record | self assert: record toolName equals: 'a' ].
 	self assert: (self tableNamed: #logsTable of: presenter) items size equals: 2.
 	self assert: (self tableNamed: #metricsTable of: presenter) items size equals: 2.
 	self assert: (presenter instVarNamed: #tracesLabel) label equals: 'Traces (2 of 3) - tool a'.

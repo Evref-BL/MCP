@@ -953,7 +953,7 @@ MCPToolRunTestsTest >> testRunTestsDeduplicatesUnrunCasesAcrossSelections [
 			          (#methods -> { failureReference }).
 			          (#timeoutSeconds -> 0) } asDictionary.
 	data := self dataFrom: result.
-	self assert: (data at: #timedOut) equals: true.
+	self assert: (data at: #timedOut).
 	self assert: (data at: #runCount) equals: 0.
 	self assert: (data at: #passedCount) equals: 0.
 	self assert: ((data at: #notRun) at: #classes) equals: { fixtureClassName }.
@@ -970,9 +970,9 @@ MCPToolRunTestsTest >> testRunTestsHasAccurateNameAndSchema [
 	| inputPropertyNames tool |
 	tool := MCPToolRunTests new.
 	self assert: tool name equals: 'test_run'.
-	self assert: (tool inputSchema required ifNil: [ #(  ) ]) isEmpty.
+	self assertEmpty: (tool inputSchema required ifNil: [ #(  ) ]).
 	inputPropertyNames := tool inputSchema properties collect: [ :each | each name ].
-	self assert: inputPropertyNames asSet equals: #( 'packages' 'classes' 'methods' 'timeoutSeconds' ) asSet
+	self assertCollection: inputPropertyNames hasSameElements: #( 'packages' 'classes' 'methods' 'timeoutSeconds' )
 ]
 
 { #category : 'tests' }
@@ -991,8 +991,8 @@ MCPToolRunTestsTest >> testRunTestsKeepsPackagesAsPackageSelections [
 	self assert: selections first testMethodName equals: nil.
 	command validateSelections.
 	testCases := command testCasesFor: selections first.
-	self assert: testCases isNotEmpty.
-	self assert: (testCases noneSatisfy: [ :each | each class isAbstract ])
+	self denyEmpty: testCases.
+	testCases do: [ :each | self deny: each class isAbstract ]
 ]
 
 { #category : 'tests' }

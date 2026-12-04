@@ -199,7 +199,7 @@ MCPProtocolEraTest >> testDiscoverCarriesVersionsCapabilitiesAndIdentity [
 	self assert: (result at: #supportedVersions) equals: MCP supportedProtocolVersions.
 	self assert: ((result at: #capabilities) includesKey: #tools).
 	self assert: ((result at: #_meta) at: 'io.modelcontextprotocol/serverInfo') isNotNil.
-	self deny: (result at: #instructions) isEmpty
+	self denyEmpty: (result at: #instructions)
 ]
 
 { #category : 'tests' }

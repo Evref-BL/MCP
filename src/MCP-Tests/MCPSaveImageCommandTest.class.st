@@ -25,7 +25,7 @@ MCPSaveImageCommandTest >> testASaveRestartsWhatItStopped [
 	command execute.
 	self assert: command failure isNil.
 	self assert: command snapshotPriority equals: Processor timingPriority - 1.
-	self assert: command startupActionsStarting equals: false
+	self deny: command startupActionsStarting
 ]
 
 { #category : 'tests' }
@@ -35,7 +35,7 @@ MCPSaveImageCommandTest >> testASaveThatFailedKeepsItsErrorAndRestartsWhatItStop
 	command failWith: (Error new messageText: 'Unknown Error while executing snapshot primitive').
 	command execute.
 	self assert: command failure messageText equals: 'Unknown Error while executing snapshot primitive'.
-	self assert: command startupActionsStarting equals: false
+	self deny: command startupActionsStarting
 ]
 
 { #category : 'tests' }
@@ -44,7 +44,7 @@ MCPSaveImageCommandTest >> testASnapshotThatEndsItsProcessDoesNotLeaveItsCallerW
 	command endItsProcess.
 	command execute.
 	self assert: command failure isNil.
-	self assert: command startupActionsStarting equals: false
+	self deny: command startupActionsStarting
 ]
 
 { #category : 'tests' }
@@ -53,5 +53,5 @@ MCPSaveImageCommandTest >> testAnImageStartedFromTheFileIsToldItStarts [
 
 	command startANewSession.
 	command execute.
-	self assert: command startupActionsStarting equals: true
+	self assert: command startupActionsStarting
 ]

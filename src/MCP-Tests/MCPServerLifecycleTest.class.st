@@ -359,7 +359,7 @@ MCPServerLifecycleTest >> testSocketSafeServerSurvivesRepeatedStartStopCycles [
 				server stop: false.
 				self deny: server isRunning.
 				self deny: server isListening.
-				self assert: server connections isEmpty ] ] ensure: [ server stop: false ]
+				self assertEmpty: server connections ] ] ensure: [ server stop: false ]
 ]
 
 { #category : 'tests' }
@@ -381,7 +381,7 @@ MCPServerLifecycleTest >> testStartOnPortAnswersTheServerAlreadyThere [
 		           yourself.
 	[
 		found := MCP startOnPort: running port.
-		self assert: found == running.
+		self assert: found identicalTo: running.
 		self assert: found isListening ] ensure: [ running stop ]
 ]
 
@@ -408,7 +408,7 @@ MCPServerLifecycleTest >> testStartOnPortStartsAServerItFindsStopped [
 	stopped stop.
 	[
 		found := MCP startOnPort: stopped port.
-		self assert: found == stopped.
+		self assert: found identicalTo: stopped.
 		self assert: found isRunning ] ensure: [ stopped stop ]
 ]
 
@@ -422,8 +422,8 @@ MCPServerLifecycleTest >> testStartOnPortZeroMakesANewServerEveryTime [
 	[
 		first := MCP startOnPort: 0.
 		second := MCP startOnPort: 0.
-		self deny: first == second.
-		self deny: first port = second port ] ensure: [
+		self deny: first identicalTo: second.
+		self deny: first port equals: second port ] ensure: [
 			self stopAndForget: first.
 			self stopAndForget: second ]
 ]
@@ -478,7 +478,7 @@ MCPServerLifecycleTest >> testStoppingServerClosesActiveConnections [
 		self assert: (self waitUntil: [ server connections isNotEmpty ] forMilliseconds: 3000).
 		server stop.
 		self deny: server isRunning.
-		self assert: server connections isEmpty ] ensure: [
+		self assertEmpty: server connections ] ensure: [
 			clientStream ifNotNil: [ clientStream close ].
 			server stop ]
 ]

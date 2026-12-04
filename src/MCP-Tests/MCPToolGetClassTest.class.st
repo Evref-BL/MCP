@@ -212,8 +212,8 @@ MCPToolGetClassTest >> testCountsOnlyTheMethodsTheClassDefines [
 	"A class using a trait gets the trait's methods, and its class side also holds what Pharo installs from TraitedClass; neither is in its file. A class whose file holds no method has no page after its definition."
 
 	| data result |
-	self assert: MCPToolMethodSearchTraitUser selectors isNotEmpty.
-	self assert: MCPToolMethodSearchTraitUser classSide selectors isNotEmpty.
+	self denyEmpty: MCPToolMethodSearchTraitUser selectors.
+	self denyEmpty: MCPToolMethodSearchTraitUser classSide selectors.
 	result := self callToolWith: { (#name -> MCPToolMethodSearchTraitUser name) } asDictionary.
 	data := self dataFrom: result.
 	self assert: (data at: #methods) equals: 0.
@@ -275,7 +275,7 @@ MCPToolGetClassTest >> testGetClassReturnsStructuredSuccess [
 	self assert: (data at: #class) equals: 'MCPToolGetMethodTestTarget'.
 	self assert: (data at: #methods) equals: 1.
 	self assert: (data at: #classMethods) equals: 1.
-	self assert: MCPToolGetMethodTestTarget classVarNames isNotEmpty.
+	self denyEmpty: MCPToolGetMethodTestTarget classVarNames.
 	MCPToolGetMethodTestTarget classVarNames do: [ :each | self assert: ((data at: #source) includesSubstring: each) ].
 	#( #superclass #sharedVariables #comment #superclasses #subclasses ) do: [ :each | self deny: (data includesKey: each) ]
 ]
@@ -486,7 +486,7 @@ MCPToolGetClassTest >> testToolRequiresNameInSchema [
 	| tool |
 	tool := MCPToolGetClass new.
 	self assert: tool name equals: 'class_get'.
-	self assert: tool inputSchema required asSet equals: #( 'name' ) asSet.
+	self assertCollection: tool inputSchema required hasSameElements: #( 'name' ).
 	self assert: ((tool inputSchema properties collect: [ :each | each name ]) includes: 'offset')
 ]
 

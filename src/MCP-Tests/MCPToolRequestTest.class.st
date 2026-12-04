@@ -231,5 +231,5 @@ MCPToolRequestTest >> testValidRequestProvidesTypedAccessors [
 	self assert: (request nonNegativeIntegerArgumentNamed: 'offset' default: 100) equals: 3.
 	self assert: (request stringCollectionArgumentNamed: 'packages' in: scope) equals: #( 'MCP' ).
 	self assert: (request stringArgumentNamed: 'missing') isNil.
-	self assert: (request booleanArgumentOrDefaultNamed: 'missing') equals: false
+	self deny: (request booleanArgumentOrDefaultNamed: 'missing')
 ]

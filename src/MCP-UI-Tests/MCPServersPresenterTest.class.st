@@ -110,7 +110,7 @@ MCPServersPresenterTest >> testClosingTheWindowLetsGoOfItsServers [
 		presenter := MCPServersPresenter new.
 		presenter open close.
 
-		self assert: presenter serversTable items isEmpty ] ensure: [ server stop ]
+		self assertEmpty: presenter serversTable items ] ensure: [ server stop ]
 ]
 
 { #category : 'tests' }

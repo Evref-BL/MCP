@@ -61,8 +61,8 @@ Foo class >> b [ ^ 2 ]
 	self assert: (MCPTonelMethodSource fromString: texts first) source equals: 'a
 	^ ''] '''.
 	self assert: (MCPTonelMethodSource fromString: texts second) classSide.
-	self assert: (MCPTonelMethodSource methodTextsIn: texts first) isEmpty.
-	self assert: (MCPTonelMethodSource methodTextsIn: 'a ^ 1') isEmpty
+	self assertEmpty: (MCPTonelMethodSource methodTextsIn: texts first).
+	self assertEmpty: (MCPTonelMethodSource methodTextsIn: 'a ^ 1')
 ]
 
 { #category : 'tests' }

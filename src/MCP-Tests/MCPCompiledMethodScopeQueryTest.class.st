@@ -31,7 +31,7 @@ MCPCompiledMethodScopeQueryTest >> testAClassWrittenWithItsSideSelectsTheClass [
 		         side: 'instance';
 		         yourself.
 	self assert: ((self methodIdentitiesFor: query methods) includes: 'MCPToolHierarchyTestChild>>hierarchyProbe').
-	self assert: query warnings isEmpty
+	self assertEmpty: query warnings
 ]
 
 { #category : 'tests' }
@@ -60,7 +60,7 @@ MCPCompiledMethodScopeQueryTest >> testAMissingClassIsNamedByItsScopeKey [
 			| query |
 			query := MCPCompiledMethodScopeQuery new.
 			query perform: each key with: #( 'Zzqxw' ).
-			self assert: query methods isEmpty.
+			self assertEmpty: query methods.
 			self assert: query warnings asArray equals: { each value } ]
 ]
 
@@ -142,7 +142,8 @@ MCPCompiledMethodScopeQueryTest >> testItsDictionaryUsesTheSchemaKeys [
 		               subclassClassNames: #( 'B' );
 		               parentClassNames: #( 'C' );
 		               yourself) asDictionary.
-	self assert: dictionary keys asSet equals: #( #packages #classes #hierarchyOf #subclassesOf #superclassesOf #side ) asSet.
+	self assertCollection: dictionary keys hasSameElements: #( #packages #classes #hierarchyOf #subclassesOf #superclassesOf
+	   #side ).
 	self assert: (dictionary at: #hierarchyOf) equals: #( 'A' ).
 	self assert: (dictionary at: #subclassesOf) equals: #( 'B' ).
 	self assert: (dictionary at: #superclassesOf) equals: #( 'C' )
@@ -168,7 +169,7 @@ MCPCompiledMethodScopeQueryTest >> testPackageScopeReturnsEmptyMethodsAndWarning
 		         packageNames: #( 'MCP-Definitely-Missing' );
 		         side: 'instance';
 		         yourself.
-	self assert: query methods isEmpty.
+	self assertEmpty: query methods.
 	self assert: query warnings size equals: 1.
 	self assert: (query warnings first includesSubstring: 'MCP-Definitely-Missing')
 ]

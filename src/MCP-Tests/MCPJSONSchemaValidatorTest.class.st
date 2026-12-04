@@ -264,7 +264,9 @@ MCPJSONSchemaValidatorTest >> testCurrentToolInputSchemasAdvertiseGroupedSearchS
 		                         :each | each name ].
 	self assert: (classProperties collect: [ :each | each name ] as: Set) equals: #( 'scope' 'query' 'tag' 'offset' ) asSet.
 	self assert: (methodProperties collect: [ :each | each name ] as: Set) equals: #( 'scope' 'query' 'protocol' 'offset' ) asSet.
-	self assert: classScopeProperties asSet equals: #( 'classes' 'packages' 'superclassesOf' 'subclassesOf' 'hierarchyOf' ) asSet.
+	self
+		assertCollection: classScopeProperties
+		hasSameElements: #( 'classes' 'packages' 'superclassesOf' 'subclassesOf' 'hierarchyOf' ).
 	self assert: methodScopeProperties asSet equals: classScopeProperties asSet , #( 'side' ) asSet
 ]
 
@@ -376,7 +378,7 @@ MCPJSONSchemaValidatorTest >> testValidatesMinimumAndMaximum [
 			            (#type -> 'integer').
 			            (#minimum -> 0).
 			            (#maximum -> 100) } asDictionary) } asDictionary) } asDictionary.
-	self assert: (self violationsFor: { (#count -> 25) } asDictionary schema: schema) isEmpty.
+	self assertEmpty: (self violationsFor: { (#count -> 25) } asDictionary schema: schema).
 	violations := self violationsFor: { (#count -> -1) } asDictionary schema: schema.
 	self assert: (self keywordsFrom: violations) equals: #( 'minimum' ).
 	violations := self violationsFor: { (#count -> 101) } asDictionary schema: schema.

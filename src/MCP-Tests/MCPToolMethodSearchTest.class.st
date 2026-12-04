@@ -19,7 +19,7 @@ MCPToolMethodSearchTest >> testAGlobalThatIsNotAClassIsSkippedFromAScope [
 
 	| result |
 	result := self callToolWith: { (self searchScope: { (#classes -> #( 'Transcript' )) }) } asDictionary.
-	self assert: ((self dataFrom: result) at: #methods) isEmpty.
+	self assertEmpty: ((self dataFrom: result) at: #methods).
 	self
 		assert: (self warningsFrom: result)
 		equals: #( 'Transcript is a global variable, not a class, so scope.classes skipped it.' )
@@ -35,7 +35,7 @@ MCPToolMethodSearchTest >> testAHierarchyEntryWrittenWithItsSideSelectsItsHierar
 	sided := self callToolWith: {
 			         (self searchScope: { (#hierarchyOf -> #( 'MCPToolHierarchyTestMid class' )) }).
 			         (#query -> 'hierarchyProbe') } asDictionary.
-	self assert: (self warningsFrom: sided) isEmpty.
+	self assertEmpty: (self warningsFrom: sided).
 	self assert: ((self dataFrom: sided) at: #methods) equals: (plain at: #methods)
 ]
 
@@ -46,16 +46,16 @@ MCPToolMethodSearchTest >> testAScopeEntryWrittenWithItsSideSelectsItsClass [
 	| data result |
 	result := self callToolWith: { (self searchScope: { (#classes -> { (self targetClassName , ' class') }) }) } asDictionary.
 	data := self dataFrom: result.
-	self assert: (self warningsFrom: result) isEmpty.
+	self assertEmpty: (self warningsFrom: result).
 	self
 		assert: ((data at: #methods) collect: [ :each | each at: #selector ] as: Set)
 		equals: #( 'alphaNeedleSelector' 'betaHelper' 'classNeedleSelector' 'classUtility' 'gammaUtility' ) asSet.
 	result := self callToolWith:
 		          { (self searchScope: { (#classes -> { (self targetClassName , ' class') }) } side: 'class') } asDictionary.
 	data := self dataFrom: result.
-	self assert: (self warningsFrom: result) isEmpty.
-	self deny: (data at: #methods) isEmpty.
-	self assert: ((data at: #methods) allSatisfy: [ :each | (each at: #side) = 'class' ]).
+	self assertEmpty: (self warningsFrom: result).
+	self denyEmpty: (data at: #methods).
+	(data at: #methods) do: [ :each | self assert: (each at: #side) equals: 'class' ].
 	self entryForReference: self targetClassName , ' class>>classNeedleSelector' in: (data at: #methods)
 ]
 
@@ -95,7 +95,7 @@ MCPToolMethodSearchTest >> testCanFilterAcrossExplicitProtocolTarget [
 	data := self dataFrom: result.
 	selectors := (data at: #methods) collect: [ :each | each at: #selector ].
 	self assert: (data at: #methods) size equals: 2.
-	self assert: selectors asSet equals: #( 'betaHelper' 'classUtility' ) asSet
+	self assertCollection: selectors hasSameElements: #( 'betaHelper' 'classUtility' )
 ]
 
 { #category : 'tests' }
@@ -106,9 +106,9 @@ MCPToolMethodSearchTest >> testCanFilterPaginateAndIncludeSource [
 			          (self searchScope: { (#classes -> { self targetClassName }) } side: 'class').
 			          (#protocol -> 'meta') } asDictionary.
 	data := self dataFrom: result.
-	self assert: ((data at: #methods) allSatisfy: [ :each | (each at: #side ifAbsent: [ 'instance' ]) = 'class' ]).
-	self assert: ((data at: #methods) allSatisfy: [ :each | (each at: #protocol) includesSubstring: 'meta' ]).
-	self deny: ((data at: #methods) anySatisfy: [ :each | each includesKey: #source ])
+	(data at: #methods) do: [ :each | self assert: (each at: #side ifAbsent: [ 'instance' ]) equals: 'class' ].
+	(data at: #methods) do: [ :each | self assert: ((each at: #protocol) includesSubstring: 'meta') ].
+	(data at: #methods) do: [ :each | self deny: (each includesKey: #source) ]
 ]
 
 { #category : 'tests' }
@@ -133,7 +133,7 @@ MCPToolMethodSearchTest >> testClassNamesReturnMethodsForExactClasses [
 	self
 		assert: (methods collect: [ :each | each at: #selector ] as: Set)
 		equals: #( 'alphaNeedleSelector' 'betaHelper' 'classNeedleSelector' 'classUtility' 'gammaUtility' ) asSet.
-	self assert: (methods allSatisfy: [ :each | (each includesKey: #class) and: [ each includesKey: #package ] ]).
+	methods do: [ :each | self assert: ((each includesKey: #class) and: [ each includesKey: #package ]) ].
 	self entryForReference: self targetClassName , ' class>>classNeedleSelector' in: methods
 ]
 
@@ -146,7 +146,7 @@ MCPToolMethodSearchTest >> testClassScopeLeavesOutWhatTraitedClassInstalls [
 		            (self callToolWith:
 			             { (self searchScope: { (#classes -> { MCPToolMethodSearchTraitUser name }) } side: 'class') } asDictionary)) at:
 		           #methods.
-	self deny: (methods anySatisfy: [ :each | (each at: #trait ifAbsent: [ '' ]) = 'TraitedClass' ]).
+	methods do: [ :each | self deny: (each at: #trait ifAbsent: [ '' ]) equals: 'TraitedClass' ].
 	self assert: (self referencesOf: methods) equals: #( 'TMCPToolMethodSearchFixture class>>mcpTraitFixtureValue' )
 ]
 
@@ -171,8 +171,8 @@ MCPToolMethodSearchTest >> testDefaultFilterAppliesToSelectorOnly [
 			          (#query -> 'helpers') } asDictionary.
 	self deny: (result at: #isError ifAbsent: [ false ]).
 	data := self dataFrom: result.
-	self assert: (data at: #methods) size equals: 0.
-	self assert: (data at: #methods) isEmpty
+	self assertEmpty: (data at: #methods).
+	self assertEmpty: (data at: #methods)
 ]
 
 { #category : 'tests' }
@@ -195,7 +195,7 @@ MCPToolMethodSearchTest >> testImageScopeLeavesOutWhatTraitedClassInstalls [
 	methods := (self dataFrom: (self callToolWith: {
 				             (self searchScope: {  } side: 'class').
 				             (#query -> 'findOriginClassOf:') } asDictionary)) at: #methods.
-	self deny: (methods anySatisfy: [ :each | (each at: #trait ifAbsent: [ '' ]) = 'TraitedClass' ])
+	methods do: [ :each | self deny: (each at: #trait ifAbsent: [ '' ]) equals: 'TraitedClass' ]
 ]
 
 { #category : 'tests' }
@@ -240,12 +240,12 @@ MCPToolMethodSearchTest >> testMissingScopeEntriesAreNamedByTheirKey [
 					              (#subclassesOf -> #( 'Zzqxw' )).
 					              (#packages -> #( 'Zzqxw-Package' )) }) } asDictionary).
 	self
-		assert: warnings asSet
-		equals:
+		assertCollection: warnings
+		hasSameElements:
 			#( 'Class Zzqxw does not exist, so scope.classes skipped it.' 'Class Zzqxw does not exist, so scope.hierarchyOf skipped it.'
 			   'Class Zzqxw does not exist, so scope.superclassesOf skipped it.'
 			   'Class Zzqxw does not exist, so scope.subclassesOf skipped it.'
-			   'Package Zzqxw-Package does not exist, so scope.packages skipped it.' ) asSet
+			   'Package Zzqxw-Package does not exist, so scope.packages skipped it.' )
 ]
 
 { #category : 'tests' }
@@ -257,7 +257,7 @@ MCPToolMethodSearchTest >> testMultipleScopesAreUnioned [
 				           (#packages -> #( 'MCP-Tests-Resources-Extensions' )) }) } asDictionary.
 	data := self dataFrom: result.
 	methods := data at: #methods.
-	self assert: methods isNotEmpty.
+	self denyEmpty: methods.
 	self entryForReference: self targetClassName , '>>alphaNeedleSelector' in: methods.
 	self entryForReference: 'MCPToolMethodSearchReferenceTarget>>extensionProbe' in: methods
 ]
@@ -304,7 +304,7 @@ MCPToolMethodSearchTest >> testReturnsWarningsAndEmptyResultsWhenClassIsMissing 
 	result := self callToolWith: { (self searchScope: { (#classes -> #( 'MCPDefinitelyMissingMethodSearchClass' )) }) } asDictionary.
 	data := self dataFrom: result.
 	warnings := self warningsFrom: result.
-	self assert: (data at: #methods) isEmpty.
+	self assertEmpty: (data at: #methods).
 	self assert: warnings size equals: 1.
 	self assert: (warnings first includesSubstring: 'MCPDefinitelyMissingMethodSearchClass').
 	self assert: (warnings first includesSubstring: 'does not exist, so ').
@@ -318,7 +318,7 @@ MCPToolMethodSearchTest >> testReturnsWarningsAndEmptyResultsWhenPackageIsMissin
 	result := self callToolWith: { (self searchScope: { (#packages -> #( 'MCP-Definitely-Missing' )) }) } asDictionary.
 	warnings := self warningsFrom: result.
 	self deny: ((self structuredContentFrom: result) includesKey: #error).
-	self assert: ((self dataFrom: result) at: #methods) isEmpty.
+	self assertEmpty: ((self dataFrom: result) at: #methods).
 	self assert: warnings size equals: 1.
 	self assert: (warnings first includesSubstring: 'MCP-Definitely-Missing').
 	self assert: (warnings first includesSubstring: 'does not exist, so ').
@@ -384,7 +384,7 @@ MCPToolMethodSearchTest >> testToolDoesNotRequireArgumentsInSchema [
 	self assert: MCPToolSearchMethods new name equals: 'method_search'.
 	self assert: schema required equals: #(  ).
 	self assert: (schema properties collect: [ :each | each name ] as: Set) equals: #( 'scope' 'query' 'protocol' 'offset' ) asSet.
-	self assert: (scopeProperty extraProperties at: #additionalProperties) equals: false.
+	self deny: (scopeProperty extraProperties at: #additionalProperties).
 	self
 		assert: ((scopeProperty extraProperties at: #properties) collect: [ :each | each name ] as: Set)
 		equals: #( 'classes' 'packages' 'superclassesOf' 'subclassesOf' 'hierarchyOf' 'side' ) asSet

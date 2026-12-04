@@ -191,7 +191,7 @@ MCPToolDebugWatchTest >> testReportsAnExpressionThatDoesNotCompileAndRunsNothing
 				         (#method -> 'Object>>yourself').
 				         (#run -> '1 +') } asDictionary).
 	self assert: ((data at: #result) includesSubstring: 'Variable or expression expected').
-	self assert: ((self seriesFor: 'Object>>yourself' watching: 'self' in: data) at: #values) isEmpty.
+	self assertEmpty: ((self seriesFor: 'Object>>yourself' watching: 'self' in: data) at: #values).
 	self deny: (Object >> #yourself) hasMetaLinks
 ]
 

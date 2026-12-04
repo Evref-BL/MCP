@@ -239,7 +239,7 @@ MCPToolClassMutationTest >> testASingleUpdateAnswersNoData [
 		slots: #(  )
 		classSlots: #(  ).
 	result := self callToolNamed: 'class_update' withArguments: (self updateRequestArgumentsForClassComment: 'updated comment').
-	self assert: (self dataFrom: result) isEmpty
+	self assertEmpty: (self dataFrom: result)
 ]
 
 { #category : 'tests' }
@@ -283,17 +283,17 @@ MCPToolClassMutationTest >> testClassToolSchemasDeclareExpectedInputs [
 		assert: createProperties asArray
 		equals:
 		#( 'name' 'superclass' 'package' 'tag' 'slots' 'classSlots' 'traits' 'sharedVariables' 'sharedPools' 'layout' 'comment' ).
-	self assert: MCPToolCreateClass new inputSchema required asSet equals: #( 'name' 'package' ) asSet.
+	self assertCollection: MCPToolCreateClass new inputSchema required hasSameElements: #( 'name' 'package' ).
 	self
 		assert: updateProperties asArray
 		equals:
 			#( 'name' 'newName' 'superclass' 'package' 'tag' 'comment' 'slots' 'classSlots' 'traits' 'sharedVariables' 'sharedPools'
 			   'layout' 'force' ).
-	self assert: MCPToolUpdateClass new inputSchema required asSet equals: #( 'name' ) asSet.
+	self assertCollection: MCPToolUpdateClass new inputSchema required hasSameElements: #( 'name' ).
 	"Slots are patched, so their argument is a delta rather than a list."
 	slotsSchema := (MCPToolUpdateClass new inputSchema asJRPCJSON at: #properties) at: 'slots'.
 	self assert: (slotsSchema at: #type) equals: 'object'.
-	self assert: (slotsSchema at: #properties) keys asSet equals: #( 'add' 'remove' 'rename' 'pullUp' 'pushDown' ) asSet
+	self assertCollection: (slotsSchema at: #properties) keys hasSameElements: #( 'add' 'remove' 'rename' 'pullUp' 'pushDown' )
 ]
 
 { #category : 'tests - create' }
@@ -410,7 +410,7 @@ MCPToolClassMutationTest >> testCreateCreatesClass [
 	createdClass := self classNamed: 'MCPToolClassMutationTestGenerated'.
 	self assert: createdClass superclass equals: Object.
 	self assert: createdClass packageName asString equals: self generatedPackageName.
-	self assert: createdClass slots isEmpty
+	self assertEmpty: createdClass slots
 ]
 
 { #category : 'tests - create' }
@@ -785,8 +785,8 @@ MCPToolClassMutationTest >> testCreateRefusalPullsUpASlotASubclassDefines [
 	child := self classNamed: self reparentChildClassName.
 	self assert: (target instVarNames collect: [ :each | each asString ] as: Array) equals: #( 'added' 'shared' ).
 	self assert: (target classSide instVarNames collect: [ :each | each asString ] as: Array) equals: #( 'registry' ).
-	self assert: child instVarNames isEmpty.
-	self assert: child classSide instVarNames isEmpty
+	self assertEmpty: child instVarNames.
+	self assertEmpty: child classSide instVarNames
 ]
 
 { #category : 'tests - create' }
@@ -1432,7 +1432,7 @@ MCPToolClassMutationTest >> testUpdateForceRemovesASharedVariableInUseAndNamesIt
 	self deny: (result at: #isError ifAbsent: [ false ]) description: [ self textFrom: result ].
 	self assert: ((self warningsFrom: result) anySatisfy: [ :each |
 			 each includesSubstring: 'MCPToolClassMutationTestSharedVariableRemovalTarget>>readsAlpha (AlphaShared)' ]).
-	self assert: (self classNamed: 'MCPToolClassMutationTestSharedVariableRemovalTarget') classVarNames isEmpty
+	self assertEmpty: (self classNamed: 'MCPToolClassMutationTestSharedVariableRemovalTarget') classVarNames
 ]
 
 { #category : 'tests - update' }
@@ -1799,7 +1799,7 @@ MCPToolClassMutationTest >> testUpdatePullUpSlotStopsOnRefactoringWarningByDefau
 	self assert: (error at: #class) equals: 'MCPToolClassMutationTestWarningPullUpTarget'.
 	self assert: (error at: #slot) equals: 'sharedSlot'.
 	self assert: (error at: #side) equals: 'instance'.
-	self assert: (error at: #forceSupported) equals: true.
+	self assert: (error at: #forceSupported).
 	self assert: ((error at: #howToProceed) includesSubstring: 'force: true').
 	self assert:
 		((error at: #impactMessages) anySatisfy: [ :each | each includesSubstring: 'Not all subclasses have an instance variable named' ]).
@@ -1988,9 +1988,8 @@ MCPToolClassMutationTest >> testUpdateReadsASlotPatch [
 	self assert: ((tool requestedContextFor: request checked: true) at: #name) equals: 'ExistingClass'.
 	self assert: (tool slotDeltaIn: request side: false) isNil.
 	delta := tool slotDeltaIn: request side: true.
-	self deny: delta isEmpty.
 	self assert: (delta renamed at: 'oldName') equals: 'newName'.
-	self assert: delta added isEmpty.
+	self assertEmpty: delta added.
 	self
 		assert: ((tool requestedContextFor: request checked: true) at: #classSlots)
 		equals: (Dictionary with: #rename -> delta renamed).
@@ -2036,8 +2035,8 @@ MCPToolClassMutationTest >> testUpdateRefusesAClassSideName [
 		assert: (error at: #message)
 		equals:
 		'MCPToolClassMutationTestAddSlotTarget class is the class side of MCPToolClassMutationTestAddSlotTarget. class_update changes the whole class: name MCPToolClassMutationTestAddSlotTarget, and use classSlots for class-side slots.'.
-	self assert: target slots isEmpty.
-	self assert: target classSide slots isEmpty
+	self assertEmpty: target slots.
+	self assertEmpty: target classSide slots
 ]
 
 { #category : 'tests - update' }
@@ -2151,7 +2150,7 @@ MCPToolClassMutationTest >> testUpdateRemoveSlotStopsOnRefactoringWarningByDefau
 	self assert: (error at: #class) equals: 'MCPToolClassMutationTestWarningRemoveSlotTarget'.
 	self assert: (error at: #slot) equals: 'referencedSlot'.
 	self assert: (error at: #side) equals: 'instance'.
-	self assert: (error at: #forceSupported) equals: true.
+	self assert: (error at: #forceSupported).
 	self assert: ((error at: #howToProceed) includesSubstring: 'force: true').
 	self assertIncludesReferencedSlotWarning: (error at: #impactMessages).
 	self assert: (target slots collect: #name as: Array) equals: #( #referencedSlot )
@@ -2229,7 +2228,7 @@ MCPToolClassMutationTest >> testUpdateRemovesSharedPoolsWithEmptyArray [
 			           sharedPools: #(  )).
 	self dataFrom: result.
 	targetClass := self classNamed: 'MCPToolClassMutationTestSharedPoolRemovalTarget'.
-	self assert: targetClass sharedPools isEmpty
+	self assertEmpty: targetClass sharedPools
 ]
 
 { #category : 'tests - update' }
@@ -2247,7 +2246,7 @@ MCPToolClassMutationTest >> testUpdateRemovesSharedVariablesWithEmptyArray [
 			           sharedVariables: #(  )).
 	self dataFrom: result.
 	targetClass := self classNamed: 'MCPToolClassMutationTestSharedVariableRemovalTarget'.
-	self assert: targetClass classVarNames isEmpty
+	self assertEmpty: targetClass classVarNames
 ]
 
 { #category : 'tests - update' }
@@ -2266,7 +2265,7 @@ MCPToolClassMutationTest >> testUpdateRemovesTraitsWithEmptyArray [
 		          (self updateRequestArgumentsForTraitsInClassNamed: 'MCPToolClassMutationTestTraitRemovalTarget' traits: #(  )).
 	self dataFrom: result.
 	targetClass := self classNamed: 'MCPToolClassMutationTestTraitRemovalTarget'.
-	self assert: targetClass traits isEmpty
+	self assertEmpty: targetClass traits
 ]
 
 { #category : 'tests - update' }
@@ -2690,7 +2689,7 @@ MCPToolClassMutationTest >> testUpdateReparentThatPharoAbandonsSaysWhy [
 			self assert: instance class equals: (self classNamed: self reparentTargetClassName).
 			self assert: instance class superclass equals: Object.
 			self assert: (Object subclasses includes: instance class).
-			self assert: superclass subclasses isEmpty ]
+			self assertEmpty: superclass subclasses ]
 ]
 
 { #category : 'tests - update' }
@@ -3135,7 +3134,7 @@ MCPToolClassMutationTest >> testUpdateStopsAtTheFirstFailedChangeAndSaysWhatLand
 	self assert: (error at: #failedUpdate) equals: 'replaceLayout'.
 	self assert: (error at: #appliedUpdates) equals: #(  ).
 	self assert: (error at: #skippedUpdates) equals: #( 'setComment' ).
-	self deny: target comment = 'never set'
+	self deny: target comment equals: 'never set'
 ]
 
 { #category : 'tests - update' }
@@ -3145,7 +3144,7 @@ MCPToolClassMutationTest >> testUpdateWithNoPatchArgumentsAsksForNoUpdate [
 	| context request result tool |
 	tool := MCPToolUpdateClass new.
 	request := self unvalidatedToolRequestForTool: tool arguments: { (#name -> 'ExistingClass') }.
-	self assert: (tool suppliedPropertiesIn: request) isEmpty.
+	self assertEmpty: (tool suppliedPropertiesIn: request).
 	context := tool requestedContextFor: request checked: true.
 	self assert: context size equals: 1.
 	self assert: (context at: #name) equals: 'ExistingClass'.

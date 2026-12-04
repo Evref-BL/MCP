@@ -302,7 +302,7 @@ MCPToolRemoveClassesTest >> testAnEmptyClassNamedWithItsSubclassReparentsNothing
 	data := self dataFrom: result.
 	self deny: (self class environment includesKey: self emptyParentClassName asSymbol).
 	self deny: (self class environment includesKey: self emptyChildClassName asSymbol).
-	self assert: (data at: #reparentedSubclassNames ifAbsent: [ #(  ) ]) isEmpty.
+	self assertEmpty: (data at: #reparentedSubclassNames ifAbsent: [ #(  ) ]).
 	self deny: ((self textFrom: result) includesSubstring: 'inherit')
 ]
 
@@ -531,7 +531,7 @@ MCPToolRemoveClassesTest >> testToolRequiresClassNameInSchema [
 	schema := MCPToolRemoveClasses new inputSchema.
 	propertyNames := schema properties collect: [ :each | each name ].
 	self assert: MCPToolRemoveClasses new name equals: 'class_remove'.
-	self assert: schema required asSet equals: #( 'name' ) asSet.
+	self assertCollection: schema required hasSameElements: #( 'name' ).
 	self assert: (propertyNames includes: 'force')
 ]
 
