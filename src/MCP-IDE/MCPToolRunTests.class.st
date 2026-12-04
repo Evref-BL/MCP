@@ -293,13 +293,19 @@ MCPToolRunTests >> removedClassReferencesSentencesOn: stream for: data [
 ]
 
 { #category : 'private - execution' }
+MCPToolRunTests >> resultOf: anOperation [
+	"Runs anOperation, and says what it did."
+
+	| data |
+	data := anOperation execute asDictionary.
+	^ self successResultText: (self successSummaryForData: data) data: data warnings: (self warningsFor: anOperation)
+]
+
+{ #category : 'private - execution' }
 MCPToolRunTests >> runTestsWith: request [
 	"Runs the selections the checked arguments name, and says what they did."
 
-	| data operation |
-	operation := self operationFor: request.
-	data := operation execute asDictionary.
-	^ self successResultText: (self successSummaryForData: data) data: data warnings: (self warningsFor: operation)
+	^ self resultOf: (self operationFor: request)
 ]
 
 { #category : 'private' }
