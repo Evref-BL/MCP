@@ -14,17 +14,7 @@ Class {
 { #category : 'suggesting' }
 MCPScopeNameSuggester class >> candidate: candidateDictionary matchesRequested: requestedName [
 
-	| candidate prefixSize requested |
-	requested := requestedName asString asLowercase.
-	requested isEmpty ifTrue: [ ^ true ].
-	candidate := (candidateDictionary at: #name) asString asLowercase.
-	candidate = requested ifTrue: [ ^ true ].
-	(candidate beginsWith: requested) ifTrue: [ ^ true ].
-	(requested beginsWith: candidate) ifTrue: [ ^ true ].
-	(candidate includesSubstring: requested) ifTrue: [ ^ true ].
-	(requested includesSubstring: candidate) ifTrue: [ ^ true ].
-	prefixSize := requested size min: 3.
-	^ candidate beginsWith: (requested first: prefixSize)
+	^ self lowercaseName: (candidateDictionary at: #name) asString asLowercase matches: requestedName asString asLowercase
 ]
 
 { #category : 'suggesting' }
@@ -67,6 +57,21 @@ MCPScopeNameSuggester class >> editDistanceBetween: leftString and: rightString 
 ]
 
 { #category : 'suggesting' }
+MCPScopeNameSuggester class >> lowercaseName: candidate matches: requested [
+	"Whether candidate could be the name asked for, requested, both lowercased: anything could when nothing was asked for, else one holding the other, or the same first three letters."
+
+	| prefixSize |
+	requested isEmpty ifTrue: [ ^ true ].
+	candidate = requested ifTrue: [ ^ true ].
+	(candidate beginsWith: requested) ifTrue: [ ^ true ].
+	(requested beginsWith: candidate) ifTrue: [ ^ true ].
+	(candidate includesSubstring: requested) ifTrue: [ ^ true ].
+	(requested includesSubstring: candidate) ifTrue: [ ^ true ].
+	prefixSize := requested size min: 3.
+	^ candidate beginsWith: (requested first: prefixSize)
+]
+
+{ #category : 'suggesting' }
 MCPScopeNameSuggester class >> packageSuggestionCandidates [
 
 	^ self packageOrganizer packages collect: [ :eachPackage |
@@ -97,9 +102,16 @@ MCPScopeNameSuggester class >> scoreForRequested: requestedName candidate: candi
 
 { #category : 'suggesting' }
 MCPScopeNameSuggester class >> suggestionsFor: aName among: someBehaviors [
-	"The names of someBehaviors nearest aName, ranked by name and package. The caller decides which behaviours the name could have meant."
+	"The names of someBehaviors nearest aName, ranked by name and package. The caller decides which behaviours the name could have meant. Only those whose name matches become candidates: an image holds thousands."
 
-	^ self suggestionsFor: aName candidates: (self candidatesAmong: someBehaviors) max: self defaultLimit
+	| requested |
+	requested := aName asString asLowercase.
+	^ self
+		  suggestionsFor: aName
+		  candidates:
+		  (self candidatesAmong:
+			   (someBehaviors select: [ :each | self lowercaseName: each name asString asLowercase matches: requested ]))
+		  max: self defaultLimit
 ]
 
 { #category : 'suggesting' }
