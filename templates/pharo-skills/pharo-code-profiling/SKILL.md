@@ -1,6 +1,6 @@
 ---
 name: pharo-code-profiling
-description: Profile running Pharo code to find where its time goes, and read the profile it answers. Use for slow code, before-and-after comparisons, and whenever a single `#timeToRun` number would not say why.
+description: Profile running Pharo code to find where its time or its memory goes, and read what the profile answers. Use for slow code, code that allocates much or keeps memory, before-and-after comparisons, and whenever a single `#timeToRun` number would not say why.
 ---
 
 # Pharo Code Profiling
@@ -101,6 +101,98 @@ Send `spyOn:` to an instance, as above: sent to the class, it ends in
 taken through a tool call opens with the frames of the server handling it; read
 from the workload's entry method down.
 
+## Memory
+
+A profile counts time, and says of memory only the share spent in GC. When
+that share is large, or the image grows, the question is one of two: what the
+code allocates, which the GC then spends time collecting, or what it keeps.
+
+The VM counts every byte it allocates, which says how much first:
+
+```smalltalk
+| start |
+start := Smalltalk vm parameterAt: 34.
+"..."
+((Smalltalk vm parameterAt: 34) - start) humanReadableByteSizeString
+```
+
+### Where It Allocates
+
+Pharo has no allocation profiler of its own. Illimani is one, for Pharo 12 and
+later: it wraps the methods that allocate, and records a sample of the objects
+they make with the stack that made each. Load it in an image made for the
+question rather than the one holding the work: it brings MethodProxies,
+NeoJSON and NeoCSV, and wraps the allocators of every process while it runs.
+
+```smalltalk
+EpMonitor disableDuring: [
+	Metacello new
+		baseline: 'IllimaniProfiler';
+		repository: 'github://jordanmontt/illimani-memory-profiler:main/src';
+		load ]
+```
+
+Count the samples by the first method of the package the question is about,
+which is where a change goes:
+
+```smalltalk
+| profiler counts |
+profiler := FiLiP new.
+profiler profileOn: [ "..." ].
+counts := Bag new.
+profiler objectAllocations do: [ :each |
+	each sendersCallStack asMethodWithOffsetCollection
+		detect: [ :frame | frame method method package name = 'MyPackage' ]
+		ifFound: [ :frame | counts add: frame method method name ] ].
+counts sortedCounts first: (10 min: counts asSet size)
+```
+
+- It records 1 allocation in 100 by default, and runs the code a few times
+  slower; its shares match those of every allocation. `samplingRate: 1`
+  records each one, many times slower. Read the counts as shares.
+- `profiler queryAllocationStats` groups the same samples by class, in
+  `allocationsByAllocatedObject`, and by the method that sent the allocation,
+  in `allocationsByAllocationSite`. A collection's own methods are the site of
+  every collection grown anywhere, so the package's first frame says more.
+- It sees what the allocating methods make: `basicNew`, `new:`, copies, `@`.
+  The VM makes blocks that capture variables, `{ }` arrays and large integers
+  itself, unseen. When `queryAllocationStats totalAllocatedMemory`, times the
+  sampling's 100, is far below the VM's count, look for blocks the loop
+  creates.
+- Lifetimes, in `allocationsByLifetime`, count the bytes allocated meanwhile,
+  the profiler's own included, and end at the stop: compare them within one
+  profile only.
+
+### What It Keeps
+
+Count every class's instances before and after, each after a full GC, and
+read the classes that grew:
+
+```smalltalk
+| census before after |
+census := [
+	Smalltalk garbageCollect.
+	SpaceTally new systemWideSpaceTally
+		inject: Dictionary new
+		into: [ :counts :item | counts at: item analyzedClassName put: item instanceCount; yourself ] ].
+before := census value.
+"..."
+after := census value.
+((after associations collect: [ :each | each key -> (each value - (before at: each key ifAbsent: [ 0 ])) ])
+	sorted: [ :a :b | a value >= b value ]) first: 10
+```
+
+Run the operation without keeping what it answers, or the census counts that
+too. Other processes allocate meanwhile, so a class grown by a few instances
+says little; run the operation many times and read the classes grown in
+proportion.
+
+Then ask what holds one of them. After `Smalltalk garbageCollect`, so that
+`allInstances` answers only live objects, `ReferenceFinder findPathTo: (MyClass
+allInstances last)` answers the chain of objects from `Smalltalk` to it, or nil
+when nothing keeps it; collect each one's `class name` to read it. The first
+link that should not hold the next is the leak.
+
 ## Measuring Instead Of Profiling
 
 A profile ranks, it does not measure. For a before-and-after number:
@@ -121,11 +213,14 @@ mean: the minimum is the run least disturbed by GC and scheduling.
 - One sampler runs at a time: `profile_run` and `MessageTally` answer "it
   seems a tally is already running" while another profile runs. Let a forked
   profile end first, and before the image is saved.
+- `FiLiP new` takes a gigabyte until it is collected: keep what it counted,
+  not the profiler, and never save an image that holds one.
 - Compare the shares of the same code profiled the same way; numbers of
   different code say nothing of each other.
 
 ## Report
 
 Report the code profiled, its runs and samples, the top shares and own shares,
-the change made, the before-and-after comparison, and the tests that showed
-behavior unchanged.
+or for memory the bytes allocated, the methods or classes found and the
+sampling rate, then the change made, the before-and-after comparison, and the
+tests that showed behavior unchanged.
