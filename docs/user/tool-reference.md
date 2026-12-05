@@ -146,7 +146,9 @@ assigns without declaring is a variable of that one call; a name it only reads
 stays undeclared.
 An evaluation stops at its `timeoutSeconds`; work that takes longer runs in a
 process forked at `Processor userBackgroundPriority` that writes its result to
-a file, which a later call reads.
+a file, which a later call reads. Code run to find where its time goes runs
+through `profile_run` instead, which runs it as `evaluate` does, under a
+sampler.
 
 Compiling is the case that bites. Method source separates lines with CR, and
 the server turns the line endings of every text it receives into CR, while a

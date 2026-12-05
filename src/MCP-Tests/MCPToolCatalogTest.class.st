@@ -276,6 +276,8 @@ MCPToolCatalogTest >> testSearchToolsMatchesAgentGuidanceKeywords [
 		                ('display' -> 'screen_capture').
 		                ('watch' -> 'debug_watch').
 		                ('debugger' -> 'debug_search').
+		                ('profiler' -> 'profile_run').
+		                ('slow' -> 'profile_run').
 		                ('refactor' -> 'class_update').
 		                ('refactoring' -> 'method_update').
 		                ('format' -> 'method_update') }.

@@ -1,6 +1,6 @@
 ---
 name: pharo-code-profiling
-description: Profile running Pharo code to find where its time goes, and read the sampling report it answers. Use for slow code, before-and-after comparisons, and whenever a single `#timeToRun` number would not say why.
+description: Profile running Pharo code to find where its time or its memory goes, and read what the profile answers. Use for slow code, code that allocates much or keeps memory, before-and-after comparisons, and whenever a single `#timeToRun` number would not say why.
 ---
 
 # Pharo Code Profiling
@@ -8,80 +8,68 @@ description: Profile running Pharo code to find where its time goes, and read th
 ## Model
 
 `#timeToRun` answers how long, never why, and one run is noisy: JIT warm-up, GC
-and scheduling all move it. A sampling profiler interrupts execution every
-millisecond and records the stack, so what it answers is a distribution. Trust
+and scheduling all move it. A sampling profiler interrupts the code every
+millisecond and records its stack, so what it answers is a distribution. Trust
 the ranking and the proportions, not the individual numbers.
-
-Two samplers answer text in a headless image, and they differ in what they can
-see, not only in how much:
-
-- `MessageTally` is a Smalltalk process that wakes on a delay and records what
-  it preempted. Spied on a block, its tree is rooted at that block, so the
-  report holds the workload and nothing else. Start here.
-- `AndreasSystemProfiler` is driven by the VM. It samples every process,
-  including those running above the priority at which a Smalltalk sampler would
-  itself be starved, and it records which primitive the VM is executing, which
-  `MessageTally` can only lump together as `primitives`. Its tree is rooted at
-  the image.
 
 ## Workflow
 
-1. Build a workload that runs for one to five seconds: long enough for a
-   thousand samples, short enough to finish well inside `evaluate`'s time
-   limit. Fork a longer one instead, as below. Run the workload once before
-   measuring so the JIT is warm.
-2. Profile it and keep the tally, which is what renders the report:
+1. Write code that is the question: the operation that is slow, on data of
+   the size that makes it slow, and nothing around it that the question is not
+   about.
+2. Run it with `profile_run`. Left out, `runs` runs the code twice to warm the
+   JIT and count what a run allocates, then again and again for about two
+   seconds. Give `runs: 1` to code that must not run twice, or that takes
+   seconds on its own.
+3. Read the profile, as below.
+4. Change one thing, profile the same code again, and compare the shares.
+   Verify behavior with focused tests.
 
-```smalltalk
-| workload tally |
-workload := [ 200 timesRepeat: [ "..." ] ].
-workload value.
-tally := MessageTally
-	         spyOn: workload
-	         reportOtherProcesses: false
-	         cutoff: 2
-	         openResultWindow: false
-	         closeAfter: false.
-String streamContents: [ :stream | tally report: stream cutoff: 2 ]
+## Reading The Profile
+
+```
+1204 samples over 96 runs, 20.8 ms a run, 3% in GC. The second run, unsampled, allocated 1.20 MB. Every sample went through Parser>>parse:.
+Each method's share of the samples, with what it calls:
+  71% Parser>>parseStatement
+  48% Scanner>>next
+  22% Dictionary>>at:ifAbsent:
+Each method's own share:
+  31% Scanner>>next
+  18% Dictionary>>at:ifAbsent:
 ```
 
-3. Read the report.
-4. Change one thing, re-profile the same workload at the same cutoff, and
-   compare shapes. Verify behavior with focused tests.
+- The frame the summary names is the deepest of those the samples went
+  through on their way, such as a test's SUnit frames or a tool's dispatch,
+  with the share that did. It and the frames above it pass nearly every sample
+  on, so the lists leave their methods out: the time splits below it.
+- A method's share counts what it calls, its blocks included, once on each
+  path. A method called from many places sums what every call costs, which
+  no single frame shows. This list says who is responsible.
+- A method's own share is the samples taken in it alone, primitives and
+  inlined code included. This list says what is expensive, and is usually what
+  to act on.
+- A method is named where it is defined: `SequenceableCollection>>do:` may run
+  on an `Array`.
+- The bytes are what the image allocated during the second run, after what
+  only a first run does, and left unsampled because the sampler allocates as
+  it samples. Many bytes and a large share in GC are an allocation problem,
+  which no method in the lists fixes on its own: allocate less.
+- A warning says when there are too few samples for shares to rank methods, or
+  when the code waited rather than computed, which no sample shows.
 
-## Choosing The Cutoff
+## Longer Work
 
-The cutoff is the percentage of all samples a node must hold to be printed, in
-the tree and in the leaves alike. Use 2 and read the report once: over a 2400-sample
-run it printed 79 lines where 1% printed 84, close enough to the whole tree
-that a second look rarely pays.
+When `profile_run` stops code at its time limit, its answer gives the fork that
+profiles it without one and writes the profile to a file. `MCPProfile of: [
+... ]` and `MCPProfile of: [ ... ] runs: 1` profile from any code, and print as
+`profile_run` answers.
 
-Raise it when the report is larger than the question. Rendering again costs no
-new run, because the tally is still in hand:
+## The Whole Tree
+
+When the question is which path to a method costs, rather than what it costs
+over all, read `MessageTally`'s tree:
 
 ```smalltalk
-String streamContents: [ :stream | tally report: stream cutoff: 10 ]
-```
-
-Do not lower it to find a workload whose methods are missing from the report.
-A node printed at cutoff *c* over *n* samples holds `n * c / 100` of them, and
-under about 25 samples that is noise rather than a measurement, so 2% means
-nothing below some 1250 samples. Lengthen the run instead.
-
-The `cutoff:` passed to the spy call only feeds the window it is not opening.
-The one that decides the report is on `report:cutoff:`.
-
-## Profiling A Workload Longer Than The Call
-
-Fork the run and write the report to a file. The fork returns the call at
-once and leaves the image answering, so the profile can take as long as the
-workload needs.
-
-```smalltalk
-| path |
-path := FileLocator imageDirectory / 'profile-report.txt'.
-path ensureDelete.
-[
 | tally |
 tally := MessageTally
 	         spyOn: [ "..." ]
@@ -89,58 +77,20 @@ tally := MessageTally
 	         cutoff: 2
 	         openResultWindow: false
 	         closeAfter: false.
-path writeStreamDo: [ :out |
-	out << ((String streamContents: [ :stream | tally report: stream cutoff: 2 ])
-			 copyReplaceAll: String cr with: String lf) ] ]
-	forkAt: Processor userBackgroundPriority
-	named: 'pharo-profile'.
-path fullName
+String streamContents: [ :stream | tally report: stream cutoff: 2 ]
 ```
 
-The file appears only when the run ends, so `path exists` answers whether it
-is done; a forked process that is still alive is found by the name it was
-forked under. Convert CR to LF as above, or the report arrives as a single
-line outside the image. The tally dies with the fork, so this report cannot
-be rendered again at another cutoff. Forking at `userBackgroundPriority`
-keeps the image answering, and the samples lost to those calls lower every
-percentage by the same factor: read the proportions, not the values.
-
-## Reading The Report
-
-```
- - 933 tallies, 933 msec.
-
-**Tree**
-Process: (40) ...
-63.9% {596ms} Array(SequenceableCollection)>>shuffle
-  63.9% {596ms} Array(SequenceableCollection)>>shuffleBy:
-    62.7% {585ms} Random>>nextInteger:
-      34.2% {319ms} Random>>privateNextValue
-        |34.2% {319ms} Random class>>primitiveRandomNumber:
-        |  17.8% {166ms} LargePositiveInteger(Integer)>>>>
-        |    |17.6% {164ms} primitives
-```
-
-- `933 tallies` is the sample count. Below a few hundred, small differences
-  mean nothing.
-- A percentage is of the whole spied block and includes everything below it.
-  Own time is a node's percentage minus its children's.
-- `Receiver(DefiningClass)>>selector` names where an inherited method is
-  defined: `Array(SequenceableCollection)>>shuffle` runs on an `Array` and is
-  defined on `SequenceableCollection`.
-- `primitives` is not a method. It is the part of the parent's time no child
-  accounts for: its own work, primitives and inlined code included.
-- `**Leaves**` ranks by own time and is usually what to act on. The tree says
-  who is responsible, the leaves say what is expensive.
-- `**Memory**` is the allocation delta over the run and `**GCs**` the
-  collections and the share of the run spent in them. Heavy incremental GC with
-  a large young delta is an allocation problem, and optimizing the leaves will
-  not touch it.
+A percentage there is of the whole block and includes everything below it;
+`primitives` is its parent's own time. The cutoff decides what
+`report:cutoff:` prints. A node of fewer than about 25 samples is noise: run
+longer rather than lower the cutoff.
 
 ## Whole-Image Profiling
 
 Use it when the work happens in another process, or when the question is about
-the image rather than one block.
+the image rather than one block. `AndreasSystemProfiler` is driven by the VM: it
+samples every process, including those above the priority at which a Smalltalk
+sampler is starved, and names the primitive the VM is running.
 
 ```smalltalk
 | profiler |
@@ -149,10 +99,20 @@ profiler spyOn: [ "..." ].
 String streamContents: [ :stream | profiler report: stream cutoff: 2 ]
 ```
 
-Never send `spyOn:` to the class: it ends in `doReport`, which opens a window.
-Its tree is rooted at the image, so a report taken through a tool call opens
-with the frames of the server handling it; read from the workload's entry
-method down.
+Send `spyOn:` to an instance, as above: sent to the class, it ends in
+`doReport`, which opens a window. Its tree is rooted at the image, so a report
+taken through a tool call opens with the frames of the server handling it; read
+from the workload's entry method down.
+
+## Memory
+
+A profile says how much a run allocates, not where, nor what stays after it.
+Pharo has no allocation profiler of its own;
+[Illimani](https://github.com/jordanmontt/illimani-memory-profiler) is one, for
+Pharo 12 and later, to load in an image made for the question rather than the
+one holding the work. For what the code keeps, `SpaceTally` counts each class's
+instances before and after, and `ReferenceFinder findPathTo:` answers what
+holds an object that should be gone.
 
 ## Measuring Instead Of Profiling
 
@@ -171,16 +131,14 @@ mean: the minimum is the run least disturbed by GC and scheduling.
 
 ## Stop Before
 
-- Profiling forks a process and leaves state behind. Run it inside an approved
-  image boundary, and let its forks end before the image is saved.
-- Only one `MessageTally` can run at a time; a second answers "it seems a tally
-  is already running". Let a forked profile finish before starting another.
-- Do not trust a report whose tree does not contain the workload's own methods:
-  it was too short, or it waited instead of computing.
-- Do not compare numbers across different workloads or cutoffs. Compare shapes.
+- One sampler runs at a time: `profile_run` and `MessageTally` answer "it
+  seems a tally is already running" while another profile runs. Let a forked
+  profile end first, and before the image is saved.
+- Compare the shares of the same code profiled the same way; numbers of
+  different code say nothing of each other.
 
 ## Report
 
-Report the workload, the sampler and cutoff, the top tree nodes and leaves with
-their percentages, the change made, the before-and-after comparison, and the
-tests that showed behavior unchanged.
+Report the code profiled, its runs, samples and bytes, the top shares and own
+shares, the change made, the before-and-after comparison, and the tests that
+showed behavior unchanged.
