@@ -150,7 +150,8 @@ test("the server file is the first that parses, else the first that does not exi
   assert.equal(serverFile(servers, files({ "opencode.json": "{ // mine\n}", "opencode.jsonc": "\uFEFF{}" })), "opencode.jsonc");
   assert.equal(serverFile(servers, files({ "opencode.jsonc": "{ // mine\n}" })), "opencode.json");
   assert.equal(serverFile(servers, files({ "opencode.json": "{ // mine\n}", "opencode.jsonc": "{ // mine\n}" })), "opencode.json");
-  assert.equal(serverFile(toml, files({ ".codex/config.toml": "[broken" })), ".codex/config.toml");
+  const twoToml = { files: ["first.toml", "second.toml"], format: "toml", path: ["servers"] };
+  assert.equal(serverFile(twoToml, files({ "first.toml": "[broken", "second.toml": "[servers]\n" })), "second.toml");
 });
 
 const local = (command) => hosts.codex.local(command);
@@ -160,26 +161,34 @@ function replaceToml(text, command = ["new-server", "mcp"]) {
 }
 
 test("replacing a JSON entry takes the new transport, and keeps every other key in its place", () => {
-  const text = '{\r\n  "mcpServers": {\r\n    "pharo": {\r\n      "env": { "A": "1" },\r\n      "type": "stdio",\r\n      "command": "old",\r\n      "args": ["x"],\r\n      "timeout": 5\r\n    }\r\n  }\r\n}\r\n';
-  const entry = { type: "http", url, timeout: 60, headers: {} };
+  const text = '{\r\n  "mcpServers": {\r\n    "pharo": {\r\n      "headers": { "A": "1" },\r\n      "type": "http",\r\n      "url": "http://old",\r\n      "timeout": 5\r\n    }\r\n  }\r\n}\r\n';
+  const entry = { type: "http", url, timeout: 60, oauth: {} };
   const written = addServerEntry(text, { servers: json, name: "pharo", entry, replace: true });
   assert.deepEqual(Object.entries(JSON.parse(written).mcpServers.pharo), [
-    ["env", { A: "1" }],
+    ["headers", { A: "1" }],
     ["type", "http"],
     ["url", url],
     ["timeout", 5],
-    ["headers", {}],
+    ["oauth", {}],
   ]);
   assert.doesNotMatch(written, /[^\r]\n/);
   assert.equal(addServerEntry(written, { servers: json, name: "pharo", entry, replace: true }), undefined);
 });
 
+test("replacing a JSON entry that changes the way to reach the server drops the keys only the old way takes", () => {
+  const text = JSON.stringify({ mcpServers: { pharo: { type: "stdio", command: "old", args: ["x"], env: { A: "1" }, cwd: "/tmp", timeout: 5 } } });
+  const written = addServerEntry(text, { servers: json, name: "pharo", entry, replace: true });
+  assert.deepEqual(JSON.parse(written).mcpServers.pharo, { type: "http", url, timeout: 5 });
+  const back = addServerEntry(written, { servers: json, name: "pharo", entry: hosts.agents.local(["new"]), replace: true });
+  assert.deepEqual(JSON.parse(back).mcpServers.pharo, { type: "stdio", command: "new", args: [], timeout: 5 });
+});
+
 test("replacing adds a missing JSON entry, and moves one from the older place a host reads", () => {
   assert.deepEqual(JSON.parse(addJson('{"mcpServers": {"other": {}}}', { replace: true })).mcpServers, { other: {}, pharo: entry });
   const { servers } = hosts.opencode;
-  const older = JSON.stringify({ mcp: { pharo: { type: "local", command: ["old"], enabled: true, environment: { A: "1" } } } });
+  const older = JSON.stringify({ mcp: { pharo: { type: "local", command: ["old"], enabled: true, environment: { A: "1" }, timeout: 5000 } } });
   const written = addServerEntry(older, { servers, name: "pharo", entry: { type: "remote", url }, replace: true });
-  assert.deepEqual(JSON.parse(written), { mcp: { servers: { pharo: { type: "remote", url, environment: { A: "1" } } } } });
+  assert.deepEqual(JSON.parse(written), { mcp: { servers: { pharo: { type: "remote", url, timeout: 5000 } } } });
 });
 
 test("replacing a TOML table rewrites its transport under its header, and keeps its other lines and subtables", () => {
@@ -242,4 +251,47 @@ test("replacing leaves a TOML entry written inline that holds the replacement, a
 test("replacing adds a missing TOML entry as adding does", () => {
   assert.equal(replaceToml(undefined), addServerEntry(undefined, { servers: toml, name: "pharo", entry: local(["new-server", "mcp"]) }));
   assert.match(replaceToml("notes = '''\n[mcp_servers.pharo]\n'''\n"), /'''\n\n\[mcp_servers\.pharo\]\ncommand = "new-server"/);
+});
+
+test("replacing a Codex server that changes the way to reach it drops the keys only the old way takes", () => {
+  const local = [
+    "[mcp_servers.pharo]",
+    'command = "old"',
+    'args = ["x"]',
+    'cwd = "/tmp"',
+    'env_vars = ["B"]',
+    "startup_timeout_sec = 30",
+    "",
+    "[mcp_servers.pharo.env]",
+    'A = "1"',
+    "",
+  ].join("\n");
+  assert.equal(
+    addServerEntry(local, { servers: toml, name: "pharo", entry: codexEntry, replace: true }),
+    '[mcp_servers.pharo]\nurl = "http://127.0.0.1:4000"\nenabled = true\nrequired = true\ntool_timeout_sec = 1800\nstartup_timeout_sec = 30\n',
+  );
+  const http = [
+    "[mcp_servers.pharo]",
+    'url = "http://old"',
+    'bearer_token_env_var = "TOKEN"',
+    'http_headers = { A = "b" }',
+    "tool_timeout_sec = 600",
+    "",
+    "[mcp_servers.pharo.env_http_headers]",
+    'X = "Y"',
+    "",
+  ].join("\n");
+  assert.equal(
+    replaceToml(http),
+    '[mcp_servers.pharo]\ncommand = "new-server"\nargs = ["mcp"]\nstartup_timeout_sec = 60\ntool_timeout_sec = 600\n',
+  );
+});
+
+test("a key set to undefined is left out of the entry", () => {
+  const sparse = { type: "http", url, headers: undefined, oauth: { scope: undefined } };
+  const written = addServerEntry(undefined, { servers: json, name: "pharo", entry: sparse });
+  assert.deepEqual(JSON.parse(written).mcpServers.pharo, { type: "http", url, oauth: {} });
+  assert.equal(addServerEntry(written, { servers: json, name: "pharo", entry: sparse }), undefined);
+  const table = addServerEntry(undefined, { servers: toml, name: "pharo", entry: { ...codexEntry, env: undefined } });
+  assert.equal(addServerEntry(table, { servers: toml, name: "pharo", entry: codexEntry }), undefined);
 });

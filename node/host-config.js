@@ -4,17 +4,23 @@
  * it. It edits text, not files: the caller reads a file, and writes what this
  * answers.
  *
- * A file keeps everything else it holds: its other keys, its byte order mark
- * and its line endings, and in TOML its comments and layout, the entry being
- * appended as a table of its own. A file that already holds the entry, every
- * key of it set as given, is left as it is: keys a person added to it are
- * theirs. A file this cannot add the entry to is refused with
- * `ServerEntryRefusal`, which shows the entry to add by hand.
+ * A TOML file keeps everything else it holds, its comments and layout
+ * included: the entry is appended as a table of its own, or edited in its own
+ * lines. A JSON file is written again from its keys and values as JSON reads
+ * them, in its own indentation, so what that reading does not keep is lost: a
+ * key written twice, the place of keys that are integers, the digits of a
+ * number too large for a double. Both keep their byte order mark and line
+ * endings. A file that already holds the entry, every key of it set as given,
+ * is left as it is: keys a person added to it are theirs. A file this cannot
+ * add the entry to is refused with `ServerEntryRefusal`, which shows the entry
+ * to add by hand.
  *
  * An entry of that name that sets its keys otherwise is refused, unless the
  * edit replaces it: then the keys that say how to reach the server,
  * `transportKeys`, are the new entry's, every other key it sets is kept where
- * it is, and the new entry's other keys are added where it sets none.
+ * it is, and the new entry's other keys are added where it sets none. When the
+ * way to reach the server changes, the keys only the old way takes, as the
+ * host's `servers.transports` says, go too.
  */
 
 import { serversPlace, valueAt } from "./hosts.js";
@@ -58,7 +64,17 @@ export const transportKeys = Object.freeze(["type", "command", "args", "url", "h
  */
 export function addServerEntry(text, { servers, name, entry, file = servers.files[0], replace = false }) {
   const edit = servers.format === "toml" ? tomlWithEntry : jsonWithEntry;
-  return edit(text, { servers, name, entry, file, replace });
+  return edit(text, { servers, name, entry: defined(entry), file, replace });
+}
+
+// A key set to undefined is one JSON leaves out and TOML cannot write.
+function defined(value) {
+  if (Array.isArray(value)) {
+    return value.map(defined);
+  }
+  return isObject(value)
+    ? Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined).map(([key, item]) => [key, defined(item)]))
+    : value;
 }
 
 const byteOrderMark = "\uFEFF";
@@ -114,18 +130,36 @@ function holdsEntry(found, entry) {
   return isObject(found) && Object.entries(entry).every(([key, value]) => Object.hasOwn(found, key) && sameValue(found[key], value));
 }
 
+/** The way of reaching a server, of `transports`, that an entry sets a key of only that way takes. */
+function transportOf(entry, transports) {
+  const only = (way) => transports[way].filter((key) => Object.entries(transports).every(([other, keys]) => other === way || !keys.includes(key)));
+  return Object.keys(transports).find((way) => only(way).some((key) => Object.hasOwn(entry, key)));
+}
+
+/**
+ * `entry` replacing `found`: what `found` sets that `replacedEntry` answers
+ * the new entry's for, its transport keys, and when the way of reaching the
+ * server changes, the keys only the old way takes, as `transports` says.
+ */
+function replacedKeys(found, entry, transports = {}) {
+  const was = transportOf(found, transports);
+  const is = transportOf(entry, transports);
+  const dropped = was && is && was !== is ? transports[was].filter((key) => !transports[is].includes(key)) : [];
+  return (key) => transportKeys.includes(key) || dropped.includes(key);
+}
+
 /**
  * `found` with `entry` in it, in the order `found` sets its keys: the entry's
- * transport keys in place of those `found` sets, its other keys after them
- * where `found` sets none.
+ * transport keys in place of the keys `replaced` names, its other keys after
+ * them where `found` sets none.
  */
-function replacedEntry(found, entry) {
-  const isTransport = ([key]) => transportKeys.includes(key);
-  const existing = Object.entries(isObject(found) ? found : {});
-  const kept = existing.filter((pair) => !isTransport(pair));
-  const transportAt = Math.max(existing.findIndex(isTransport), 0);
-  const added = Object.entries(entry).filter((pair) => !isTransport(pair) && !kept.some(([key]) => key === pair[0]));
-  return Object.fromEntries([...kept.slice(0, transportAt), ...Object.entries(entry).filter(isTransport), ...kept.slice(transportAt), ...added]);
+function replacedEntry(found, entry, replaced) {
+  const existing = Object.entries(found);
+  const kept = existing.filter(([key]) => !replaced(key));
+  const transportAt = Math.max(existing.findIndex(([key]) => replaced(key)), 0);
+  const transport = Object.entries(entry).filter(([key]) => transportKeys.includes(key));
+  const added = Object.entries(entry).filter(([key]) => !transportKeys.includes(key) && !kept.some(([name]) => name === key));
+  return Object.fromEntries([...kept.slice(0, transportAt), ...transport, ...kept.slice(transportAt), ...added]);
 }
 
 function without(object, keys) {
@@ -218,7 +252,9 @@ function jsonReplacing(content, { servers, name, entry, place, body, kept }) {
   const listed = valueAt(content, place.path);
   const here = isObject(listed) && Object.hasOwn(listed, name);
   const found = here ? listed[name] : moves && isObject(olderListed[name]) ? without(olderListed[name], Object.keys(older.keys)) : undefined;
-  const replaced = replacedEntry(found, { ...entry, ...place.keys });
+  const existing = isObject(found) ? found : {};
+  const wanted = { ...entry, ...place.keys };
+  const replaced = replacedEntry(existing, wanted, replacedKeys(existing, wanted, servers.transports));
   if (here && !moves && sameValue(replaced, found)) {
     return undefined;
   }
@@ -290,7 +326,7 @@ function tomlWithEntry(text, { servers, name, entry, file, replace }) {
   }
   const found = tomlValueAt(document.root, path);
   if (found !== undefined && replace) {
-    return tomlReplacing(body, document, { path, name, entry, found, file, table, kept });
+    return tomlReplacing(body, document, { servers, path, name, entry, found, file, table, kept });
   }
   if (found !== undefined) {
     if (holdsEntry(found, entry)) {
@@ -322,8 +358,10 @@ function startsWithPath(path, prefix) {
  * end of the file. An entry written otherwise, inline or as dotted keys, is
  * refused unless it holds the replacement already.
  */
-function tomlReplacing(body, document, { path, name, entry, found, file, table, kept }) {
-  const replaced = replacedEntry(found, entry);
+function tomlReplacing(body, document, { servers, path, name, entry, found, file, table, kept }) {
+  const existing = isObject(found) ? found : {};
+  const replaces = replacedKeys(existing, entry, servers.transports);
+  const replaced = replacedEntry(existing, entry, replaces);
   if (sameValue(replaced, found)) {
     return undefined;
   }
@@ -335,10 +373,10 @@ function tomlReplacing(body, document, { path, name, entry, found, file, table, 
     throw new ServerEntryRefusal(file, `it writes the ${name} server in a form this does not replace, which this table does`, table);
   }
   const removed = statements.filter((statement) =>
-    statement.path.length > path.length && startsWithPath(statement.path, path) && transportKeys.includes(statement.path[path.length]));
+    statement.path.length > path.length && startsWithPath(statement.path, path) && replaces(statement.path[path.length]));
   const header = statements.find((statement) => statement.header === "table" && statement.path.length === path.length && startsWithPath(statement.path, path));
   const lines = Object.entries(replaced)
-    .filter(([key]) => transportKeys.includes(key) || !Object.hasOwn(found, key))
+    .filter(([key]) => replaces(key) || !Object.hasOwn(found, key))
     .map(([key, value]) => `${tomlKey(key)} = ${tomlValue(value)}${kept.eol}`)
     .join("");
   // A subtable goes with the blank lines that set it apart.

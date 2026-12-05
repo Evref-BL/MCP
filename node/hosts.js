@@ -14,6 +14,9 @@
  *   `base`.
  *   `older`, when present, is a place the host still reads servers from; see
  *   `serversPlace`.
+ *   `transports`: the keys an entry takes for each way of reaching a server,
+ *   `local` and `http`, that the other way does not; an entry that changes
+ *   its way drops them.
  * - `http(url)`: its entry for a server it reaches over Streamable HTTP.
  * - `local(command)`: its entry for a server it starts, `command` being the
  *   program and its arguments.
@@ -32,11 +35,23 @@ const typedHttp = (url) => ({ type: "http", url });
 const plainUrl = (url) => ({ url });
 const httpUrl = (url) => ({ httpUrl: url });
 
-function json(file, ...path) {
-  return { files: [file], format: "json", path };
+/** The keys most hosts read for a server they start and for one over HTTP. */
+const commonTransports = {
+  local: ["command", "args", "env", "envFile", "cwd"],
+  http: ["url", "headers"],
+};
+
+function json(file, path, transports = commonTransports) {
+  return { files: [file], format: "json", path: [path], transports };
 }
 
-const mcpJson = json(".mcp.json", "mcpServers");
+// httpUrl for Streamable HTTP, url for SSE.
+const geminiTransports = { local: commonTransports.local, http: ["httpUrl", "url", "headers"] };
+
+const mcpJson = json(".mcp.json", "mcpServers", {
+  local: commonTransports.local,
+  http: [...commonTransports.http, "headersHelper", "oauth"],
+});
 
 /**
  * Codex gives a server 10 seconds to start and a call 60: a first start may
@@ -73,7 +88,16 @@ export const hosts = frozen({
     name: "Codex",
     skills: [".codex/skills", ".agents/skills"],
     instructions: "AGENTS.md",
-    servers: { files: [".codex/config.toml"], format: "toml", path: ["mcp_servers"] },
+    servers: {
+      files: [".codex/config.toml"],
+      format: "toml",
+      path: ["mcp_servers"],
+      // Codex refuses its whole configuration for a key of the other way.
+      transports: {
+        local: ["command", "args", "env", "env_vars", "cwd"],
+        http: ["url", "bearer_token", "bearer_token_env_var", "http_headers", "env_http_headers", "oauth_resource"],
+      },
+    },
     // Required, so that a session started while the server is down says so.
     http: (url) => ({ enabled: true, required: true, url, ...codexCallWait }),
     local: (command) => ({ ...commandAndArgs(command), startup_timeout_sec: 60, ...codexCallWait }),
@@ -92,6 +116,7 @@ export const hosts = frozen({
       // the newer shape has there, each switched on by `enabled`. Every
       // version reads it; the newer shape, OpenCode 1.18.24 and later.
       older: { path: ["mcp"], newer: ["servers", "timeout"], keys: { enabled: true } },
+      transports: { local: ["command", "environment"], http: ["url", "headers", "oauth"] },
     },
     http: (url) => ({ type: "remote", url }),
     local: (command) => ({ type: "local", command }),
@@ -133,7 +158,7 @@ export const hosts = frozen({
     name: "Gemini CLI",
     skills: [".agents/skills"],
     instructions: "GEMINI.md",
-    servers: json(".gemini/settings.json", "mcpServers"),
+    servers: json(".gemini/settings.json", "mcpServers", geminiTransports),
     http: httpUrl,
     local: commandAndArgs,
   },
@@ -158,7 +183,7 @@ export const hosts = frozen({
     name: "Qwen Code",
     skills: [".agents/skills"],
     instructions: "AGENTS.md",
-    servers: json(".qwen/settings.json", "mcpServers"),
+    servers: json(".qwen/settings.json", "mcpServers", geminiTransports),
     http: httpUrl,
     local: commandAndArgs,
   },
