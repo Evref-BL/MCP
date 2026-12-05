@@ -129,6 +129,12 @@ test("a TOML header inside a multi-line string is text, not a table", () => {
   }
 });
 
+test("a backslash ending a line of a multi-line string is read, spaces after it included", () => {
+  const text = 'notes = """one \\\t \n   two \\t three"""\n';
+  assert.equal(addToml(text), `${text}\n${table}`);
+  assert.throws(() => addToml(`notes = """\\${"\t".repeat(100_000)}x"""\n`), refusal(/it is not TOML this reads/));
+});
+
 test("TOML the table cannot go into is refused, with the table to add by hand", () => {
   assert.throws(() => addToml("mcp_servers = { other = { url = \"x\" } }\n"), refusal(/its mcp_servers is not a table it can add to[\s\S]*\[mcp_servers\.pharo\]/));
   assert.throws(() => addToml('mcp_servers = "none"\n'), refusal(/its mcp_servers is not a table/));

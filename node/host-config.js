@@ -486,9 +486,17 @@ function parseToml(text) {
       }
       if (char !== "\\") {
         value += char;
-      } else if (take(/[ \t]*\r?\n/y) !== undefined) {
+        continue;
+      }
+      // A backslash ending its line, spaces after it allowed, trims the
+      // whitespace up to the next text. Spaces are taken apart from the line
+      // end, so that no pattern backtracks over a run of them.
+      const escape = at;
+      spaces();
+      if (newline()) {
         take(/[ \t\r\n]*/y);
       } else {
+        at = escape;
         value += escaped();
       }
     }
