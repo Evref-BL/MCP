@@ -46,7 +46,7 @@ MCPToolRunProfileTest >> testAssignsAnUndeclaredNameAsAPlaygroundDoes [
 
 { #category : 'tests' }
 MCPToolRunProfileTest >> testCodeStoppedAtItsLimitIsToldOfRuns [
-	"Stopped as evaluate stops code, and answered so, with advice on profiling it in less time instead of evaluate's on running longer work. Stopping the code stops its sampler: MessageTally runs one at a time, and refuses another while one runs. The command is given 0.3 s, finer than timeoutSeconds can say."
+	"Stopped as evaluate stops code, and answered so, with advice on profiling it in less time instead of evaluate's on running longer work: fewer runs when there were several, and a fork. Stopping the code stops its sampler: MessageTally runs one at a time, and refuses another while one runs. The command is given 0.3 s, finer than timeoutSeconds can say."
 
 	| error result |
 	self timeLimit: 30 seconds.
@@ -58,10 +58,13 @@ MCPToolRunProfileTest >> testCodeStoppedAtItsLimitIsToldOfRuns [
 	self assert: (self summaryFrom: result) equals: 'Evaluation stopped after 0.3 s, its time limit.'.
 	error := self errorFrom: result.
 	self assert: (error at: #errorCode) equals: 'EvaluationTimedOut'.
-	self assert: (error at: #hint) first equals: 'Fewer runs take less time.'.
+	self assert: (error at: #hint) first equals: 'Profile longer work in a forked process that writes the profile to a file:'.
+	self
+		assert: (MCPToolRunProfile new stoppedHintLinesFor: (MCPProfileEvaluation new runs: 3)) first
+		equals: 'Fewer runs take less time.'.
 	self
 		assert: (MCPToolRunProfile new stoppedHintLinesFor: MCPProfileEvaluation new) first
-		equals: 'Left out, runs ran the code once to warm up, then again and again: runs: 1 runs it once.'.
+		equals: 'Left out, runs ran the code twice to warm up, then again and again: runs: 1 runs it once.'.
 	self assert: ((self textFrom: result) lines includes: 'Stopped in:').
 	self assert: (MCPProfile of: [ MCPProfileTestTarget new fast ] runs: 1) runs equals: 1
 ]
@@ -92,18 +95,19 @@ MCPToolRunProfileTest >> testCodeThatFailsIsAnsweredAsEvaluateAnswersIt [
 
 { #category : 'tests' }
 MCPToolRunProfileTest >> testPrintsBytesInThreeDigits [
+	"In the unit that keeps three digits under 1024 once rounded, with the places the rounded value takes."
 
 	| tool |
 	tool := MCPToolRunProfile new.
 	self
-		assert:
-		(#( 512 20480 1258291 5368709120 ) collect: [ :each | String streamContents: [ :stream | tool printBytes: each on: stream ] ])
-		equals: #( '512 bytes' '20.0 KB' '1.20 MB' '5.00 GB' )
+		assert: (#( 512 10238 20480 102350 1048575 1258291 5368709120 ) collect: [ :each |
+				 String streamContents: [ :stream | tool printBytes: each on: stream ] ])
+		equals: #( '512 bytes' '10.0 KB' '20.0 KB' '100 KB' '1.00 MB' '1.20 MB' '5.00 GB' )
 ]
 
 { #category : 'tests' }
 MCPToolRunProfileTest >> testRunsLeftOutWarmUpThenSampleForAWhile [
-	"The first run, unsampled, counts the bytes a run allocates, and the summary says them."
+	"The second run, unsampled, counts the bytes a run allocates, and the summary says them."
 
 	| evaluation |
 	evaluation := (MCPProfileEvaluation code: 'MCPProfileTestTarget new fast' timeLimit: 10 previewLimit: 100)
@@ -113,7 +117,7 @@ MCPToolRunProfileTest >> testRunsLeftOutWarmUpThenSampleForAWhile [
 	self assert: evaluation answer runs > 1.
 	self assert: evaluation answer allocatedBytes isInteger.
 	self assert:
-		((MCPToolRunProfile new textFor: evaluation answer) lines first includesSubstring: ' The first run, unsampled, allocated ')
+		((MCPToolRunProfile new textFor: evaluation answer) lines first includesSubstring: ' The second run, unsampled, allocated ')
 ]
 
 { #category : 'tests' }

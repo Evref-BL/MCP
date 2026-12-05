@@ -6,7 +6,7 @@ Where the time of some code goes, as a sampler sees it: MessageTally spies on th
 - each method's share of the samples below it, what it calls included, a block counted as its method, and a method once on each path, down to 5%;
 - each method's own share, the samples taken in it, down to 2%.
 
-MCPProfile of: [ ... ] runs the code once to warm the JIT, then again and again for about two seconds; of:runs: runs it exactly so often. It prints as profile_run answers.
+MCPProfile of: [ ... ] runs the code twice unsampled, to warm the JIT and count the bytes a warm run allocates, then again and again for about two seconds; of:runs: runs it exactly so often. It prints as profile_run answers.
 "
 Class {
 	#name : 'MCPProfile',
@@ -30,7 +30,7 @@ Class {
 
 { #category : 'profiling' }
 MCPProfile class >> of: aBlock [
-	"Run aBlock once, unsampled, so that the JIT is warm, then under the sampler again and again for about two seconds, and answer where its time went."
+	"Run aBlock twice, unsampled, so that the JIT is warm and a warm run's bytes are counted, then under the sampler again and again for about two seconds, and answer where its time went."
 
 	^ self new
 		  profile: aBlock;
@@ -187,17 +187,19 @@ MCPProfile >> printOn: aStream [
 
 { #category : 'profiling' }
 MCPProfile >> profile: aBlock [
-	"Run aBlock once, unsampled, so that the JIT is warm, then under the sampler again and again for samplingMilliseconds."
+	"Run aBlock twice, unsampled, so that the JIT is warm and a warm run's bytes are counted, then under the sampler again and again for samplingMilliseconds."
 
 	self profile: aBlock entry: aBlock method runs: nil
 ]
 
 { #category : 'profiling' }
 MCPProfile >> profile: aBlock entry: aCompiledCode runs: anInteger [
-	"Run aBlock under the sampler anInteger times, or, when it is nil, once unsampled, so that the JIT is warm and the bytes a run allocates are counted, then again and again for samplingMilliseconds, and read where its time went from the frame of aCompiledCode down, which is the code itself, aBlock or what aBlock runs. The sampler, MessageTally, spies on this process and roots its tree at the block it runs, the frames of other processes beside the code's."
+	"Run aBlock under the sampler anInteger times, or, when it is nil, twice unsampled, so that the JIT is warm and the bytes a run allocates are counted on the second, past what only a first run does, then again and again for samplingMilliseconds, and read where its time went from the frame of aCompiledCode down, which is the code itself, aBlock or what aBlock runs. The sampler, MessageTally, spies on this process and roots its tree at the block it runs, the frames of other processes beside the code's."
 
 	| count deadline gcStart start tally |
-	anInteger ifNil: [ allocatedBytes := self bytesAllocatedBy: aBlock ].
+	anInteger ifNil: [
+			aBlock value.
+			allocatedBytes := self bytesAllocatedBy: aBlock ].
 	count := 0.
 	tally := MessageTally new.
 	tally reportOtherProcesses: false.

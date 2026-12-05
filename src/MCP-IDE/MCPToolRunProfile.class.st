@@ -40,7 +40,7 @@ MCPToolRunProfile >> buildInputSchema [
 				  ((self
 					    integerSchemaPropertyNamed: 'runs'
 					    description:
-						    'Run the code this many times, every run sampled. Left out, it runs once unsampled, to warm up and to count the bytes a run allocates, then again and again for about two seconds.')
+						    'Run the code this many times, every run sampled. Left out, it runs twice unsampled, to warm up and to count the bytes a warm run allocates, then again and again for about two seconds.')
 					   minimum: 1;
 					   yourself).
 				  ((self
@@ -119,7 +119,7 @@ MCPToolRunProfile >> nameOf: aMethod [
 
 { #category : 'private - results' }
 MCPToolRunProfile >> printBytes: anInteger on: aStream [
-	"Three digits that mean something, in the unit that keeps them under 1024: 512 bytes, 20.0 KB, 1.20 MB."
+	"Three digits that mean something, in the unit that keeps them under 1024 once rounded: 512 bytes, 20.0 KB, 1.20 MB, and 1.00 MB rather than 1024 KB."
 
 	| size |
 	anInteger < 1024 ifTrue: [
@@ -129,7 +129,7 @@ MCPToolRunProfile >> printBytes: anInteger on: aStream [
 	size := anInteger.
 	#( 'KB' 'MB' 'GB' ) do: [ :unit |
 			size := size / 1024.
-			(size < 1024 or: [ unit = 'GB' ]) ifTrue: [
+			(size rounded < 1024 or: [ unit = 'GB' ]) ifTrue: [
 					self printThreeDigits: size on: aStream.
 					^ aStream
 						  space;
@@ -138,15 +138,20 @@ MCPToolRunProfile >> printBytes: anInteger on: aStream [
 
 { #category : 'private - results' }
 MCPToolRunProfile >> printThreeDigits: aNumber on: aStream [
-	"Three digits that mean something: 152, 20.0, 1.53, 0.214."
+	"Three digits that mean something: 152, 20.0, 1.53, 0.214. The places follow the value once rounded, so 9.996 prints as 10.0, not 10.00."
 
-	aNumber >= 100 ifTrue: [ ^ aStream print: aNumber rounded ].
-	aStream nextPutAll: (aNumber printShowingDecimalPlaces: (aNumber >= 10
-				  ifTrue: [ 1 ]
-				  ifFalse: [
-						  aNumber >= 1
-							  ifTrue: [ 2 ]
-							  ifFalse: [ 3 ] ]))
+	| places |
+	places := aNumber >= 99.95
+		          ifTrue: [ 0 ]
+		          ifFalse: [
+				          aNumber >= 9.995
+					          ifTrue: [ 1 ]
+					          ifFalse: [
+							          aNumber >= 0.9995
+								          ifTrue: [ 2 ]
+								          ifFalse: [ 3 ] ] ].
+	places = 0 ifTrue: [ ^ aStream print: aNumber rounded ].
+	aStream nextPutAll: (aNumber printShowingDecimalPlaces: places)
 ]
 
 { #category : 'private - results' }
@@ -221,11 +226,16 @@ MCPToolRunProfile >> sharesFor: someShares [
 
 { #category : 'private - results' }
 MCPToolRunProfile >> stoppedHintLinesFor: anEvaluation [
-	"Fewer runs take less time; work longer than any call is profiled in a fork, as evaluate runs longer work."
+	"Fewer runs take less time, when there were several; work longer than any call is profiled in a fork, as evaluate runs longer work."
 
-	^ { (anEvaluation runs
-		   ifNil: [ 'Left out, runs ran the code once to warm up, then again and again: runs: 1 runs it once.' ]
-		   ifNotNil: [ 'Fewer runs take less time.' ]) } , 'Profile longer work in a forked process that writes the profile to a file:
+	| runsLines |
+	runsLines := anEvaluation runs
+		             ifNil: [ #( 'Left out, runs ran the code twice to warm up, then again and again: runs: 1 runs it once.' ) ]
+		             ifNotNil: [ :count |
+				             count > 1
+					             ifTrue: [ #( 'Fewer runs take less time.' ) ]
+					             ifFalse: [ #(  ) ] ].
+	^ runsLines , 'Profile longer work in a forked process that writes the profile to a file:
 [ | file profile |
 	file := FileLocator imageDirectory / ''profile.txt''.
 	file ensureDelete.
@@ -238,7 +248,7 @@ The file appears when the work ends; read it in a later call.' lines
 
 { #category : 'private - results' }
 MCPToolRunProfile >> summaryFor: aProfile [
-	"How many samples over how many runs, how long a run took and how much of it went in collecting garbage, how many bytes the unsampled run allocated, then the deepest of the frames below the code that pass nearly all their caller's samples on, and the share it holds."
+	"How many samples over how many runs, how long a run took and how much of it went in collecting garbage, how many bytes the second, unsampled, run allocated, then the deepest of the frames below the code that pass nearly all their caller's samples on, and the share it holds."
 
 	^ String streamContents: [ :stream |
 			  stream << (self textForCount: aProfile samples noun: 'sample') << ' over ' << (self textForCount: aProfile runs noun: 'run')
@@ -246,7 +256,7 @@ MCPToolRunProfile >> summaryFor: aProfile [
 			  self printThreeDigits: aProfile millisecondsPerRun on: stream.
 			  stream << ' ms a run, ' << aProfile gcPercent printString << '% in GC.'.
 			  aProfile allocatedBytes ifNotNil: [ :bytes |
-					  stream << ' The first run, unsampled, allocated '.
+					  stream << ' The second run, unsampled, allocated '.
 					  self printBytes: bytes on: stream.
 					  stream << '.' ].
 			  aProfile through ifNotNil: [ :method |
@@ -271,17 +281,20 @@ MCPToolRunProfile >> title [
 
 { #category : 'private - results' }
 MCPToolRunProfile >> warningsFor: aProfile [
-	"A share of a few samples is not a measurement, and a sample shows where code computes, never where it waits."
+	"A share of a few samples is not a measurement, and a sample shows where code computes, never where it waits. The sampler takes none while the VM collects garbage either, so the time it took is compared with the samples."
 
-	| warnings |
+	| computing warnings |
 	warnings := OrderedCollection new.
 	aProfile samples < self fewSamples ifTrue: [
 			warnings add: (String streamContents: [ :stream |
 						 stream << 'Only ' << (self textForCount: aProfile samples noun: 'sample')
 						 << ', too few for shares to rank methods: run the code more times.' ]) ].
-	aProfile samples * 2 < aProfile milliseconds ifTrue: [
+	computing := aProfile milliseconds - aProfile gcMilliseconds.
+	aProfile samples * 2 < computing ifTrue: [
 			warnings add: (String streamContents: [ :stream |
-						 stream << 'The code computed for about ' << aProfile samples printString << ' of the ' << aProfile milliseconds printString
-						 << ' ms it took, and waited the rest, which no sample shows.' ]) ].
+						 stream << 'The code computed for about ' << aProfile samples printString << ' of the ' << computing printString
+						 << ' ms it took'.
+						 aProfile gcMilliseconds > 0 ifTrue: [ stream << ' outside GC' ].
+						 stream << ', and waited the rest, which no sample shows.' ]) ].
 	^ warnings asArray
 ]

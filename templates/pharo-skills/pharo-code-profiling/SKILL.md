@@ -17,9 +17,10 @@ the ranking and the proportions, not the individual numbers.
 1. Write code that is the question: the operation that is slow, on data of
    the size that makes it slow, and nothing around it that the question is not
    about.
-2. Run it with `profile_run`. Left out, `runs` runs the code once to warm the
-   JIT, then again and again for about two seconds. Give `runs: 1` to code
-   that must not run twice, or that takes seconds on its own.
+2. Run it with `profile_run`. Left out, `runs` runs the code twice to warm the
+   JIT and count what a run allocates, then again and again for about two
+   seconds. Give `runs: 1` to code that must not run twice, or that takes
+   seconds on its own.
 3. Read the profile, as below.
 4. Change one thing, profile the same code again, and compare the shares.
    Verify behavior with focused tests.
@@ -27,7 +28,7 @@ the ranking and the proportions, not the individual numbers.
 ## Reading The Profile
 
 ```
-1204 samples over 96 runs, 20.8 ms a run, 3% in GC. The first run, unsampled, allocated 1.20 MB. Every sample went through Parser>>parse:.
+1204 samples over 96 runs, 20.8 ms a run, 3% in GC. The second run, unsampled, allocated 1.20 MB. Every sample went through Parser>>parse:.
 Each method's share of the samples, with what it calls:
   71% Parser>>parseStatement
   48% Scanner>>next
@@ -49,10 +50,10 @@ Each method's own share:
   to act on.
 - A method is named where it is defined: `SequenceableCollection>>do:` may run
   on an `Array`.
-- The bytes are what the image allocated during the first run, left
-  unsampled because the sampler allocates as it samples. Many bytes and a
-  large share in GC are an allocation problem, which no method in the lists
-  fixes on its own: allocate less.
+- The bytes are what the image allocated during the second run, after what
+  only a first run does, and left unsampled because the sampler allocates as
+  it samples. Many bytes and a large share in GC are an allocation problem,
+  which no method in the lists fixes on its own: allocate less.
 - A warning says when there are too few samples for shares to rank methods, or
   when the code waited rather than computed, which no sample shows.
 

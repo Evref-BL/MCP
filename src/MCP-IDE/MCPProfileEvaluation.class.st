@@ -29,7 +29,7 @@ MCPProfileEvaluation >> runs [
 
 { #category : 'initialization' }
 MCPProfileEvaluation >> runs: anInteger [
-	"Run the code anInteger times, every run sampled, or, when it is nil, once to warm up, then again and again for a while."
+	"Run the code anInteger times, every run sampled, or, when it is nil, twice to warm up, then again and again for a while."
 
 	runs := anInteger
 ]

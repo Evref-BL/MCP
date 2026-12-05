@@ -131,7 +131,7 @@ MCPProfileTest >> testPrintsAsProfileRunAnswers [
 	self
 		assert: profile printString lines
 		equals:
-			#( '1000 samples over 10 runs, 20.0 ms a run, 5% in GC. The first run, unsampled, allocated 1.20 MB. Every sample went through MCPProfileTestTarget>>run.'
+			#( '1000 samples over 10 runs, 20.0 ms a run, 5% in GC. The second run, unsampled, allocated 1.20 MB. Every sample went through MCPProfileTestTarget>>run.'
 			   'Each method''s share of the samples, with what it calls:' '  70% MCPProfileTestTarget>>slow'
 			   '  30% MCPProfileTestTarget class>>runOnce' '  25% MCPProfileTestTarget>>fast' 'Each method''s own share:'
 			   '  70% MCPProfileTestTarget>>slow' '  25% MCPProfileTestTarget>>fast' '  5% MCPProfileTestTarget class>>runOnce' )
@@ -171,6 +171,18 @@ MCPProfileTest >> testRunsGivenRunTheCodeThatOften [
 ]
 
 { #category : 'tests' }
+MCPProfileTest >> testRunsLeftOutCountTheBytesOfAWarmRun [
+	"What only a first run does, such as filling a cache, is not what a run allocates: the bytes are counted on the second run."
+
+	| cache profile |
+	profile := MCPProfile new
+		           samplingMilliseconds: 50;
+		           profile: [ cache ifNil: [ cache := Array new: 100000 ] ];
+		           yourself.
+	self assert: profile allocatedBytes < (Array new: 100000) sizeInMemory
+]
+
+{ #category : 'tests' }
 MCPProfileTest >> testRunsLeftOutCountTheBytesTheUnsampledRunAllocates [
 	"The sampler allocates as it walks the stacks it samples, so the bytes are counted on the run it does not sample."
 
@@ -184,7 +196,7 @@ MCPProfileTest >> testRunsLeftOutCountTheBytesTheUnsampledRunAllocates [
 
 { #category : 'tests' }
 MCPProfileTest >> testRunsLeftOutWarmUpThenSampleForAWhile [
-	"Once unsampled, so the JIT is warm, then as often as fits in the time sampled."
+	"Twice unsampled, so the JIT is warm and a warm run's bytes are counted, then as often as fits in the time sampled."
 
 	| count profile |
 	count := 0.
@@ -195,7 +207,7 @@ MCPProfileTest >> testRunsLeftOutWarmUpThenSampleForAWhile [
 				           MCPProfileTestTarget new fast ];
 		           yourself.
 	self assert: profile runs > 1.
-	self assert: count equals: profile runs + 1.
+	self assert: count equals: profile runs + 2.
 	self assert: profile milliseconds >= 50
 ]
 
@@ -256,6 +268,26 @@ MCPProfileTest >> testThroughIsTheDeepestFrameEverySampleWentThrough [
 	self assert: (self shares: profile methods) equals: {
 			('MCPProfileTestTarget>>#slow' -> 70).
 			('MCPProfileTestTarget>>#fast' -> 24) }
+]
+
+{ #category : 'tests' }
+MCPProfileTest >> testTimeInGCIsNotWaiting [
+	"The sampler takes no sample while the VM collects garbage, so only the time outside it says whether the code waited."
+
+	| collecting waiting |
+	collecting := MCPProfile new
+		              runs: 1 milliseconds: 2000 gcMilliseconds: 1500;
+		              read: (self treeHolding: 600 code: [ :code | code calls: MCPProfileTestTarget >> #run tally: 600 ])
+		              entry: self entry;
+		              yourself.
+	self deny: (collecting printString includesSubstring: 'waited').
+	waiting := MCPProfile new
+		           runs: 1 milliseconds: 2000 gcMilliseconds: 500;
+		           read: (self treeHolding: 600 code: [ :code | code calls: MCPProfileTestTarget >> #run tally: 600 ])
+		           entry: self entry;
+		           yourself.
+	self assert: (waiting printString lines includes:
+			 'Warning: The code computed for about 600 of the 1500 ms it took outside GC, and waited the rest, which no sample shows.')
 ]
 
 { #category : 'private' }
