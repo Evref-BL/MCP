@@ -146,3 +146,94 @@ test("the server file is the first that parses, else the first that does not exi
   assert.equal(serverFile(servers, files({ "opencode.json": "{ // mine\n}", "opencode.jsonc": "{ // mine\n}" })), "opencode.json");
   assert.equal(serverFile(toml, files({ ".codex/config.toml": "[broken" })), ".codex/config.toml");
 });
+
+const local = (command) => hosts.codex.local(command);
+
+function replaceToml(text, command = ["new-server", "mcp"]) {
+  return addServerEntry(text, { servers: toml, name: "pharo", entry: local(command), replace: true });
+}
+
+test("replacing a JSON entry takes the new transport, and keeps every other key in its place", () => {
+  const text = '{\r\n  "mcpServers": {\r\n    "pharo": {\r\n      "env": { "A": "1" },\r\n      "type": "stdio",\r\n      "command": "old",\r\n      "args": ["x"],\r\n      "timeout": 5\r\n    }\r\n  }\r\n}\r\n';
+  const entry = { type: "http", url, timeout: 60, headers: {} };
+  const written = addServerEntry(text, { servers: json, name: "pharo", entry, replace: true });
+  assert.deepEqual(Object.entries(JSON.parse(written).mcpServers.pharo), [
+    ["env", { A: "1" }],
+    ["type", "http"],
+    ["url", url],
+    ["timeout", 5],
+    ["headers", {}],
+  ]);
+  assert.doesNotMatch(written, /[^\r]\n/);
+  assert.equal(addServerEntry(written, { servers: json, name: "pharo", entry, replace: true }), undefined);
+});
+
+test("replacing adds a missing JSON entry, and moves one from the older place a host reads", () => {
+  assert.deepEqual(JSON.parse(addJson('{"mcpServers": {"other": {}}}', { replace: true })).mcpServers, { other: {}, pharo: entry });
+  const { servers } = hosts.opencode;
+  const older = JSON.stringify({ mcp: { pharo: { type: "local", command: ["old"], enabled: true, environment: { A: "1" } } } });
+  const written = addServerEntry(older, { servers, name: "pharo", entry: { type: "remote", url }, replace: true });
+  assert.deepEqual(JSON.parse(written), { mcp: { servers: { pharo: { type: "remote", url, environment: { A: "1" } } } } });
+});
+
+test("replacing a TOML table rewrites its transport under its header, and keeps its other lines and subtables", () => {
+  const text = [
+    "[mcp_servers.pharo]",
+    "# mine",
+    'command = "old" # was',
+    "args = [",
+    '  "old",',
+    "]",
+    "startup_timeout_sec = 30",
+    "",
+    "[mcp_servers.pharo.env]",
+    'KEPT = "yes"',
+    "",
+    "[[skills.config]]",
+    'path = "x"',
+    "",
+  ].join("\r\n");
+  const written = replaceToml(text);
+  assert.equal(
+    written,
+    [
+      "[mcp_servers.pharo]",
+      'command = "new-server"',
+      'args = ["mcp"]',
+      "tool_timeout_sec = 1800",
+      "# mine",
+      "startup_timeout_sec = 30",
+      "",
+      "[mcp_servers.pharo.env]",
+      'KEPT = "yes"',
+      "",
+      "[[skills.config]]",
+      'path = "x"',
+      "",
+    ].join("\r\n"),
+  );
+  assert.equal(replaceToml(written), undefined);
+});
+
+test("replacing a TOML entry replaces a subtable of a transport key, and gives a table made only of subtables its header", () => {
+  assert.equal(
+    replaceToml('[mcp_servers.pharo]\nurl = "http://old"\n\n[mcp_servers.pharo.transport]\nkind = "x"\n\n[mcp_servers.pharo.env]\nA = "1"\n'),
+    '[mcp_servers.pharo]\ncommand = "new-server"\nargs = ["mcp"]\nstartup_timeout_sec = 60\ntool_timeout_sec = 1800\n\n[mcp_servers.pharo.env]\nA = "1"\n',
+  );
+  assert.equal(
+    replaceToml('[mcp_servers.pharo.env]\nA = "1"\n'),
+    '[mcp_servers.pharo.env]\nA = "1"\n\n[mcp_servers.pharo]\ncommand = "new-server"\nargs = ["mcp"]\nstartup_timeout_sec = 60\ntool_timeout_sec = 1800\n',
+  );
+});
+
+test("replacing leaves a TOML entry written inline that holds the replacement, and refuses one that does not", () => {
+  const inline = '[mcp_servers]\npharo = { command = "new-server", args = ["mcp"], startup_timeout_sec = 60, tool_timeout_sec = 1800, env = { A = "1" } }\n';
+  assert.equal(replaceToml(inline), undefined);
+  assert.throws(() => replaceToml(inline, ["other"]), refusal(/in a form this does not replace[\s\S]*\[mcp_servers\.pharo\]/));
+  assert.throws(() => replaceToml('[mcp_servers]\npharo.command = "old"\n'), refusal(/in a form this does not replace/));
+});
+
+test("replacing adds a missing TOML entry as adding does", () => {
+  assert.equal(replaceToml(undefined), addServerEntry(undefined, { servers: toml, name: "pharo", entry: local(["new-server", "mcp"]) }));
+  assert.match(replaceToml("notes = '''\n[mcp_servers.pharo]\n'''\n"), /'''\n\n\[mcp_servers\.pharo\]\ncommand = "new-server"/);
+});

@@ -10,6 +10,11 @@
  * key of it set as given, is left as it is: keys a person added to it are
  * theirs. A file this cannot add the entry to is refused with
  * `ServerEntryRefusal`, which shows the entry to add by hand.
+ *
+ * An entry of that name that sets its keys otherwise is refused, unless the
+ * edit replaces it: then the keys that say how to reach the server,
+ * `transportKeys`, are the new entry's, every other key it sets is kept where
+ * it is, and the new entry's other keys are added where it sets none.
  */
 
 import { serversPlace, valueAt } from "./hosts.js";
@@ -38,17 +43,22 @@ export function serverFile(servers, read) {
     ?? servers.files[0];
 }
 
+/** The keys that say how an entry reaches its server, which a replacing entry's take the place of. */
+export const transportKeys = Object.freeze(["type", "command", "args", "url", "httpUrl", "serverUrl", "uri", "transport"]);
+
 /**
  * `text` with the server `name` added as `entry`, where `servers` places it:
  * undefined when it holds that entry already. A file that does not exist,
- * `text` undefined, is written from `servers.base`. Throws
+ * `text` undefined, is written from `servers.base`. With `replace`, an entry
+ * of that name that sets its keys otherwise is replaced as the module says,
+ * and moved from the older place a host still reads to its own. Throws
  * `ServerEntryRefusal` for a text that does not parse, that names another
- * server `name`, or whose servers cannot take one more where they are; `file`
- * names it there.
+ * server `name` and is not to replace it, or whose servers cannot take one
+ * more where they are; `file` names it there.
  */
-export function addServerEntry(text, { servers, name, entry, file = servers.files[0] }) {
+export function addServerEntry(text, { servers, name, entry, file = servers.files[0], replace = false }) {
   const edit = servers.format === "toml" ? tomlWithEntry : jsonWithEntry;
-  return edit(text, { servers, name, entry, file });
+  return edit(text, { servers, name, entry, file, replace });
 }
 
 const byteOrderMark = "\uFEFF";
@@ -104,6 +114,24 @@ function holdsEntry(found, entry) {
   return isObject(found) && Object.entries(entry).every(([key, value]) => Object.hasOwn(found, key) && sameValue(found[key], value));
 }
 
+/**
+ * `found` with `entry` in it, in the order `found` sets its keys: the entry's
+ * transport keys in place of those `found` sets, its other keys after them
+ * where `found` sets none.
+ */
+function replacedEntry(found, entry) {
+  const isTransport = ([key]) => transportKeys.includes(key);
+  const existing = Object.entries(isObject(found) ? found : {});
+  const kept = existing.filter((pair) => !isTransport(pair));
+  const transportAt = Math.max(existing.findIndex(isTransport), 0);
+  const added = Object.entries(entry).filter((pair) => !isTransport(pair) && !kept.some(([key]) => key === pair[0]));
+  return Object.fromEntries([...kept.slice(0, transportAt), ...Object.entries(entry).filter(isTransport), ...kept.slice(transportAt), ...added]);
+}
+
+function without(object, keys) {
+  return Object.fromEntries(Object.entries(object).filter(([key]) => !keys.includes(key)));
+}
+
 /** `config` with `value` at the path of `keys`, every other key kept in its place. */
 function withValueAt(config, [key, ...rest], value) {
   const inner = rest.length === 0 ? value : withValueAt(isObject(config[key]) ? config[key] : {}, rest, value);
@@ -140,7 +168,7 @@ function namedEntry(content, servers, place, name, entry) {
   return undefined;
 }
 
-function jsonWithEntry(text, { servers, name, entry, file }) {
+function jsonWithEntry(text, { servers, name, entry, file, replace }) {
   if (text === undefined) {
     return jsonText(withValueAt(servers.base ?? {}, servers.path, { [name]: entry }), 2);
   }
@@ -164,6 +192,9 @@ function jsonWithEntry(text, { servers, name, entry, file }) {
   if (blocked >= 0) {
     throw refuse(`its ${place.path.slice(0, blocked + 1).join(".")} is not an object`, place);
   }
+  if (replace) {
+    return jsonReplacing(content, { servers, name, entry, place, body, kept });
+  }
   const named = namedEntry(content, servers, place, name, entry);
   if (named) {
     if (holdsEntry(named.found, named.wanted)) {
@@ -173,6 +204,26 @@ function jsonWithEntry(text, { servers, name, entry, file }) {
   }
   const listed = valueAt(content, place.path) ?? {};
   const added = withValueAt(content, place.path, { ...listed, [name]: { ...entry, ...place.keys } });
+  return kept.mark + withLineEndings(jsonText(added, indentation(body)), kept.eol);
+}
+
+/**
+ * The JSON with the entry replacing one of its name. One at the older place a
+ * host still reads moves to `place`, without the keys only that place takes.
+ */
+function jsonReplacing(content, { servers, name, entry, place, body, kept }) {
+  const { older } = servers;
+  const olderListed = older && older.path.join(".") !== place.path.join(".") ? valueAt(content, older.path) : undefined;
+  const moves = isObject(olderListed) && Object.hasOwn(olderListed, name);
+  const listed = valueAt(content, place.path);
+  const here = isObject(listed) && Object.hasOwn(listed, name);
+  const found = here ? listed[name] : moves && isObject(olderListed[name]) ? without(olderListed[name], Object.keys(older.keys)) : undefined;
+  const replaced = replacedEntry(found, { ...entry, ...place.keys });
+  if (here && !moves && sameValue(replaced, found)) {
+    return undefined;
+  }
+  const left = moves ? withValueAt(content, older.path, without(olderListed, [name])) : content;
+  const added = withValueAt(left, place.path, { ...(valueAt(left, place.path) ?? {}), [name]: replaced });
   return kept.mark + withLineEndings(jsonText(added, indentation(body)), kept.eol);
 }
 
@@ -221,7 +272,7 @@ function tomlValueAt(root, path) {
   return path.reduce((value, key) => (isObject(value) && Object.hasOwn(value, key) ? value[key] : undefined), root);
 }
 
-function tomlWithEntry(text, { servers, name, entry, file }) {
+function tomlWithEntry(text, { servers, name, entry, file, replace }) {
   const path = [...servers.path, name];
   const table = tomlTable(path, entry);
   if (text === undefined) {
@@ -238,6 +289,9 @@ function tomlWithEntry(text, { servers, name, entry, file }) {
     throw error;
   }
   const found = tomlValueAt(document.root, path);
+  if (found !== undefined && replace) {
+    return tomlReplacing(body, document, { path, name, entry, found, file, table, kept });
+  }
   if (found !== undefined) {
     if (holdsEntry(found, entry)) {
       return undefined;
@@ -256,11 +310,79 @@ function tomlWithEntry(text, { servers, name, entry, file }) {
   return kept.mark + (before === "" ? "" : `${before}${kept.eol}${kept.eol}`) + withLineEndings(table, kept.eol);
 }
 
+function startsWithPath(path, prefix) {
+  return prefix.length <= path.length && prefix.every((key, index) => path[index] === key);
+}
+
 /**
- * What a TOML text defines: its `root` table, and the tables written `inline`,
- * which nothing may add to. It reads TOML 1.0 and 1.1 to tell where each key
- * is, not to validate: a key defined twice is taken as written last. A date or
- * time is kept as the text it is written as.
+ * The TOML with the entry replacing one of its name written as a table: its
+ * lines setting transport keys, and its subtables of one, give way to the
+ * new entry's, written under its header with the new entry's other keys the
+ * table sets none of. A table made only of subtables takes its header at the
+ * end of the file. An entry written otherwise, inline or as dotted keys, is
+ * refused unless it holds the replacement already.
+ */
+function tomlReplacing(body, document, { path, name, entry, found, file, table, kept }) {
+  const replaced = replacedEntry(found, entry);
+  if (sameValue(replaced, found)) {
+    return undefined;
+  }
+  const { statements } = document;
+  const elsewhere = statements.some((statement) => statement.header === "array"
+    ? startsWithPath(statement.path, path)
+    : !statement.header && (startsWithPath(statement.path, path) ? statement.table.length < path.length : startsWithPath(path, statement.path)));
+  if (elsewhere || !isObject(found)) {
+    throw new ServerEntryRefusal(file, `it writes the ${name} server in a form this does not replace, which this table does`, table);
+  }
+  const removed = statements.filter((statement) =>
+    statement.path.length > path.length && startsWithPath(statement.path, path) && transportKeys.includes(statement.path[path.length]));
+  const header = statements.find((statement) => statement.header === "table" && statement.path.length === path.length && startsWithPath(statement.path, path));
+  const lines = Object.entries(replaced)
+    .filter(([key]) => transportKeys.includes(key) || !Object.hasOwn(found, key))
+    .map(([key, value]) => `${tomlKey(key)} = ${tomlValue(value)}${kept.eol}`)
+    .join("");
+  // A subtable goes with the blank lines that set it apart.
+  const blankBefore = (start) => {
+    const line = body.lastIndexOf("\n", start - 2) + 1;
+    return start > 0 && /^[ \t]*\r?\n$/.test(body.slice(line, start)) ? blankBefore(line) : start;
+  };
+  const edits = removed.map(({ header: subtable, start, end }) => ({ start: subtable ? blankBefore(start) : start, end, text: "" }));
+  if (header) {
+    const newline = body[header.end - 1] === "\n" ? "" : kept.eol;
+    edits.push({ start: header.end, end: header.end, text: newline + lines });
+  }
+  let edited = "";
+  let position = 0;
+  for (const edit of edits.sort((left, right) => left.start - right.start || left.end - right.end)) {
+    edited += body.slice(position, edit.start) + edit.text;
+    position = edit.end;
+  }
+  edited += body.slice(position);
+  if (!header) {
+    edited = `${edited.trimEnd()}${kept.eol}${kept.eol}[${path.map(tomlKey).join(".")}]${kept.eol}${lines}`;
+  }
+  // Never write what does not read back as the entry it replaces.
+  let reread;
+  try {
+    reread = tomlValueAt(parseToml(edited).root, path);
+  } catch (error) {
+    if (!(error instanceof TomlSyntax)) {
+      throw error;
+    }
+  }
+  if (!sameValue(reread, replaced)) {
+    throw new ServerEntryRefusal(file, `this could not replace its ${name} server`, table);
+  }
+  return kept.mark + edited;
+}
+
+/**
+ * What a TOML text defines: its `root` table, the tables written `inline`,
+ * which nothing may add to, and its `statements`, each header and key with
+ * the full path of keys it defines, the `table` a key is written in, and the
+ * `start` and `end` of its lines. It reads TOML 1.0 and 1.1 to tell where each
+ * key is, not to validate: a key defined twice is taken as written last. A
+ * date or time is kept as the text it is written as.
  */
 function parseToml(text) {
   let at = 0;
@@ -482,17 +604,22 @@ function parseToml(text) {
     at++;
     spaces();
     put(tableAt(table, keys.slice(0, -1), inlined), keys.at(-1), value());
+    return keys;
   };
 
+  const statements = [];
   let current = root;
+  let currentPath = [];
   for (;;) {
     blank();
     if (at >= text.length) {
-      return { root, inline };
+      return { root, inline, statements };
     }
+    const start = text.lastIndexOf("\n", at - 1) + 1;
     if (text[at] !== "[") {
-      keyValue(current, false);
+      const keys = keyValue(current, false);
       endOfLine();
+      statements.push({ table: currentPath, path: [...currentPath, ...keys], start, end: at });
       continue;
     }
     const array = text[at + 1] === "[";
@@ -503,6 +630,8 @@ function parseToml(text) {
     }
     at += array ? 2 : 1;
     endOfLine();
+    statements.push({ header: array ? "array" : "table", path: keys, start, end: at });
+    currentPath = keys;
     if (!array) {
       current = tableAt(root, keys);
       continue;

@@ -98,3 +98,12 @@ if (text !== undefined) {
   fs.writeFileSync(file, text);
 }
 ```
+
+An integration that upgrades its own server passes `replace: true`. An entry
+of that name then takes the new entry's keys that say how to reach the
+server, those `transportKeys` lists, such as `command`, `args` and `url`, and
+keeps every other key it sets, such as `env`, where it is; the new entry's
+other keys are added where it sets none. In TOML that entry is a table, whose
+subtables stay unless they hold a transport key; an entry written inline or as
+dotted keys is refused unless it holds the new one already. In JSON, an entry
+at the older place a host still reads moves to its own.
