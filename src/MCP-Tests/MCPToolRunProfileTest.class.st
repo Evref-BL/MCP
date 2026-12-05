@@ -91,14 +91,29 @@ MCPToolRunProfileTest >> testCodeThatFailsIsAnsweredAsEvaluateAnswersIt [
 ]
 
 { #category : 'tests' }
+MCPToolRunProfileTest >> testPrintsBytesInThreeDigits [
+
+	| tool |
+	tool := MCPToolRunProfile new.
+	self
+		assert:
+		(#( 512 20480 1258291 5368709120 ) collect: [ :each | String streamContents: [ :stream | tool printBytes: each on: stream ] ])
+		equals: #( '512 bytes' '20.0 KB' '1.20 MB' '5.00 GB' )
+]
+
+{ #category : 'tests' }
 MCPToolRunProfileTest >> testRunsLeftOutWarmUpThenSampleForAWhile [
+	"The first run, unsampled, counts the bytes a run allocates, and the summary says them."
 
 	| evaluation |
 	evaluation := (MCPProfileEvaluation code: 'MCPProfileTestTarget new fast' timeLimit: 10 previewLimit: 100)
 		              samplingMilliseconds: 50;
 		              execute.
 	self assert: evaluation ending equals: #value.
-	self assert: evaluation answer runs > 1
+	self assert: evaluation answer runs > 1.
+	self assert: evaluation answer allocatedBytes isInteger.
+	self assert:
+		((MCPToolRunProfile new textFor: evaluation answer) lines first includesSubstring: ' The first run, unsampled, allocated ')
 ]
 
 { #category : 'tests' }

@@ -40,7 +40,7 @@ MCPToolRunProfile >> buildInputSchema [
 				  ((self
 					    integerSchemaPropertyNamed: 'runs'
 					    description:
-						    'Run the code this many times, every run sampled. Left out, it runs once to warm up, then again and again for about two seconds.')
+						    'Run the code this many times, every run sampled. Left out, it runs once unsampled, to warm up and to count the bytes a run allocates, then again and again for about two seconds.')
 					   minimum: 1;
 					   yourself).
 				  ((self
@@ -74,6 +74,7 @@ MCPToolRunProfile >> dataFor: aProfile [
 	data at: #samples put: aProfile samples.
 	data at: #milliseconds put: aProfile milliseconds.
 	data at: #gcMilliseconds put: aProfile gcMilliseconds.
+	aProfile allocatedBytes ifNotNil: [ :bytes | data at: #allocatedBytes put: bytes ].
 	aProfile through ifNotNil: [ :method |
 			data at: #through put: (self nameOf: method).
 			data at: #throughPercent put: aProfile throughShare ].
@@ -85,7 +86,7 @@ MCPToolRunProfile >> dataFor: aProfile [
 { #category : 'metadata' }
 MCPToolRunProfile >> description [
 
-	^ 'Run Smalltalk code under a sampling profiler and answer where its time goes: the frame every sample went through, each method''s share of the samples below it, what it calls included, and each method''s own share.'
+	^ 'Run Smalltalk code under a sampling profiler and answer where its time goes: the frame every sample went through, each method''s share of the samples below it, what it calls included, and each method''s own share; and how many bytes a run allocates.'
 ]
 
 { #category : 'private' }
@@ -117,7 +118,26 @@ MCPToolRunProfile >> nameOf: aMethod [
 ]
 
 { #category : 'private - results' }
-MCPToolRunProfile >> printMilliseconds: aNumber on: aStream [
+MCPToolRunProfile >> printBytes: anInteger on: aStream [
+	"Three digits that mean something, in the unit that keeps them under 1024: 512 bytes, 20.0 KB, 1.20 MB."
+
+	| size |
+	anInteger < 1024 ifTrue: [
+			^ aStream
+				  print: anInteger;
+				  nextPutAll: ' bytes' ].
+	size := anInteger.
+	#( 'KB' 'MB' 'GB' ) do: [ :unit |
+			size := size / 1024.
+			(size < 1024 or: [ unit = 'GB' ]) ifTrue: [
+					self printThreeDigits: size on: aStream.
+					^ aStream
+						  space;
+						  nextPutAll: unit ] ]
+]
+
+{ #category : 'private - results' }
+MCPToolRunProfile >> printThreeDigits: aNumber on: aStream [
 	"Three digits that mean something: 152, 20.0, 1.53, 0.214."
 
 	aNumber >= 100 ifTrue: [ ^ aStream print: aNumber rounded ].
@@ -218,13 +238,17 @@ The file appears when the work ends; read it in a later call.' lines
 
 { #category : 'private - results' }
 MCPToolRunProfile >> summaryFor: aProfile [
-	"How many samples over how many runs, how long a run took and how much of it went in collecting garbage, then the deepest of the frames below the code that pass nearly all their caller's samples on, and the share it holds."
+	"How many samples over how many runs, how long a run took and how much of it went in collecting garbage, how many bytes the unsampled run allocated, then the deepest of the frames below the code that pass nearly all their caller's samples on, and the share it holds."
 
 	^ String streamContents: [ :stream |
 			  stream << (self textForCount: aProfile samples noun: 'sample') << ' over ' << (self textForCount: aProfile runs noun: 'run')
 			  << ', '.
-			  self printMilliseconds: aProfile millisecondsPerRun on: stream.
+			  self printThreeDigits: aProfile millisecondsPerRun on: stream.
 			  stream << ' ms a run, ' << aProfile gcPercent printString << '% in GC.'.
+			  aProfile allocatedBytes ifNotNil: [ :bytes |
+					  stream << ' The first run, unsampled, allocated '.
+					  self printBytes: bytes on: stream.
+					  stream << '.' ].
 			  aProfile through ifNotNil: [ :method |
 					  aProfile throughShare = 100
 						  ifTrue: [ stream << ' Every sample' ]

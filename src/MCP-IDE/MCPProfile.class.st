@@ -20,7 +20,8 @@ Class {
 		'methods',
 		'ownTimes',
 		'samplingMilliseconds',
-		'throughShare'
+		'throughShare',
+		'allocatedBytes'
 	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
@@ -65,6 +66,29 @@ MCPProfile >> addSharesOf: aFrame on: aPath to: totals [
 	aPath add: home.
 	aFrame receivers do: [ :each | self addSharesOf: each on: aPath to: totals ].
 	aPath remove: home
+]
+
+{ #category : 'accessing' }
+MCPProfile >> allocatedBytes [
+	"How many bytes the image allocated during the run before the sampled ones, or nil when every run was sampled: the sampler allocates as it walks the stacks it samples, so a sampled run's count would be mostly the sampler's."
+
+	^ allocatedBytes
+]
+
+{ #category : 'private' }
+MCPProfile >> allocatedBytes: anInteger [
+
+	allocatedBytes := anInteger
+]
+
+{ #category : 'private' }
+MCPProfile >> bytesAllocatedBy: aBlock [
+	"Run aBlock and answer how many bytes the image allocated meanwhile, from the VM's count of every byte it allocates, its parameter 34."
+
+	| start |
+	start := Smalltalk vm parameterAt: 34.
+	aBlock value.
+	^ (Smalltalk vm parameterAt: 34) - start
 ]
 
 { #category : 'private' }
@@ -170,10 +194,10 @@ MCPProfile >> profile: aBlock [
 
 { #category : 'profiling' }
 MCPProfile >> profile: aBlock entry: aCompiledCode runs: anInteger [
-	"Run aBlock under the sampler anInteger times, or, when it is nil, once unsampled so that the JIT is warm, then again and again for samplingMilliseconds, and read where its time went from the frame of aCompiledCode down, which is the code itself, aBlock or what aBlock runs. The sampler, MessageTally, spies on this process and roots its tree at the block it runs, the frames of other processes beside the code's."
+	"Run aBlock under the sampler anInteger times, or, when it is nil, once unsampled, so that the JIT is warm and the bytes a run allocates are counted, then again and again for samplingMilliseconds, and read where its time went from the frame of aCompiledCode down, which is the code itself, aBlock or what aBlock runs. The sampler, MessageTally, spies on this process and roots its tree at the block it runs, the frames of other processes beside the code's."
 
 	| count deadline gcStart start tally |
-	anInteger ifNil: [ aBlock value ].
+	anInteger ifNil: [ allocatedBytes := self bytesAllocatedBy: aBlock ].
 	count := 0.
 	tally := MessageTally new.
 	tally reportOtherProcesses: false.

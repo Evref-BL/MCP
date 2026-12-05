@@ -20,6 +20,7 @@ MCPProfileTest >> profileOf: aTally [
 
 	^ MCPProfile new
 		  runs: 10 milliseconds: 200 gcMilliseconds: 10;
+		  allocatedBytes: 1258291;
 		  read: aTally entry: self entry;
 		  yourself
 ]
@@ -129,7 +130,8 @@ MCPProfileTest >> testPrintsAsProfileRunAnswers [
 				            (run calls: MCPProfileTestTarget class >> #runOnce tally: 300) calls: MCPProfileTestTarget >> #fast tally: 250 ]).
 	self
 		assert: profile printString lines
-		equals: #( '1000 samples over 10 runs, 20.0 ms a run, 5% in GC. Every sample went through MCPProfileTestTarget>>run.'
+		equals:
+			#( '1000 samples over 10 runs, 20.0 ms a run, 5% in GC. The first run, unsampled, allocated 1.20 MB. Every sample went through MCPProfileTestTarget>>run.'
 			   'Each method''s share of the samples, with what it calls:' '  70% MCPProfileTestTarget>>slow'
 			   '  30% MCPProfileTestTarget class>>runOnce' '  25% MCPProfileTestTarget>>fast' 'Each method''s own share:'
 			   '  70% MCPProfileTestTarget>>slow' '  25% MCPProfileTestTarget>>fast' '  5% MCPProfileTestTarget class>>runOnce' )
@@ -151,6 +153,13 @@ MCPProfileTest >> testProfilesWhereTheTimeOfTheCodeGoes [
 ]
 
 { #category : 'tests' }
+MCPProfileTest >> testRunsGivenCountNoBytes [
+	"Every run is sampled, and a sampled run's bytes would be mostly the sampler's."
+
+	self assert: (MCPProfile of: [ Array new: 1000 ] runs: 1) allocatedBytes isNil
+]
+
+{ #category : 'tests' }
 MCPProfileTest >> testRunsGivenRunTheCodeThatOften [
 	"All of them sampled, and no other: code that must not run twice runs once."
 
@@ -159,6 +168,18 @@ MCPProfileTest >> testRunsGivenRunTheCodeThatOften [
 	profile := MCPProfile of: [ count := count + 1 ] runs: 3.
 	self assert: count equals: 3.
 	self assert: profile runs equals: 3
+]
+
+{ #category : 'tests' }
+MCPProfileTest >> testRunsLeftOutCountTheBytesTheUnsampledRunAllocates [
+	"The sampler allocates as it walks the stacks it samples, so the bytes are counted on the run it does not sample."
+
+	| profile |
+	profile := MCPProfile new
+		           samplingMilliseconds: 50;
+		           profile: [ Array new: 1000 ];
+		           yourself.
+	self assert: (profile allocatedBytes between: (Array new: 1000) sizeInMemory and: 2 * (Array new: 1000) sizeInMemory)
 ]
 
 { #category : 'tests' }
