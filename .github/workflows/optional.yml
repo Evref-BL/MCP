@@ -5,9 +5,6 @@ name: Optional CI
 # request, but a failure fails neither this run nor a merge: release.yml waits
 # for CI alone.
 
-env:
-  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
 on:
   push:
     branches: [ main ]
@@ -36,6 +33,9 @@ jobs:
       - uses: hpi-swa/setup-smalltalkCI@c0a3a3b942ac515b6c3846ca2f65802d353757ef # 1.6.3
         with:
           smalltalk-image: ${{ matrix.smalltalk }}
+      # Metacello loads the dependencies from GitHub, under its rate limit.
       - run: smalltalkci -s ${{ matrix.smalltalk }}
         shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         timeout-minutes: 15

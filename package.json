@@ -28,7 +28,7 @@
   },
   "homepage": "https://github.com/Evref-BL/MCP#readme",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "publishConfig": {
     "access": "public"
