@@ -7,9 +7,10 @@
   when the task uses Pharo, replaced on the next install and leaving the rest
   of the file alone;
 - the server's entry, `pharo` at `http://127.0.0.1:4000`, in the host's
-  project MCP file. A file that exists keeps its other keys. One that does not
-  parse as plain JSON, or that names another `pharo` server, is refused before
-  anything is written, with the entry to add by hand.
+  project MCP file. A file that exists keeps its other keys and its line
+  endings. One that does not parse, such as JSON with comments, or that names
+  another `pharo` server, is refused before anything is written, with the
+  entry to add by hand.
 
 With no `--host`, it writes the conventions most hosts read: the skills in
 `.agents/skills`, the guide pointed to from `AGENTS.md`, and the server in a
@@ -72,4 +73,28 @@ servers, and its entry for a server over HTTP or started as a local command.
 import { hosts } from "@evref-bl/pharo-mcp/hosts";
 
 hosts.gemini.local(["my-server", "mcp"]); // { command: "my-server", args: ["mcp"] }
+```
+
+`@evref-bl/pharo-mcp/host-config` adds such an entry to a host's server file
+as `install` does. It edits the file's text, JSON or TOML, and leaves reading
+and writing the file to the integration. `serverFile` picks which of the host's
+files the entry goes into, and `addServerEntry` answers that file's text with
+the entry added, or undefined when the file holds it already, keys a person
+added to it included. Everything else the file holds is kept, its line
+endings too. A file that does not parse, that names another server of that
+name, or whose servers cannot take one more where they are, throws a
+`ServerEntryRefusal` whose message shows the entry to add by hand.
+
+```js
+import fs from "node:fs";
+import { hosts } from "@evref-bl/pharo-mcp/hosts";
+import { addServerEntry, serverFile } from "@evref-bl/pharo-mcp/host-config";
+
+const { servers } = hosts.codex;
+const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : undefined);
+const file = serverFile(servers, read);
+const text = addServerEntry(read(file), { servers, name: "my-server", entry: hosts.codex.local(["my-server", "mcp"]), file });
+if (text !== undefined) {
+  fs.writeFileSync(file, text);
+}
 ```

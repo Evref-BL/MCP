@@ -6,7 +6,8 @@
   "type": "module",
   "exports": {
     ".": "./node/installer.js",
-    "./hosts": "./node/hosts.js"
+    "./hosts": "./node/hosts.js",
+    "./host-config": "./node/host-config.js"
   },
   "bin": {
     "pharo-mcp": "bin/pharo-mcp.js"

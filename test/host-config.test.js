@@ -1,0 +1,148 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { addServerEntry, serverFile, ServerEntryRefusal } from "../node/host-config.js";
+import { hosts } from "../node/hosts.js";
+
+const url = "http://127.0.0.1:4000";
+const json = hosts.agents.servers;
+const toml = hosts.codex.servers;
+const entry = { type: "http", url };
+const codexEntry = hosts.codex.http(url);
+const table = '[mcp_servers.pharo]\nenabled = true\nrequired = true\nurl = "http://127.0.0.1:4000"\ntool_timeout_sec = 1800\n';
+
+function addJson(text, options = {}) {
+  return addServerEntry(text, { servers: json, name: "pharo", entry, ...options });
+}
+
+function addToml(text, options = {}) {
+  return addServerEntry(text, { servers: toml, name: "pharo", entry: codexEntry, ...options });
+}
+
+function refusal(pattern) {
+  return (error) => error instanceof ServerEntryRefusal && pattern.test(error.message);
+}
+
+test("the package exports the editing as @evref-bl/pharo-mcp/host-config", async () => {
+  assert.equal((await import("@evref-bl/pharo-mcp/host-config")).addServerEntry, addServerEntry);
+});
+
+test("a JSON file that does not exist is written from the host's base", () => {
+  const written = addServerEntry(undefined, { servers: hosts.opencode.servers, name: "pharo", entry });
+  assert.deepEqual(JSON.parse(written), { $schema: "https://opencode.ai/config.json", mcp: { servers: { pharo: entry } } });
+});
+
+test("a JSON file keeps its byte order mark, its line endings and its indentation", () => {
+  const text = '\uFEFF{\r\n    "mcpServers": {\r\n        "other": {}\r\n    }\r\n}\r\n';
+  assert.equal(
+    addJson(text),
+    '\uFEFF{\r\n    "mcpServers": {\r\n        "other": {},\r\n        "pharo": {\r\n            "type": "http",\r\n            "url": "http://127.0.0.1:4000"\r\n        }\r\n    }\r\n}\r\n',
+  );
+});
+
+test("an empty JSON file is one written from nothing", () => {
+  assert.deepEqual(JSON.parse(addJson("")), { mcpServers: { pharo: entry } });
+  assert.deepEqual(JSON.parse(addJson("\uFEFF\n").slice(1)), { mcpServers: { pharo: entry } });
+});
+
+test("a JSON file holding the entry, keys of a person's own included, is left as it is", () => {
+  assert.equal(addJson(JSON.stringify({ mcpServers: { pharo: { url, type: "http", headers: {} } } })), undefined);
+});
+
+test("a JSON entry is looked up among the file's own keys only", () => {
+  const written = addServerEntry('{"mcpServers": {}}', { servers: json, name: "constructor", entry });
+  assert.deepEqual(JSON.parse(written).mcpServers, { constructor: entry });
+});
+
+test("JSON the entry cannot go into is refused, with the entry to add by hand", () => {
+  assert.throws(() => addJson("// mine\n{}"), refusal(/\.mcp\.json: it is not plain JSON[\s\S]*"mcpServers"/));
+  assert.throws(() => addJson("[]"), refusal(/it is not a JSON object/));
+  assert.throws(() => addJson('{"mcpServers": []}'), refusal(/its mcpServers is not an object/));
+  assert.throws(() => addJson('{"mcpServers": {"pharo": {"url": "http://elsewhere"}}}', { file: "mine.json" }), refusal(/^Refusing to change mine\.json: it names another pharo server/));
+});
+
+test("a TOML file that does not exist is the entry's table", () => {
+  assert.equal(addToml(undefined), table);
+});
+
+test("a TOML table is appended in the file's line endings, its own lines kept as they are", () => {
+  const text = '\uFEFF# mine\r\n[mcp_servers.other]\r\nurl = "http://other"\r\n\r\n';
+  assert.equal(addToml(text), `\uFEFF# mine\r\n[mcp_servers.other]\r\nurl = "http://other"\r\n\r\n${table.replace(/\n/g, "\r\n")}`);
+});
+
+test("a TOML table this appended is held on the next run", () => {
+  const nested = { command: "server", args: ["mcp", "a b"], env: { "MY KEY": "x" }, enabled: true };
+  const servers = { ...toml, path: ["mcp_servers"] };
+  const written = addServerEntry("[other]\nkey = 1\n", { servers, name: "my server", entry: nested });
+  assert.match(written, /^\[mcp_servers\."my server"\]\ncommand = "server"\nargs = \["mcp", "a b"\]\nenv = \{ "MY KEY" = "x" \}\nenabled = true\n$/m);
+  assert.equal(addServerEntry(written, { servers, name: "my server", entry: nested }), undefined);
+});
+
+test("a TOML server written as a key of its servers' table is the entry", () => {
+  const inline = '[mcp_servers]\npharo = { enabled = true, required = true, url = "http://127.0.0.1:4000", tool_timeout_sec = 1800 }\n';
+  assert.equal(addToml(inline), undefined);
+  assert.equal(addToml('mcp_servers.pharo = { enabled = true, required = true, url = "http://127.0.0.1:4000", tool_timeout_sec = 1800 }\n'), undefined);
+  const dotted = '[mcp_servers]\npharo.enabled = true\npharo.required = true\npharo.url = "http://127.0.0.1:4000"\npharo.tool_timeout_sec = 1800\n';
+  assert.equal(addToml(dotted), undefined);
+  assert.throws(() => addToml(inline.replace("4000", "4001")), refusal(/another pharo server[\s\S]*\[mcp_servers\.pharo\]/));
+});
+
+test("a TOML table ends at the next table or array of tables", () => {
+  const text = [
+    "[mcp_servers.pharo]",
+    "enabled = true",
+    "required = true",
+    'url = "http://127.0.0.1:4000"',
+    "tool_timeout_sec = 1800",
+    "[[skills.config]]",
+    'url = "elsewhere"',
+    "[profile]",
+    'url = "elsewhere"',
+    "",
+  ].join("\n");
+  assert.equal(addToml(text), undefined);
+});
+
+test("a TOML value over several lines is read whole", () => {
+  const text = [
+    "[mcp_servers.pharo]",
+    "enabled = true",
+    "required = true",
+    "url = 'http://127.0.0.1:4000'",
+    "tool_timeout_sec = 1_800",
+    "env_vars = [",
+    '  "A", # mine',
+    '  "B",',
+    "]",
+    'notes = """',
+    "[mcp_servers.pharo]",
+    'url = "http://elsewhere"',
+    '"""',
+    "",
+  ].join("\n");
+  assert.equal(addToml(text), undefined);
+});
+
+test("a TOML header inside a multi-line string is text, not a table", () => {
+  for (const quote of ['"""', "'''"]) {
+    const text = `notes = ${quote}\n[mcp_servers.pharo]\nurl = "http://elsewhere"\n${quote}\n`;
+    assert.equal(addToml(text), `${text}\n${table}`);
+  }
+});
+
+test("TOML the table cannot go into is refused, with the table to add by hand", () => {
+  assert.throws(() => addToml("mcp_servers = { other = { url = \"x\" } }\n"), refusal(/its mcp_servers is not a table it can add to[\s\S]*\[mcp_servers\.pharo\]/));
+  assert.throws(() => addToml('mcp_servers = "none"\n'), refusal(/its mcp_servers is not a table/));
+  assert.throws(() => addToml("[[mcp_servers]]\nname = 1\n"), refusal(/its mcp_servers is not a table/));
+  assert.throws(() => addToml('[mcp_servers\nurl = "x"\n'), refusal(/it is not TOML this reads: expected \] on line 1/));
+  assert.throws(() => addToml('notes = """\nnever closed\n'), refusal(/it is not TOML this reads/));
+});
+
+test("the server file is the first that parses, else the first that does not exist", () => {
+  const { servers } = hosts.opencode;
+  const files = (texts) => (file) => texts[file];
+  assert.equal(serverFile(servers, files({})), "opencode.json");
+  assert.equal(serverFile(servers, files({ "opencode.json": "{ // mine\n}", "opencode.jsonc": "\uFEFF{}" })), "opencode.jsonc");
+  assert.equal(serverFile(servers, files({ "opencode.jsonc": "{ // mine\n}" })), "opencode.json");
+  assert.equal(serverFile(servers, files({ "opencode.json": "{ // mine\n}", "opencode.jsonc": "{ // mine\n}" })), "opencode.json");
+  assert.equal(serverFile(toml, files({ ".codex/config.toml": "[broken" })), ".codex/config.toml");
+});

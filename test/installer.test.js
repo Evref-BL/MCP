@@ -294,6 +294,190 @@ test("install refuses a Codex configuration naming another pharo server", () => 
   }
 });
 
+test("install takes a Codex server written as a key of mcp_servers as its own, and refuses another", () => {
+  const project = temporaryProject();
+  try {
+    fs.mkdirSync(path.join(project, ".codex"));
+    const written = '[mcp_servers]\npharo = { enabled = true, required = true, url = "http://127.0.0.1:4000", tool_timeout_sec = 1800 }\n';
+    fs.writeFileSync(path.join(project, ".codex/config.toml"), written);
+
+    install({ host: "codex", cwd: project });
+    assert.equal(fs.readFileSync(path.join(project, ".codex/config.toml"), "utf8"), written);
+
+    fs.writeFileSync(path.join(project, ".codex/config.toml"), written.replace("4000", "4001"));
+    assert.throws(() => install({ host: "codex", cwd: project }), /another pharo server/);
+  } finally {
+    removeProject(project);
+  }
+});
+
+test("install reads a value over several lines in the Codex table as one", () => {
+  const project = temporaryProject();
+  try {
+    fs.mkdirSync(path.join(project, ".codex"));
+    const written = [
+      "[mcp_servers.pharo]",
+      "enabled = true",
+      "required = true",
+      'url = "http://127.0.0.1:4000"',
+      "tool_timeout_sec = 1800",
+      "env_vars = [",
+      '  "PHARO_HOME",',
+      "]",
+      'notes = """',
+      "[mcp_servers.pharo]",
+      '"""',
+      "",
+    ].join("\n");
+    fs.writeFileSync(path.join(project, ".codex/config.toml"), written);
+
+    install({ host: "codex", cwd: project });
+
+    assert.equal(fs.readFileSync(path.join(project, ".codex/config.toml"), "utf8"), written);
+  } finally {
+    removeProject(project);
+  }
+});
+
+test("install reads a server file with a byte order mark, and an empty one, and keeps their line endings", () => {
+  const project = temporaryProject();
+  try {
+    fs.writeFileSync(path.join(project, ".mcp.json"), '\uFEFF{\r\n  "mcpServers": {}\r\n}\r\n');
+    install({ cwd: project });
+    const written = fs.readFileSync(path.join(project, ".mcp.json"), "utf8");
+    assert.match(written, /^\uFEFF\{\r\n {2}"mcpServers": \{\r\n {4}"pharo": \{\r\n/);
+    assert.doesNotMatch(written, /[^\r]\n/);
+
+    fs.writeFileSync(path.join(project, ".mcp.json"), "");
+    install({ cwd: project });
+    assert.deepEqual(readJson(project, ".mcp.json"), { mcpServers: { pharo: { type: "http", url } } });
+  } finally {
+    removeProject(project);
+  }
+});
+
+test("install keeps the line endings of the instructions file, and a second run leaves it as it is", () => {
+  const project = temporaryProject();
+  try {
+    fs.writeFileSync(path.join(project, "AGENTS.md"), "# Mine\r\n");
+
+    install({ cwd: project });
+    const written = fs.readFileSync(path.join(project, "AGENTS.md"), "utf8");
+    assert.equal(
+      written,
+      "# Mine\r\n\r\n<!-- pharo-mcp:begin -->\r\nWhen the task uses Pharo, read `.agents/pharo.AGENTS.md` before acting.\r\n<!-- pharo-mcp:end -->\r\n",
+    );
+
+    fs.writeFileSync(path.join(project, "AGENTS.md"), `${written}After\r\n`);
+    install({ cwd: project });
+    assert.equal(fs.readFileSync(path.join(project, "AGENTS.md"), "utf8"), `${written}After\r\n`);
+  } finally {
+    removeProject(project);
+  }
+});
+
+test("a second install leaves the instructions file as the first wrote it", () => {
+  const project = temporaryProject();
+  try {
+    fs.writeFileSync(path.join(project, "CLAUDE.md"), "# Mine\n");
+    install({ host: "claude", cwd: project });
+    const written = fs.readFileSync(path.join(project, "CLAUDE.md"), "utf8");
+
+    install({ host: "claude", cwd: project });
+
+    assert.equal(fs.readFileSync(path.join(project, "CLAUDE.md"), "utf8"), written);
+  } finally {
+    removeProject(project);
+  }
+});
+
+test("install refuses an incomplete instruction block before writing anything", () => {
+  const project = temporaryProject();
+  try {
+    fs.writeFileSync(path.join(project, "AGENTS.md"), "# Mine\n<!-- pharo-mcp:begin -->\n");
+
+    assert.throws(() => install({ cwd: project }), /instruction block is incomplete/);
+    assert.equal(fs.existsSync(path.join(project, ".agents")), false);
+  } finally {
+    removeProject(project);
+  }
+});
+
+test("install refuses a server file whose servers are not an object", () => {
+  const project = temporaryProject();
+  try {
+    fs.writeFileSync(path.join(project, ".mcp.json"), JSON.stringify({ mcpServers: [] }));
+
+    assert.throws(() => install({ cwd: project }), /its mcpServers is not an object[\s\S]*"pharo"/);
+    assert.equal(fs.existsSync(path.join(project, "AGENTS.md")), false);
+  } finally {
+    removeProject(project);
+  }
+});
+
+test("install takes installed files whose line endings a checkout changed as its own", () => {
+  const project = temporaryProject();
+  try {
+    installGuidance({ cwd: project });
+    const guide = path.join(project, ".agents/pharo.AGENTS.md");
+    fs.writeFileSync(guide, fs.readFileSync(guide, "utf8").replace(/\r?\n/g, "\r\n"));
+
+    installGuidance({ cwd: project });
+
+    assert.match(fs.readFileSync(guide, "utf8"), /\r\n/);
+  } finally {
+    removeProject(project);
+  }
+});
+
+test("install refuses installed files that differ from their templates, naming each, before writing anything", () => {
+  const project = temporaryProject();
+  try {
+    installGuidance({ cwd: project });
+    const changed = [".agents/pharo.AGENTS.md", ".agents/skills/pharo-coding/SKILL.md"].map((file) => path.join(project, file));
+    for (const file of changed) {
+      fs.appendFileSync(file, "Mine.\n");
+    }
+    fs.rmSync(path.join(project, "AGENTS.md"));
+
+    assert.throws(
+      () => installGuidance({ cwd: project }),
+      (error) => /^Refusing to replace files that differ/.test(error.message) && changed.every((file) => error.message.includes(file)),
+    );
+    assert.equal(fs.existsSync(path.join(project, "AGENTS.md")), false);
+  } finally {
+    removeProject(project);
+  }
+});
+
+test("install refuses to write through a symbolic link to nothing", (t) => {
+  const project = temporaryProject();
+  const outside = `${project}-outside`;
+  try {
+    try {
+      fs.symlinkSync(outside, path.join(project, "AGENTS.md"));
+    } catch (error) {
+      if (error.code === "EPERM") {
+        t.skip("this account cannot create symbolic links");
+        return;
+      }
+      throw error;
+    }
+
+    assert.throws(() => install({ cwd: project }), /symbolic links to nothing[\s\S]*AGENTS\.md/);
+    assert.equal(fs.existsSync(outside), false);
+    assert.equal(fs.existsSync(path.join(project, ".agents")), false);
+  } finally {
+    removeProject(project);
+  }
+});
+
+test("install refuses a host it does not know, even one named like a property every object has", () => {
+  for (const host of ["nope", "constructor", "__proto__"]) {
+    assert.throws(() => install({ host, cwd: os.tmpdir() }), /^Error: Unknown agent host/);
+  }
+});
+
 // The guide routes agents to skills by path.
 test("every path the guide routes to exists among the templates", () => {
   const guide = fs.readFileSync(path.join(templateDirectory(), "pharo.AGENTS.md"), "utf8");
@@ -353,6 +537,12 @@ test("CLI refuses a command line it cannot read", () => {
   const result = runCli(os.tmpdir(), "install", "--host");
   assert.equal(result.status, 2);
   assert.match(result.stderr, /^Usage: pharo-mcp install \[--host </);
+});
+
+test("CLI says an unknown host is unknown, and fails", () => {
+  const result = runCli(os.tmpdir(), "install", "--host", "constructor");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /^Unknown agent host: constructor\./);
 });
 
 test("the agent hosts page names every host an install takes", () => {
