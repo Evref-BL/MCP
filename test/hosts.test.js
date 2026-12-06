@@ -37,6 +37,13 @@ for (const [name, host] of Object.entries(hosts)) {
     assert.ok(local.command === command[0] || local.command === command);
     assert.equal(JSON.stringify(local).includes(JSON.stringify(url)), false);
   });
+
+  test(`${name} says which keys only one way of reaching a server takes, and its entries set one`, () => {
+    const { local, http } = host.servers.transports;
+    const only = (keys, other) => keys.filter((key) => !other.includes(key));
+    assert.ok(only(http, local).some((key) => Object.hasOwn(host.http(url), key)));
+    assert.ok(only(local, http).some((key) => Object.hasOwn(host.local(command), key)));
+  });
 }
 
 test("a file keeps its servers at the host's place", () => {

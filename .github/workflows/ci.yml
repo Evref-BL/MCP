@@ -5,9 +5,6 @@ name: CI
 # skipped whole and take no runner. The jobs no merge waits for run in
 # optional.yml.
 
-env:
-  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
 on:
   push:
     branches: [ main ]
@@ -35,8 +32,11 @@ jobs:
       - uses: hpi-swa/setup-smalltalkCI@c0a3a3b942ac515b6c3846ca2f65802d353757ef # 1.6.3
         with:
           smalltalk-image: ${{ matrix.smalltalk }}
+      # Metacello loads the dependencies from GitHub, under its rate limit.
       - run: smalltalkci -s ${{ matrix.smalltalk }}
         shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         timeout-minutes: 15
       - name: Verify coverage report
         if: ${{ success() && matrix.smalltalk == 'Pharo64-14' }}
@@ -51,20 +51,31 @@ jobs:
           flag-name: Pharo64-14
           fail-on-error: false
 
+  # The tests on the lowest Node the package's engines take, and on Windows,
+  # whose checkout writes CRLF; the package itself, once.
   npm:
-    name: Node package
+    name: Node ${{ matrix.node }} on ${{ matrix.os }}
     needs: changes
     if: needs.changes.outputs.node == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, node: 24, package: true }
+          - { os: ubuntu-latest, node: 22 }
+          - { os: windows-latest, node: 24 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version: ${{ matrix.node }}
           package-manager-cache: false
       - run: npm test
-      - run: npm pkg fix && git diff --exit-code
-      - run: npm pack --dry-run
+      - if: matrix.package
+        run: npm pkg fix && git diff --exit-code
+      - if: matrix.package
+        run: npm pack --dry-run
 
   # The one check to require: it passes when every job above passed, or was
   # skipped because the change touches nothing it checks. A skipped matrix job

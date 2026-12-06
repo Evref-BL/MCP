@@ -33,34 +33,50 @@ docker_platform="linux/amd64"
 include_git="false"
 keep_going="false"
 
+# An option given last without its value would otherwise be read as given.
+needs_value() {
+  if [ "$2" -lt 2 ]; then
+    echo "$1 needs a value" >&2
+    usage >&2
+    exit 2
+  fi
+}
+
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --repo)
-      repo="${2:-}"
+      needs_value "$1" "$#"
+      repo="$2"
       shift 2
       ;;
     --platform)
-      platform="${2:-}"
+      needs_value "$1" "$#"
+      platform="$2"
       shift 2
       ;;
     --spec)
-      spec="${2:-}"
+      needs_value "$1" "$#"
+      spec="$2"
       shift 2
       ;;
     --attempts)
-      attempts="${2:-}"
+      needs_value "$1" "$#"
+      attempts="$2"
       shift 2
       ;;
     --out)
-      out="${2:-}"
+      needs_value "$1" "$#"
+      out="$2"
       shift 2
       ;;
     --image)
-      image="${2:-}"
+      needs_value "$1" "$#"
+      image="$2"
       shift 2
       ;;
     --docker-platform)
-      docker_platform="${2:-}"
+      needs_value "$1" "$#"
+      docker_platform="$2"
       shift 2
       ;;
     --include-git)

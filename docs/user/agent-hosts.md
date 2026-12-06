@@ -7,9 +7,10 @@
   when the task uses Pharo, replaced on the next install and leaving the rest
   of the file alone;
 - the server's entry, `pharo` at `http://127.0.0.1:4000`, in the host's
-  project MCP file. A file that exists keeps its other keys. One that does not
-  parse as plain JSON, or that names another `pharo` server, is refused before
-  anything is written, with the entry to add by hand.
+  project MCP file. A file that exists keeps its other keys and its line
+  endings. One that does not parse, such as JSON with comments, or that names
+  another `pharo` server, is refused before anything is written, with the
+  entry to add by hand.
 
 With no `--host`, it writes the conventions most hosts read: the skills in
 `.agents/skills`, the guide pointed to from `AGENTS.md`, and the server in a
@@ -73,3 +74,42 @@ import { hosts } from "@evref-bl/pharo-mcp/hosts";
 
 hosts.gemini.local(["my-server", "mcp"]); // { command: "my-server", args: ["mcp"] }
 ```
+
+`@evref-bl/pharo-mcp/host-config` adds such an entry to a host's server file
+as `install` does. It edits the file's text, JSON or TOML, and leaves reading
+and writing the file to the integration. `serverFile` picks which of the host's
+files the entry goes into, and `addServerEntry` answers that file's text with
+the entry added, or undefined when the file holds it already, keys a person
+added to it included. A TOML file keeps everything else it holds, comments
+included. A JSON file is written again from its keys and values as JSON reads
+them, in its own indentation and line endings, so a key written twice, the
+place of keys that are integers and the digits of a number too large for a
+double are not kept. A file that does not parse, that names another server of that
+name, or whose servers cannot take one more where they are, throws a
+`ServerEntryRefusal` whose message shows the entry to add by hand.
+
+```js
+import fs from "node:fs";
+import { hosts } from "@evref-bl/pharo-mcp/hosts";
+import { addServerEntry, serverFile } from "@evref-bl/pharo-mcp/host-config";
+
+const { servers } = hosts.codex;
+const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : undefined);
+const file = serverFile(servers, read);
+const text = addServerEntry(read(file), { servers, name: "my-server", entry: hosts.codex.local(["my-server", "mcp"]), file });
+if (text !== undefined) {
+  fs.writeFileSync(file, text);
+}
+```
+
+An integration that upgrades its own server passes `replace: true`. An entry
+of that name then takes the new entry's keys that say how to reach the
+server, those `transportKeys` lists, such as `command`, `args` and `url`, and
+keeps every other key it sets, such as a timeout, where it is; the new
+entry's other keys are added where it sets none. When the way to reach the
+server changes, from a command to a URL or back, the keys only the old way
+takes go too, as the host's `servers.transports` lists them, such as `env`. In
+TOML that entry is a table, whose subtables stay unless they hold a key that
+goes; an entry written inline or as dotted keys is refused unless it holds the
+new one already. In JSON, an entry at the older place a host still reads moves
+to its own.
