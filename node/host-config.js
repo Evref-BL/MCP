@@ -241,19 +241,31 @@ function withoutComments(text) {
       plain += text[index];
     }
   }
-  const closing = /\s*[}\]]/y;
+  // A comma is held with the space after it until what follows says whether
+  // it closes nothing.
   let withoutTrailing = "";
+  let held;
   for (let index = 0; index < plain.length; index += 1) {
-    closing.lastIndex = index + 1;
-    if (plain[index] === '"') {
+    const char = plain[index];
+    if (held !== undefined && /\s/.test(char)) {
+      held += char;
+      continue;
+    }
+    if (held !== undefined) {
+      withoutTrailing += char === "}" || char === "]" ? held.slice(1) : held;
+      held = undefined;
+    }
+    if (char === '"') {
       const end = stringEnd(plain, index);
       withoutTrailing += plain.slice(index, end);
       index = end - 1;
-    } else if (plain[index] !== "," || !closing.test(plain)) {
-      withoutTrailing += plain[index];
+    } else if (char === ",") {
+      held = char;
+    } else {
+      withoutTrailing += char;
     }
   }
-  return withoutTrailing;
+  return withoutTrailing + (held ?? "");
 }
 
 /** The indentation a JSON file uses, two spaces when it shows none. */
