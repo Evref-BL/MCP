@@ -79,12 +79,12 @@ MCPDebugWatchRecorder >> record: aProbeIndex value: aValue [
 
 { #category : 'recording' }
 MCPDebugWatchRecorder >> recordDuring: aBlock [
-	"Record what the probes see while aBlock runs, and nothing after, however it ends. Recordings do not nest: debug_watch is the only caller, and it records for one call at a time."
+	"Record what the probes see while aBlock runs, and nothing after, however it ends. Recordings do not nest: debug_watch is the only caller, and it records for one call at a time. A stopped call may still be unwinding when the next one records, so it puts back the recording it replaced only while its own is the one in progress."
 
 	| previous |
 	previous := Current.
 	Current := self.
-	^ aBlock ensure: [ Current := previous ]
+	^ aBlock ensure: [ Current == self ifTrue: [ Current := previous ] ]
 ]
 
 { #category : 'accessing' }

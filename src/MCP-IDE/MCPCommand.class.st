@@ -53,9 +53,10 @@ MCPCommand >> resumingEveryNotificationDuring: aBlock [
 
 { #category : 'private' }
 MCPCommand >> run: aBlock at: aPriority named: aString [
-	"Answer what aBlock answers, run in a process of its own, named aString, at aPriority, which this process waits for. Any exception it leaves unhandled is handed to this process's handlers, the call's boundary among them, as if raised here: left unhandled in its own process, it would open a debugger, or quit a headless image, and leave the call waiting. That process waits in its handler meanwhile, so the stack they describe is still there, and this one waits for it to unwind once they are done, its ensure blocks run before the call's, as they would in one process. Pharo re-arms the handler before unwinding to it, so what an ensure block raises while the block unwinds comes back to it: the call has handled the first exception already, and the later ones end there, as they would in the call's own handler, so that the block unwinds to the end. Stopped before that process has ended, as when evaluated code calling the tool is stopped, this process stops that one too."
+	"Answer what aBlock answers, run in a process of its own, named aString, at aPriority, which this process waits for. Any exception it leaves unhandled is handed to this process's handlers, the call's boundary among them, as if raised here: left unhandled in its own process, it would open a debugger, or quit a headless image, and leave the call waiting. That process waits in its handler meanwhile, so the stack they describe is still there, and this one waits for it to unwind once they are done, its ensure blocks run before the call's, as they would in one process. Pharo re-arms the handler before unwinding to it, so what an ensure block raises while the block unwinds comes back to it: the call has handled the first exception already, and the later ones end there, as they would in the call's own handler, so that the block unwinds to the end. Stopped before that process has ended, as when evaluated code calling the tool is stopped, this process stops that one too, then goes on unwinding at its own priority: a stop may have raised it to take the processor from that process."
 
-	| answered ended failure returned unwound value worker |
+	| answered ended failure priority returned unwound value worker |
+	priority := Processor activePriority.
 	ended := Semaphore new.
 	answered := Semaphore new.
 	unwound := Semaphore new.
@@ -86,7 +87,9 @@ MCPCommand >> run: aBlock at: aPriority named: aString [
 								  signalErrorCode: #EndedItsProcess
 								  message: 'The code ended the process running it, so it has nothing to answer.'
 								  details: Dictionary new ].
-					  value ] ] ifCurtailed: [ worker isTerminated ifFalse: [ self terminate: worker ] ]
+					  value ] ] ifCurtailed: [
+			  worker isTerminated ifFalse: [ self terminate: worker ].
+			  Processor activeProcess priority: priority ]
 ]
 
 { #category : 'private' }
@@ -104,10 +107,10 @@ MCPCommand >> runForCaller: aBlock named: aString [
 
 { #category : 'private' }
 MCPCommand >> terminate: aProcess [
-	"Terminate aProcess, a process of mine this one waits for, once it has unwound. A process unwinds at the priority of the one terminating it, where code this one waits behind may keep it from ever running, so one above this process is terminated from a helper at its own priority."
+	"Terminate aProcess, a process of mine this one waits for, from a helper at its own priority, and wait for it to unwind: a process unwinds at the priority of the one terminating it, and this one may run above it, as a stop raises it, while the ensure blocks of code are the code's own. A computing process is taken off the run queue first, or the helper would wait behind it for a turn it may never get; one waiting is left waiting, since terminating it from there is what releases a critical section."
 
 	| unwound |
-	aProcess priority > Processor activePriority ifFalse: [ ^ aProcess terminate ].
+	aProcess suspendingList == (Processor waitingProcessesAt: aProcess priority) ifTrue: [ aProcess suspend ].
 	unwound := Semaphore new.
 	[ [ aProcess terminate ] ensure: [ unwound signal ] ] forkAt: aProcess priority named: aProcess name , ' stop'.
 	unwound wait

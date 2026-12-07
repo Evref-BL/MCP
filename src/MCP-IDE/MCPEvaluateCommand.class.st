@@ -55,7 +55,7 @@ MCPEvaluateCommand class >> processName [
 
 { #category : 'stopping' }
 MCPEvaluateCommand class >> stoppingPriorityFor: anEvaluator [
-	"The priority a stopped evaluation unwinds at, which its ensure blocks run at: its own, since they are its code, unless it waits for the process of a command its code called. That command runs nested code at the same priority, which would keep the stop from running whenever it computes, so the ensure blocks then run just above it, and stop it."
+	"The priority a stopped evaluation begins to unwind at: its own, since its ensure blocks are its code, unless it waits for the process of a command its code called. That command runs nested code at the same priority, which would keep the stop from running whenever it computes, so the evaluation then unwinds just above it until it has stopped that code, and at its own priority after."
 
 	^ (self waitsForACommand: anEvaluator)
 		  ifTrue: [ self userCodePriority + 1 ]
@@ -80,12 +80,11 @@ MCPEvaluateCommand class >> terminate: anEvaluator waiting: seconds [
 
 { #category : 'stopping' }
 MCPEvaluateCommand class >> waitsForACommand: aProcess [
-	"Whether aProcess waits for the process of a command its code called, as run:at:named: waits, or handles what that process raised, within the frames a command is looked for in."
+	"Whether aProcess waits for the process of a command its code called, as run:at:named: waits, or handles what that process raised, within the frames a command is looked for in. The frame is known by its selector and class rather than its method, which developing MCP in the image may replace while a process waits in it."
 
-	^ aProcess suspendedContext
-		  ifNil: [ false ]
-		  ifNotNil: [ :context |
-		  (context stackOfSize: self commandFrameLimit) anySatisfy: [ :each | each method == (MCPCommand >> #run:at:named:) ] ]
+	^ aProcess suspendedContext ifNil: [ false ] ifNotNil: [ :context |
+			  (context stackOfSize: self commandFrameLimit) anySatisfy: [ :each |
+				  each selector == #run:at:named: and: [ each methodClass == MCPCommand ] ] ]
 ]
 
 { #category : 'accessing' }

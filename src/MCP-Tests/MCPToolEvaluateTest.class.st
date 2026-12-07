@@ -1477,8 +1477,31 @@ names add: 3') } asDictionary).
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testStoppedCodeAndTheCodeItEvaluatesUnwindAtTheirOwnPriority [
+	"Stopped while code it evaluates computes, code unwinds above that code only until it has stopped it: the ensure blocks of both run at the priority code runs at, the evaluated code's first, under either preemption rule."
+
+	self timeLimit: 60 seconds.
+	[
+		self underEitherPreemptionRuleDo: [ :yields |
+				| priorities |
+				priorities := OrderedCollection new.
+				self class environment at: #MCPTestUnwindPriorities put: priorities.
+				self callToolNamed: 'evaluate' withArguments: {
+						(#code
+						 ->
+						 '[ MCP callTool: ''evaluate'' with: { #code -> ''[ [ true ] whileTrue ] ensure: [ MCPTestUnwindPriorities add: #nested -> Processor activePriority ]'' } ] ensure: [ MCPTestUnwindPriorities add: #outer -> Processor activePriority ]').
+						(#timeoutSeconds -> 1) } asDictionary.
+				self
+					assert: priorities asArray = {
+							(#nested -> MCPCommand userCodePriority).
+							(#outer -> MCPCommand userCodePriority) }
+					description: 'With processPreemptionYields ' , yields printString , ': ' , priorities asArray printString ] ] ensure: [
+		self class environment removeKey: #MCPTestUnwindPriorities ifAbsent: [ ] ]
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testStoppingCodeStopsTheCodeItEvaluates [
-	"Code that evaluates code waits for it at the same priority. Stopped, it unwinds just above that priority, so its ensure blocks stop that code under either preemption rule, by the time the answer goes, and leave no evaluation or watch of theirs running."
+	"Code that evaluates code waits for it at the same priority. Stopped, it unwinds just above that priority until it has stopped that code, so its ensure blocks stop it under either preemption rule, by the time the answer goes, and leave no evaluation or watch of theirs running."
 
 	self timeLimit: 60 seconds.
 	self underEitherPreemptionRuleDo: [ :yields |
