@@ -287,6 +287,32 @@ test("replacing a Codex server that changes the way to reach it drops the keys o
   );
 });
 
+test("replacing an entry that sets keys of both ways keeps only those of the new entry's way", () => {
+  const both = JSON.stringify({ mcpServers: { pharo: { type: "http", url: "http://old", headers: { A: "1" }, env: { B: "2" }, timeout: 5 } } });
+  assert.deepEqual(
+    JSON.parse(addServerEntry(both, { servers: json, name: "pharo", entry: hosts.agents.local(["new"]), replace: true })).mcpServers.pharo,
+    { type: "stdio", command: "new", args: [], env: { B: "2" }, timeout: 5 },
+  );
+  assert.deepEqual(
+    JSON.parse(addServerEntry(both, { servers: json, name: "pharo", entry, replace: true })).mcpServers.pharo,
+    { type: "http", url, headers: { A: "1" }, timeout: 5 },
+  );
+  const codex = [
+    "[mcp_servers.pharo]",
+    'url = "http://old"',
+    'bearer_token_env_var = "TOKEN"',
+    "tool_timeout_sec = 600",
+    "",
+    "[mcp_servers.pharo.env]",
+    'A = "1"',
+    "",
+  ].join("\n");
+  assert.equal(
+    replaceToml(codex),
+    '[mcp_servers.pharo]\ncommand = "new-server"\nargs = ["mcp"]\nstartup_timeout_sec = 60\ntool_timeout_sec = 600\n\n[mcp_servers.pharo.env]\nA = "1"\n',
+  );
+});
+
 test("a key set to undefined is left out of the entry", () => {
   const sparse = { type: "http", url, headers: undefined, oauth: { scope: undefined } };
   const written = addServerEntry(undefined, { servers: json, name: "pharo", entry: sparse });

@@ -106,9 +106,9 @@ An integration that upgrades its own server passes `replace: true`. An entry
 of that name then takes the new entry's keys that say how to reach the
 server, those `transportKeys` lists, such as `command`, `args` and `url`, and
 keeps every other key it sets, such as a timeout, where it is; the new
-entry's other keys are added where it sets none. When the way to reach the
-server changes, from a command to a URL or back, the keys only the old way
-takes go too, as the host's `servers.transports` lists them, such as `env`. In
+entry's other keys are added where it sets none. The keys only the other way
+to reach the server takes, a command or a URL, go too, as the host's
+`servers.transports` lists them, such as `env` for an entry with a URL. In
 TOML that entry is a table, whose subtables stay unless they hold a key that
 goes; an entry written inline or as dotted keys is refused unless it holds the
 new one already. In JSON, an entry at the older place a host still reads moves
