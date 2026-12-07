@@ -477,14 +477,15 @@ MCPOpenTelemetryObservabilityBackend >> argumentNamesIn: inputObject for: aTool 
 
 { #category : 'private - spans' }
 MCPOpenTelemetryObservabilityBackend >> beginCall: aRecord named: aToolName input: inputObject context: contextDictionary [
-	"Keeps what the call's end needs: its span, when the settings ask for traces; the name the server gives its tool; whose tool it is; the tool, for what its schema declares; and what its measurements carry, unless a call dispatched it: it then answers no request of its own, and the request that did is measured already. A span that fails to start leaves the rest kept."
+	"Keeps what the call's end needs: its span, when the settings ask for traces; the name the server gives its tool; whose tool it is; the tool, for what its schema declares; and what its measurements carry, unless the call answers no request of its own: a call another dispatched, as the request that did is measured already, or one the context says answers none. A span that fails to start leaves the rest kept."
 
 	| name tool origin operation measured span |
 	name := self reportableToolName: aToolName in: contextDictionary.
 	tool := contextDictionary at: #tool ifAbsent: [ nil ].
 	origin := self originOfTool: tool.
 	operation := self operationAttributesNamed: name origin: origin context: contextDictionary.
-	measured := (contextDictionary at: #parentRecord ifAbsent: [ nil ]) isNil.
+	measured := (contextDictionary at: #parentRecord ifAbsent: [ nil ]) isNil and: [
+		            contextDictionary at: #answersRequest ifAbsent: [ true ] ].
 	(self isRecording: #traces) ifTrue: [
 			span := self withoutFailingTheCall: [
 					        self

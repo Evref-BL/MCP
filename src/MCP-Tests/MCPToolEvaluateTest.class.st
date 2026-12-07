@@ -433,6 +433,20 @@ MCPToolEvaluateTest >> testEvaluateLetsNotificationsUseTheirDefaultAction [
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateLetsTheSaveToolSaveAsASave [
+	"Code may call the save tool, which saves in a process of its own and then restarts the listener in the code's: a stop waits for it as for Pharo's own save. The context does not run, so nothing is saved."
+
+	| command save |
+	command := MCPEvaluateCommand code: 'MCP callTool: ''save'' with: nil' timeLimit: 1 previewLimit: 100.
+	save := Context
+		        sender: nil
+		        receiver: MCPSaveImageCommand new
+		        method: MCPSaveImageCommand >> #execute
+		        arguments: #(  ).
+	self assert: (command isSavingIn: save)
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateLooksAtTheMemoryOnlyOnceTheCodeHasStarted [
 	"Before the code has started, whatever grows the image is not the code, so only the time limit stops it. A bound below any growth stands for one the image passed. Code that has ended is never stopped."
 
