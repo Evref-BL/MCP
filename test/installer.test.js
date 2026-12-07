@@ -177,6 +177,21 @@ test("install adds its server in OpenCode's older shape to a file listing server
   }
 });
 
+test("install leaves a commented opencode.json that lists the server, rather than list it twice in a new opencode.jsonc", () => {
+  const project = temporaryProject();
+  try {
+    const written = '{\n  // mine\n  "mcp": { "pharo": { "type": "local", "command": ["old"], "enabled": true } }\n}\n';
+    fs.writeFileSync(path.join(project, "opencode.json"), written);
+
+    assert.throws(() => install({ host: "opencode", cwd: project }), /Put this entry in place of its pharo server by hand/);
+
+    assert.equal(fs.readFileSync(path.join(project, "opencode.json"), "utf8"), written);
+    assert.equal(fs.existsSync(path.join(project, "opencode.jsonc")), false);
+  } finally {
+    removeProject(project);
+  }
+});
+
 test("install writes to opencode.jsonc when the project has that file", () => {
   const project = temporaryProject();
   try {

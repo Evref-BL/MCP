@@ -143,15 +143,37 @@ test("TOML the table cannot go into is refused, with the table to add by hand", 
   assert.throws(() => addToml('notes = """\nnever closed\n'), refusal(/it is not TOML this reads/));
 });
 
-test("the server file is the first that parses, else the first that does not exist", () => {
+test("the server file is the one that lists the server, else one the host cannot read, else the first that parses, else the first that does not exist", () => {
   const { servers } = hosts.opencode;
   const files = (texts) => (file) => texts[file];
-  assert.equal(serverFile(servers, files({})), "opencode.json");
-  assert.equal(serverFile(servers, files({ "opencode.json": "{ // mine\n}", "opencode.jsonc": "\uFEFF{}" })), "opencode.jsonc");
-  assert.equal(serverFile(servers, files({ "opencode.jsonc": "{ // mine\n}" })), "opencode.json");
-  assert.equal(serverFile(servers, files({ "opencode.json": "{ // mine\n}", "opencode.jsonc": "{ // mine\n}" })), "opencode.json");
+  assert.equal(serverFile(servers, files({}), "pharo"), "opencode.json");
+  assert.equal(serverFile(servers, files({ "opencode.json": "{ // mine\n}", "opencode.jsonc": "\uFEFF{}" }), "pharo"), "opencode.jsonc");
+  assert.equal(serverFile(servers, files({ "opencode.jsonc": "{ // mine\n}" }), "pharo"), "opencode.json");
+  assert.equal(serverFile(servers, files({ "opencode.json": "{ // mine\n}", "opencode.jsonc": "{ // mine\n}" }), "pharo"), "opencode.json");
+  const listed = '{\n  // mine\n  "mcp": { "pharo": { "type": "local", "command": ["old"], "enabled": true }, },\n}\n';
+  assert.equal(serverFile(servers, files({ "opencode.json": listed }), "pharo"), "opencode.json");
+  assert.equal(serverFile(servers, files({ "opencode.json": "{}", "opencode.jsonc": listed }), "pharo"), "opencode.jsonc");
+  assert.equal(serverFile(servers, files({ "opencode.json": "{}", "opencode.jsonc": listed }), "other"), "opencode.json");
+  assert.equal(serverFile(servers, files({ "opencode.json": "{}", "opencode.jsonc": listed })), "opencode.json");
+  const inStrings = '{ "$schema": "https://opencode.ai/config.json", /* a "quoted" note */ "mcp": { "servers": { "x": { "url": "http://a//b,}" } } } }';
+  assert.equal(serverFile(servers, files({ "opencode.json": "{}", "opencode.jsonc": inStrings }), "x"), "opencode.jsonc");
+  assert.equal(serverFile(servers, files({ "opencode.json": "{ not json", "opencode.jsonc": "{}" }), "pharo"), "opencode.json");
   const twoToml = { files: ["first.toml", "second.toml"], format: "toml", path: ["servers"] };
-  assert.equal(serverFile(twoToml, files({ "first.toml": "[broken", "second.toml": "[servers]\n" })), "second.toml");
+  assert.equal(serverFile(twoToml, files({ "first.toml": "[broken", "second.toml": "[servers]\n" }), "pharo"), "first.toml");
+  assert.equal(serverFile(twoToml, files({ "first.toml": "[servers]\n", "second.toml": "[servers.pharo]\nurl = 'x'\n" }), "pharo"), "second.toml");
+});
+
+test("a refusal over a server the file lists says to put the entry in its place, not to add it", () => {
+  const { servers } = hosts.opencode;
+  const listed = '{\n  // mine\n  "mcp": { "pharo": { "type": "local", "command": ["old"], "enabled": true } }\n}\n';
+  assert.throws(() => addServerEntry(listed, { servers, name: "pharo", entry: { type: "remote", url }, file: "opencode.json", replace: true }),
+    refusal(/it is not plain JSON\. Put this entry in place of its pharo server by hand:/));
+  assert.throws(() => addServerEntry("{ // mine\n}", { servers, name: "pharo", entry: { type: "remote", url }, file: "opencode.json", replace: true }),
+    refusal(/it is not plain JSON\. Add this entry by hand:/));
+  assert.throws(() => addJson('{"mcpServers": {"pharo": {"url": "http://other"}}}'), refusal(/it names another pharo server\. Put this entry in place of its pharo server by hand:/));
+  assert.throws(() => addToml('[mcp_servers.pharo]\nurl = "http://other"\n'), refusal(/Put this entry in place of its pharo server by hand:/));
+  assert.throws(() => replaceToml('[mcp_servers]\npharo = { url = "http://other" }\n'), (error) =>
+    error instanceof ServerEntryRefusal && error.instruction === "Put this entry in place of its pharo server by hand");
 });
 
 const local = (command) => hosts.codex.local(command);
