@@ -19,6 +19,9 @@ Class {
 		'previewLimit',
 		'evaluation'
 	],
+	#classVars : [
+		'Recording'
+	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
 	#tag : 'Commands'
@@ -29,6 +32,13 @@ MCPDebugWatchCommand class >> methods: methodReferences variables: variableNames
 	"Probe the methods methodReferences name, on every assignment to one of variableNames, or on entry when there are none, while aString runs."
 
 	^ self new initializeMethods: methodReferences variables: variableNames run: aString
+]
+
+{ #category : 'accessing' }
+MCPDebugWatchCommand class >> recording [
+	"Held by the call recording what its probes see. The probes record into the recording in progress, whichever call installed them, so one call records at a time."
+
+	^ Recording ifNil: [ Recording := Semaphore forMutualExclusion ]
 ]
 
 { #category : 'private - probes' }
@@ -96,29 +106,37 @@ MCPDebugWatchCommand >> evaluation [
 
 { #category : 'executing' }
 MCPDebugWatchCommand >> execute [
-	"Answer myself, holding what was probed, what the probes recorded and what became of the expression. It is compiled before the probes go in and runs as evaluate runs code: at the priority the caller's code runs at, stopped at its time limit, or sooner when it runs away, its value previewed. The probes record its run alone, and are removed however it ends."
+	"Answer myself, holding what was probed, what the probes recorded and what became of the expression. It is compiled before the probes go in and runs as evaluate runs code: at the priority the caller's code runs at, stopped at its time limit, or sooner when it runs away, its value previewed. The probes record its run alone, and are removed however it ends. One call records at a time: another, made meanwhile by another client or by the expression itself, fails rather than mix what the two record."
 
 	| doIt installed recorder |
-	targets := self locatedTargets.
-	targets ifEmpty: [ ^ self signalNoTargets ].
-	recordedHits := OrderedCollection new.
-	doIt := self callersCode: [ self compiledExpression ] ifFailed: [ :failure |
-			        resultText := failure.
-			        ^ self ].
-	installed := OrderedCollection new.
-	recorder := MCPDebugWatchRecorder new limit: self hitLimit.
-	[
-		targets doWithIndex: [ :target :index | (self probeForTarget: target index: index) ifNotNil: [ :probe | installed add: probe ] ].
-		evaluation := (MCPDebugWatchEvaluation code: expression timeLimit: timeLimit previewLimit: previewLimit)
-			              doIt: doIt recorder: recorder;
-			              execute ] ensure: [
-			installed do: [ :each |
-					[ each remove ]
-						on: Error
-						do: [ :ignored | nil ] ].
-			self releaseLinkInstaller ].
-	recordedHits := recorder hits.
-	resultText := self resultTextFor: evaluation
+	self class recording
+		critical: [
+				targets := self locatedTargets.
+				targets ifEmpty: [ ^ self signalNoTargets ].
+				recordedHits := OrderedCollection new.
+				doIt := self callersCode: [ self compiledExpression ] ifFailed: [ :failure |
+						        resultText := failure.
+						        ^ self ].
+				installed := OrderedCollection new.
+				recorder := MCPDebugWatchRecorder new limit: self hitLimit.
+				[
+					targets doWithIndex: [ :target :index |
+						(self probeForTarget: target index: index) ifNotNil: [ :probe | installed add: probe ] ].
+					evaluation := (MCPDebugWatchEvaluation code: expression timeLimit: timeLimit previewLimit: previewLimit)
+						              doIt: doIt recorder: recorder;
+						              execute ] ensure: [
+						installed do: [ :each |
+								[ each remove ]
+									on: Error
+									do: [ :ignored | nil ] ].
+						self releaseLinkInstaller ].
+				recordedHits := recorder hits.
+				resultText := self resultTextFor: evaluation ]
+		ifLocked: [
+				MCPCommandError
+					signalErrorCode: #DebugWatchInProgress
+					message: 'Another debug_watch call is recording; call again once it has answered.'
+					details: Dictionary new ]
 ]
 
 { #category : 'defaults' }

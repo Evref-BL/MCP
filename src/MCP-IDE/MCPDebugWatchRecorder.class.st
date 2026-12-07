@@ -79,7 +79,7 @@ MCPDebugWatchRecorder >> record: aProbeIndex value: aValue [
 
 { #category : 'recording' }
 MCPDebugWatchRecorder >> recordDuring: aBlock [
-	"Record what the probes see while aBlock runs, and nothing after, however it ends. Recordings do not nest: debug_watch is the only caller and it holds the image while its expression runs."
+	"Record what the probes see while aBlock runs, and nothing after, however it ends. Recordings do not nest: debug_watch is the only caller, and it records for one call at a time."
 
 	| previous |
 	previous := Current.

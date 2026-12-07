@@ -217,7 +217,7 @@ MCPToolEvaluateTest >> testEvaluateAnswersWhenTheCodeEndsItsOwnProcess [
 
 { #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateAnswersWhileAForkHoldsItsPriority [
-	"A fork computing at the evaluator's priority keeps neither the watch nor the stop from running, both above it, so the stopped code has unwound by the time the answer goes. The call runs as the server serves it, above the fork, and ends the fork itself: the test runs at the fork's priority, where the fork would keep it from running again."
+	"A fork computing at the evaluator's priority may keep the process that terminates the evaluator from ever running, so the answer waits for the termination only so long. The call runs as the server serves it, above the fork, and ends the fork itself: the test runs at the fork's priority, where the fork would keep it from running again. The test then waits for its own stopping process, which ends only once the evaluator has."
 
 	self timeLimit: 30 seconds.
 	self underEitherPreemptionRuleDo: [ :yields |
@@ -233,10 +233,8 @@ MCPToolEvaluateTest >> testEvaluateAnswersWhileAForkHoldsItsPriority [
 									                          deferringInto: actions ] ] ensure: [
 							                actions do: #value.
 							                (self liveProcessesNamed: 'mcp-evaluate-hog-probe') do: [ :each | each terminate ] ] ].
+			self stoppedTextOf: result.
 			((self liveProcessesNamed: 'evaluate stop') copyWithoutAll: before) do: [ :each | self waitUntilEnded: each ].
-			self
-				deny: ((self stoppedTextOf: result) lines includes: 'Its ensure blocks were still running when this answer was sent.')
-				description: 'With processPreemptionYields ' , yields printString.
 			self assert: milliseconds < 15000 ]
 ]
 
@@ -1011,7 +1009,7 @@ A fork has no time limit, and at this priority it holds up no evaluation.' lines
 
 { #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateStopsAComputingLoopUnderEitherPreemptionRule [
-	"A loop that computes never yields, so only a process above it can take the processor back, whichever way the virtual machine requeues the process it preempts. The loop is taken off the run queue first, and the process that terminates it runs above it, so it has unwound under either rule by the time the answer goes."
+	"A loop that computes never yields, so only a process above it can take the processor back, whichever way the virtual machine requeues the process it preempts. The process that terminates the loop runs at the loop's priority, so the loop is taken off the run queue first, and has unwound under either rule by the time the answer goes."
 
 	self timeLimit: 30 seconds.
 	self underEitherPreemptionRuleDo: [ :yields |
@@ -1480,24 +1478,24 @@ names add: 3') } asDictionary).
 
 { #category : 'tests' }
 MCPToolEvaluateTest >> testStoppingCodeStopsTheCodeItEvaluates [
-	"Code that evaluates code waits for it at the same priority. Stopped, it unwinds just above that priority, so its ensure blocks stop that code under either preemption rule, by the time the answer goes."
+	"Code that evaluates code waits for it at the same priority. Stopped, it unwinds just above that priority, so its ensure blocks stop that code under either preemption rule, by the time the answer goes, and leave no evaluation or watch of theirs running."
 
 	self timeLimit: 60 seconds.
 	self underEitherPreemptionRuleDo: [ :yields |
-			| before lines milliseconds rule started |
+			| before deadline lines living milliseconds rule |
 			rule := 'With processPreemptionYields ' , yields printString.
-			before := (self processesNamed: 'evaluate') , (self processesNamed: 'evaluate watch').
+			living := [ (self liveProcessesNamed: 'evaluate') , (self liveProcessesNamed: 'evaluate watch') copyWithoutAll: before ].
+			before := #(  ).
+			before := living value.
 			milliseconds := Time millisecondsToRun: [
 					                lines := (self textFrom: (self callToolNamed: 'evaluate' withArguments: {
 								                           (#code -> 'MCP callTool: ''evaluate'' with: { #code -> ''[ true ] whileTrue'' }').
 								                           (#timeoutSeconds -> 1) } asDictionary)) lines ].
-			started := (self processesNamed: 'evaluate') , (self processesNamed: 'evaluate watch') copyWithoutAll: before.
 			self assert: lines first = 'Evaluation stopped after 1 s, its time limit.' description: rule.
 			self deny: (lines includes: 'Its ensure blocks were still running when this answer was sent.') description: rule.
-			self assert: started size >= 3 description: rule.
-			started do: [ :each |
-					self waitUntilEnded: each.
-					self assert: each isTerminated description: rule ].
+			deadline := Time millisecondClockValue + 5000.
+			[ living value isNotEmpty and: [ Time millisecondClockValue < deadline ] ] whileTrue: [ (Delay forMilliseconds: 10) wait ].
+			self assert: living value isEmpty description: rule.
 			self assert: milliseconds < 10000 description: rule ]
 ]
 

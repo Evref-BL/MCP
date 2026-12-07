@@ -100,6 +100,24 @@ MCPToolCallerTest >> testArgumentsAreCheckedAgainstTheToolsSchema [
 ]
 
 { #category : 'tests' }
+MCPToolCallerTest >> testCallsFromCodeNestAtMostSoDeep [
+	"Code calling the tool that runs it again would nest calls without end, each level holding processes of its own: past the limit, a call fails."
+
+	| mcp nested |
+	mcp := MCP new.
+	nested := nil.
+	nested := [ :depth |
+		          depth = 0
+			          ifTrue: [ MCP callTool: 'class_search' with: { (#query -> 'MCPToolCaller') } ]
+			          ifFalse: [ MCPCurrentToolCaller value: (MCPToolCaller server: mcp record: nil) during: [ nested value: depth - 1 ] ] ].
+
+	self deny: (nested value: MCPToolCaller callDepthLimit - 1) isError.
+	self
+		assert: (((nested value: MCPToolCaller callDepthLimit) structuredContent at: #error) at: #errorCode)
+		equals: 'ToolCallsTooDeep'
+]
+
+{ #category : 'tests' }
 MCPToolCallerTest >> testCodeCallingAnotherServerCallsItOnItsOwn [
 	"A call is part of the call running the code only on the server serving that call: another server records it on its own."
 
