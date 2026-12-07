@@ -720,13 +720,13 @@ MCP >> observabilityContextFor: aTool [
 
 { #category : 'observability' }
 MCP >> observabilityContextFor: aTool dispatchPath: dispatchPath parentRecord: aRecord [
-	"What observabilityContextFor:parentRecord: says of a call, except of one that code made outside any call: no client asked for that one, and it answers no request."
+	"What observabilityContextFor:parentRecord: says of a call, except of one that code made as part of no request, as outside any call: no client asked for that one, and it answers no request."
 
 	| context |
 	context := self observabilityContextFor: aTool parentRecord: aRecord.
-	(dispatchPath = 'via_code' and: [ aRecord isNil ]) ifTrue: [
+	(dispatchPath = 'via_code' and: [ aRecord isNil and: [ MCPRequestId value isNil ] ]) ifTrue: [
 			context
-				removeKey: #client;
+				at: #client put: nil;
 				at: #answersRequest put: false ].
 	^ context
 ]

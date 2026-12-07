@@ -53,7 +53,7 @@ MCPCommand >> resumingEveryNotificationDuring: aBlock [
 
 { #category : 'private' }
 MCPCommand >> runForCaller: aBlock named: aString [
-	"Answer what aBlock answers, code a tool runs for its caller, run as it runs anywhere else: in a process of its own, named aString, at userCodePriority, which this process waits for, and in the default execution environment, a call's, even when a test makes the call, whose environment would end the process with any test the code runs. Its notifications resume there, as its own. Any other exception it leaves unhandled is handed to this process's handlers, the call's boundary among them, as if raised here: left unhandled in its own process, it would open a debugger, or quit a headless image, and leave the call waiting. That process waits in its handler meanwhile, so the stack they describe is still there, and this one waits for it to unwind once they are done, its ensure blocks run before the call's, as they would in one process. Pharo re-arms the handler before unwinding to it, so what an ensure block raises while the code unwinds comes back to it: the call has handled the first exception already, and the later ones end there, as they would in the call's own handler, so that the code unwinds to the end. Stopped while it waits, as when evaluated code calling the tool is stopped, this process stops that one too."
+	"Answer what aBlock answers, code a tool runs for its caller, run as it runs anywhere else: in a process of its own, named aString, at userCodePriority, which this process waits for, and in the default execution environment, a call's, even when a test makes the call, whose environment would end the process with any test the code runs. Its notifications resume there, as its own. Any other exception it leaves unhandled is handed to this process's handlers, the call's boundary among them, as if raised here: left unhandled in its own process, it would open a debugger, or quit a headless image, and leave the call waiting. That process waits in its handler meanwhile, so the stack they describe is still there, and this one waits for it to unwind once they are done, its ensure blocks run before the call's, as they would in one process. Pharo re-arms the handler before unwinding to it, so what an ensure block raises while the code unwinds comes back to it: the call has handled the first exception already, and the later ones end there, as they would in the call's own handler, so that the code unwinds to the end. Stopped before that process has ended, as when evaluated code calling the tool is stopped, this process stops that one too."
 
 	| answered ended failure returned unwound value worker |
 	ended := Semaphore new.
@@ -74,15 +74,18 @@ MCPCommand >> runForCaller: aBlock named: aString [
 			          returned := true ] ensure: [ failure ifNil: [ ended signal ] ifNotNil: [ unwound signal ] ] ]
 		          forkAt: self class userCodePriority
 		          named: aString.
-	[ ended wait ] ifCurtailed: [ worker terminate ].
-	failure ifNotNil: [
-			^ [ thisContext nextHandlerContext handleSignal: failure ] ensure: [
-					  answered signal.
-					  unwound wait ] ].
-	returned ifFalse: [
-			^ MCPCommandError
-				  signalErrorCode: #EndedItsProcess
-				  message: 'The code ended the process running it, so it has nothing to answer.'
-				  details: Dictionary new ].
-	^ value
+	^ [
+		  ended wait.
+		  failure
+			  ifNotNil: [
+					  [ thisContext nextHandlerContext handleSignal: failure ] ensure: [
+							  answered signal.
+							  unwound wait ] ]
+			  ifNil: [
+					  returned ifFalse: [
+							  MCPCommandError
+								  signalErrorCode: #EndedItsProcess
+								  message: 'The code ended the process running it, so it has nothing to answer.'
+								  details: Dictionary new ].
+					  value ] ] ifCurtailed: [ worker isTerminated ifFalse: [ worker terminate ] ]
 ]

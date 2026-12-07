@@ -76,6 +76,20 @@ MCPEvaluateCommand >> answerSize [
 	^ answerSize
 ]
 
+{ #category : 'private' }
+MCPEvaluateCommand >> answerWatching: anEvaluator until: done started: hasStarted outcome: anOutcome [
+	"Answer the evaluation once anEvaluator has ended, or once it is stopped: its outcome, the copy of myself the code's process noted what it read in, or myself, holding how it ended."
+
+	| stop |
+	stop := self watch: anEvaluator until: done started: hasStarted.
+	stop ifNil: [ ^ anOutcome value ifNil: [ self endedItsOwnProcess ] ].
+	hasStarted value ifFalse: [ ^ self terminateUnstarted: anEvaluator ].
+	[ anOutcome value isNil and: [ self isSaving: anEvaluator ] ] whileTrue: [ done waitTimeoutSeconds: 1 ].
+	anOutcome value ifNotNil: [ :outcome | ^ outcome ].
+	anEvaluator isTerminated ifTrue: [ ^ self endedItsOwnProcess ].
+	^ self stop: anEvaluator because: stop
+]
+
 { #category : 'testing' }
 MCPEvaluateCommand >> answeredTheTranscript [
 	"Code that ends on the Transcript, as a cascade of show: does, answers the recorder that stood in for it while the code ran."
@@ -158,7 +172,7 @@ MCPEvaluateCommand >> evaluateWithinCallBoundary [
 MCPEvaluateCommand >> execute [
 	"The code runs in a process of its own at the priority the caller's code runs at, below this one, which can therefore always take the processor back, however the code computes, and stop it at its time limit, or sooner when it runs away. A limit kept at the same priority cannot preempt a computing loop. That process notes what it reads in a copy of myself, which becomes the answer once the process has returned from it, before it signals done, since this process wakes above it. Until then the code may still end its own process or be stopped, and what a stopped evaluation's ensure blocks then do, fail or answer, is not part of the answer. That process takes this one's post-response actions and tool caller, so that what the code defers and the tools it calls belong to this call; and it is stopped with this one, as when this one runs in the code of another evaluation, which a stop ends. Answer the evaluation, holding how it ended."
 
-	| done evaluation evaluator outcome started actions caller stop |
+	| done evaluation evaluator outcome started actions caller |
 	done := Semaphore new.
 	started := false.
 	actions := MCPPostResponseActions value.
@@ -176,14 +190,12 @@ MCPEvaluateCommand >> execute [
 		priority: self class userCodePriority;
 		name: self class processName.
 	self start: evaluator.
-	stop := [ self watch: evaluator until: done started: [ started ] ] ifCurtailed: [ self stopWithItsCaller: evaluator ].
-	stop ifNil: [ ^ outcome ifNil: [ self endedItsOwnProcess ] ].
-	started ifFalse: [ ^ self terminateUnstarted: evaluator ].
-	[ [ outcome isNil and: [ self isSaving: evaluator ] ] whileTrue: [ done waitTimeoutSeconds: 1 ] ] ifCurtailed: [
-		self stopWithItsCaller: evaluator ].
-	outcome ifNotNil: [ ^ outcome ].
-	evaluator isTerminated ifTrue: [ ^ self endedItsOwnProcess ].
-	^ self stop: evaluator because: stop
+	^ [
+		  self
+			  answerWatching: evaluator
+			  until: done
+			  started: [ started ]
+			  outcome: [ outcome ] ] ifCurtailed: [ self stopWithItsCaller: evaluator ]
 ]
 
 { #category : 'accessing' }
@@ -407,10 +419,10 @@ MCPEvaluateCommand >> stopReason [
 
 { #category : 'private' }
 MCPEvaluateCommand >> stopWithItsCaller: anEvaluator [
-	"The process watching anEvaluator is being stopped, as the code of another evaluation is when it calls a tool that runs code: the code stops with it, or nothing would ever stop it. A save it is in runs to its end first, as a stop lets it."
+	"The process watching anEvaluator is being stopped, as the code of another evaluation is when it calls a tool that runs code: the code stops with it, or nothing would ever stop it. A save it is in runs to its end first, as a stop lets it, and one already being stopped is left to unwind."
 
 	[ anEvaluator isTerminated not and: [ self isSaving: anEvaluator ] ] whileTrue: [ (Delay forSeconds: 1) wait ].
-	anEvaluator isTerminated ifTrue: [ ^ self ].
+	(anEvaluator isTerminated or: [ anEvaluator isTerminating ]) ifTrue: [ ^ self ].
 	anEvaluator suspendingList == (Processor waitingProcessesAt: anEvaluator priority) ifTrue: [ anEvaluator suspend ].
 	self class terminate: anEvaluator waiting: self unwindingSeconds
 ]

@@ -16,13 +16,14 @@ MCPToolCallerTest >> evaluate: aString on: anMCP [
 ]
 
 { #category : 'private' }
-MCPToolCallerTest >> livingProcessesNamed: aString [
-	"The processes so named that are still alive once those being stopped have had time to end."
+MCPToolCallerTest >> livingProcessesNamed: aString except: someProcesses [
+	"The processes so named, other than someProcesses, that are still alive once those being stopped have had time to end."
 
 	| deadline living |
 	deadline := Time millisecondClockValue + 10000.
 	[
-		living := Process allInstances select: [ :each | each name = aString and: [ each isTerminated not ] ].
+		living := Process allInstances select: [ :each |
+			          each name = aString and: [ each isTerminated not and: [ (someProcesses includes: each) not ] ] ].
 		living isNotEmpty and: [ Time millisecondClockValue < deadline ] ] whileTrue: [ (Delay forMilliseconds: 100) wait ].
 	^ living
 ]
@@ -161,12 +162,14 @@ MCPToolCallerTest >> testCodeGetsTheStructuredResultOfTheToolItCalls [
 MCPToolCallerTest >> testStoppingTheCodeStopsTheCodeOfTheToolsItCalled [
 	"Code that calls a tool running code of its own waits for it in its process: stopping that process stops that code too, which nothing would stop otherwise."
 
+	| others |
 	MCPToolRegistry default toolNamed: 'profile_run' ifAbsent: [ self skip: 'profile_run is not registered' ].
+	others := Process allInstances asIdentitySet.
 	[
 		MCP new rpcToolCall: 'evaluate' withParams: {
 				('code' -> 'MCP callTool: ''profile_run'' with: { #code -> ''[ true ] whileTrue'' }').
 				('timeoutSeconds' -> 1) } asDictionary.
 
-		self assertEmpty: (self livingProcessesNamed: 'profile_run') ] ensure: [
-		(self livingProcessesNamed: 'profile_run') do: [ :each | each terminate ] ]
+		self assertEmpty: (self livingProcessesNamed: 'profile_run' except: others) ] ensure: [
+		(self livingProcessesNamed: 'profile_run' except: others) do: [ :each | each terminate ] ]
 ]
