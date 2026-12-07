@@ -185,8 +185,8 @@ A span has these attributes from its start:
   `network.protocol.version` `1.1`, as the OpenTelemetry conventions for MCP
   define them.
 - `jsonrpc.request.id`, the id of the request the call answers, as a string;
-  a call made by `tool_call`, or by the code a call runs, answers no request
-  of its own and has none.
+  a call made by `tool_call`, or by code, answers no request of its own and
+  has none.
 - `gen_ai.tool.name`, the tool's name; a name the server has no tool for is
   sent only when it reads as an identifier, else as `_OTHER`.
 - `mcp.protocol.version`, the protocol version the request declares: in its
@@ -214,7 +214,7 @@ A span has these attributes from its start:
   last `initialize` the server answered, since a client of an earlier
   revision says who it is only there and the server keeps no session. Only a
   name that reads as a product's, and a version that starts with a digit, are
-  sent.
+  sent. A call that code makes outside any call has no client.
 - `pharo.mcp.argument.names`, the names of the arguments the call was given
   that its tool declares, and `pharo.mcp.argument.unknown_names`, the others,
   all of them for a name the server has no tool for.
@@ -284,9 +284,9 @@ Each request is also counted in these metrics, with `mcp.method.name`,
 `gen_ai.operation.name`, `gen_ai.tool.name`, `network.transport`,
 `network.protocol.name`, `network.protocol.version`, `mcp.protocol.version`
 and `pharo.mcp.tool.origin` and, for a call that did not succeed, `error.type`
-and `rpc.status_code`, as its span has them. A call made by `tool_call`,
-or by the code a call runs, answers no request of its own, so only the request
-is counted, once:
+and `rpc.status_code`, as its span has them. A call made by `tool_call`, or
+by code, answers no request of its own, so only requests are counted, each
+once:
 
 - `mcp.server.operation.duration`, a histogram of the call's duration in
   seconds, with the bucket boundaries the conventions for MCP give it.

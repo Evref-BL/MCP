@@ -156,7 +156,7 @@ MCPEvaluateCommand >> evaluateWithinCallBoundary [
 
 { #category : 'executing' }
 MCPEvaluateCommand >> execute [
-	"The code runs in a process of its own at the priority the caller's code runs at, below this one, which can therefore always take the processor back, however the code computes, and stop it at its time limit, or sooner when it runs away. A limit kept at the same priority cannot preempt a computing loop. That process notes what it reads in a copy of myself, which becomes the answer once the process has returned from it, before it signals done, since this process wakes above it. Until then the code may still end its own process or be stopped, and what a stopped evaluation's ensure blocks then do, fail or answer, is not part of the answer. That process takes this one's post-response actions and tool caller, so that what the code defers and the tools it calls belong to this call. Answer the evaluation, holding how it ended."
+	"The code runs in a process of its own at the priority the caller's code runs at, below this one, which can therefore always take the processor back, however the code computes, and stop it at its time limit, or sooner when it runs away. A limit kept at the same priority cannot preempt a computing loop. That process notes what it reads in a copy of myself, which becomes the answer once the process has returned from it, before it signals done, since this process wakes above it. Until then the code may still end its own process or be stopped, and what a stopped evaluation's ensure blocks then do, fail or answer, is not part of the answer. That process takes this one's post-response actions and tool caller, so that what the code defers and the tools it calls belong to this call; and it is stopped with this one, as when this one runs in the code of another evaluation, which a stop ends. Answer the evaluation, holding how it ended."
 
 	| done evaluation evaluator outcome started actions caller stop |
 	done := Semaphore new.
@@ -176,10 +176,11 @@ MCPEvaluateCommand >> execute [
 		priority: self class userCodePriority;
 		name: self class processName.
 	self start: evaluator.
-	stop := self watch: evaluator until: done started: [ started ].
+	stop := [ self watch: evaluator until: done started: [ started ] ] ifCurtailed: [ self stopWithItsCaller: evaluator ].
 	stop ifNil: [ ^ outcome ifNil: [ self endedItsOwnProcess ] ].
 	started ifFalse: [ ^ self terminateUnstarted: evaluator ].
-	[ outcome isNil and: [ self isSaving: evaluator ] ] whileTrue: [ done waitTimeoutSeconds: 1 ].
+	[ [ outcome isNil and: [ self isSaving: evaluator ] ] whileTrue: [ done waitTimeoutSeconds: 1 ] ] ifCurtailed: [
+		self stopWithItsCaller: evaluator ].
 	outcome ifNotNil: [ ^ outcome ].
 	evaluator isTerminated ifTrue: [ ^ self endedItsOwnProcess ].
 	^ self stop: evaluator because: stop
@@ -240,9 +241,10 @@ MCPEvaluateCommand >> isSaving: aProcess [
 
 { #category : 'private' }
 MCPEvaluateCommand >> isSavingIn: aContext [
-	"Whether aContext runs within a save, as deep as a save is looked for."
+	"Whether aContext runs within a save, as deep as a save is looked for: Pharo's own, or the save tool's, which code may call and which saves in a process of its own, then restarts the listener in this one."
 
-	^ (aContext stackOfSize: self savingFrameLimit) anySatisfy: [ :each | each method == (SessionManager >> #snapshot:andQuit:) ]
+	^ (aContext stackOfSize: self savingFrameLimit) anySatisfy: [ :each |
+		  each method == (SessionManager >> #snapshot:andQuit:) or: [ each method == (MCPSaveImageCommand >> #execute) ] ]
 ]
 
 { #category : 'testing' }
@@ -401,6 +403,16 @@ MCPEvaluateCommand >> stopReason [
 	"Why a stopped evaluation was stopped: #timeLimit, #stackDepth or #memoryGrowth."
 
 	^ stopReason
+]
+
+{ #category : 'private' }
+MCPEvaluateCommand >> stopWithItsCaller: anEvaluator [
+	"The process watching anEvaluator is being stopped, as the code of another evaluation is when it calls a tool that runs code: the code stops with it, or nothing would ever stop it. A save it is in runs to its end first, as a stop lets it."
+
+	[ anEvaluator isTerminated not and: [ self isSaving: anEvaluator ] ] whileTrue: [ (Delay forSeconds: 1) wait ].
+	anEvaluator isTerminated ifTrue: [ ^ self ].
+	anEvaluator suspendingList == (Processor waitingProcessesAt: anEvaluator priority) ifTrue: [ anEvaluator suspend ].
+	self class terminate: anEvaluator waiting: self unwindingSeconds
 ]
 
 { #category : 'accessing' }

@@ -15,6 +15,18 @@ MCPToolCallerTest >> evaluate: aString on: anMCP [
 	^ ((anMCP rpcToolCall: 'evaluate' withParams: { ('code' -> aString) } asDictionary) at: #content) first at: #text
 ]
 
+{ #category : 'private' }
+MCPToolCallerTest >> livingProcessesNamed: aString [
+	"The processes so named that are still alive once those being stopped have had time to end."
+
+	| deadline living |
+	deadline := Time millisecondClockValue + 10000.
+	[
+		living := Process allInstances select: [ :each | each name = aString and: [ each isTerminated not ] ].
+		living isNotEmpty and: [ Time millisecondClockValue < deadline ] ] whileTrue: [ (Delay forMilliseconds: 100) wait ].
+	^ living
+]
+
 { #category : 'running' }
 MCPToolCallerTest >> setUp [
 
@@ -39,6 +51,23 @@ MCPToolCallerTest >> testACallFromCodeIsRecordedWithinTheCallRunningIt [
 ]
 
 { #category : 'tests' }
+MCPToolCallerTest >> testACallRunningTheCodeThroughAnotherCallIsRefused [
+	"The code a call runs cannot call that call's tool by way of another tool either."
+
+	| mcp result |
+	mcp := MCP new.
+	result := MCPCurrentToolCaller
+		          value: (MCPToolCaller server: mcp tool: (mcp toolRegistry toolNamed: 'evaluate' ifAbsent: [ nil ]) record: nil)
+		          during: [
+				          MCPCurrentToolCaller
+					          value: (MCPToolCaller server: mcp tool: (mcp toolRegistry toolNamed: 'class_search' ifAbsent: [ nil ]) record: nil)
+					          during: [ MCP callTool: 'evaluate' with: { (#code -> '1') } ] ].
+
+	self assert: result isError.
+	self assert: ((result structuredContent at: #error) at: #errorCode) equals: 'ToolCallsItself'
+]
+
+{ #category : 'tests' }
 MCPToolCallerTest >> testAMissingToolAnswersTheToolsItMayHaveMeant [
 
 	| result |
@@ -47,6 +76,15 @@ MCPToolCallerTest >> testAMissingToolAnswersTheToolsItMayHaveMeant [
 	self assert: result isError.
 	self assert: ((result structuredContent at: #error) at: #errorCode) equals: 'ToolNotFound'.
 	self assert: (((result structuredContent at: #error) at: #suggestedTools) includes: 'class_get')
+]
+
+{ #category : 'tests' }
+MCPToolCallerTest >> testAResultAResponseCannotCarryIsTheToolsError [
+
+	| response |
+	response := MCP new executeTool: MCPUnencodableResultTestTool new withParams: Dictionary new dispatchPath: 'direct'.
+
+	self assert: (response at: #isError ifAbsent: [ false ])
 ]
 
 { #category : 'tests' }
@@ -114,4 +152,18 @@ MCPToolCallerTest >> testCodeGetsTheStructuredResultOfTheToolItCalls [
 				 '| result | result := MCP callTool: ''class_search'' with: { #query -> ''MCPToolCaller'' }. result isError not and: [ (result structuredContent at: #data) notNil ]'
 				 on: MCP new)
 		equals: 'true'
+]
+
+{ #category : 'tests' }
+MCPToolCallerTest >> testStoppingTheCodeStopsTheCodeOfTheToolsItCalled [
+	"Code that calls a tool running code of its own waits for it in its process: stopping that process stops that code too, which nothing would stop otherwise."
+
+	MCPToolRegistry default toolNamed: 'profile_run' ifAbsent: [ self skip: 'profile_run is not registered' ].
+	[
+		MCP new rpcToolCall: 'evaluate' withParams: {
+				('code' -> 'MCP callTool: ''profile_run'' with: { #code -> ''[ true ] whileTrue'' }').
+				('timeoutSeconds' -> 1) } asDictionary.
+
+		self assertEmpty: (self livingProcessesNamed: 'profile_run') ] ensure: [
+		(self livingProcessesNamed: 'profile_run') do: [ :each | each terminate ] ]
 ]

@@ -410,7 +410,7 @@ MCPOpenTelemetryObservabilityBackendTest >> testACallEndingAfterTheSettingsStopA
 
 { #category : 'tests' }
 MCPOpenTelemetryObservabilityBackendTest >> testACallFromCodeIsAChildOfTheSpanOfTheCallRunningIt [
-	"The code a call runs calls tools as part of it: each call within its span, as part of its request, though the code runs in a process of its own."
+	"The code a call runs calls tools as part of it: each call within its span, as part of its request, though the code runs in a process of its own; only the request is measured."
 
 	| outer inner |
 	MCPToolRegistry default toolNamed: 'evaluate' ifAbsent: [ self skip: 'evaluate is not registered' ].
@@ -427,7 +427,24 @@ MCPOpenTelemetryObservabilityBackendTest >> testACallFromCodeIsAChildOfTheSpanOf
 	inner := self spanNamed: 'tools/call class_search'.
 	self assert: inner parentSpanContext spanIdHex equals: outer spanContext spanIdHex.
 	self assert: (self attributeNamed: 'pharo.mcp.dispatch_path' in: inner) equals: 'via_code'.
-	self assert: (self attributeNamed: 'pharo.mcp.client.name' in: inner) equals: 'Claude Code'
+	self assert: (self attributeNamed: 'pharo.mcp.client.name' in: inner) equals: 'Claude Code'.
+	self assert: (self measurements count: [ :each | each instrument name = 'mcp.server.operation.duration' ]) equals: 1
+]
+
+{ #category : 'tests' }
+MCPOpenTelemetryObservabilityBackendTest >> testACallFromCodeOutsideAnyCallAnswersNoRequest [
+	"Code outside any call, as in a Playground, calls a tool for no client and answers no request: its span names no client, and no request is measured."
+
+	| mcp span |
+	mcp := self mcp.
+	mcp onInitialize: '2025-06-18' clientInfo: {
+			('name' -> 'opencode').
+			('version' -> '1.2.3') } asDictionary.
+	mcp callTool: 'class_search' with: { (#query -> 'Point') }.
+	span := self spanNamed: 'tools/call class_search'.
+	self assert: (self attributeNamed: 'pharo.mcp.dispatch_path' in: span) equals: 'via_code'.
+	self assert: (self attributeNamed: 'pharo.mcp.client.name' in: span) isNil.
+	self assert: (self measurements count: [ :each | each instrument name = 'mcp.server.operation.duration' ]) equals: 0
 ]
 
 { #category : 'tests' }
