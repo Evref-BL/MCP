@@ -11,10 +11,26 @@ Class {
 	#tag : 'Commands'
 }
 
+{ #category : 'stopping' }
+MCPCommand class >> commandFrameLimit [
+	"How many frames from the top of a stopped process's stack are looked through for a command it waits for: the wait is among the first few, and the handlers of what the command raised run above it."
+
+	^ 50
+]
+
 { #category : 'testing' }
 MCPCommand class >> isAbstract [
 
 	^ self == MCPCommand
+]
+
+{ #category : 'stopping' }
+MCPCommand class >> stoppingPriorityFor: aProcess [
+	"The priority a stopped process begins to unwind at: its own, since its ensure blocks are its code, unless it waits for the process of a command its code called. That command may run code at the same priority, which would keep the stop from running whenever it computes, so the process then unwinds just above it until that code has stopped, and at its own priority after."
+
+	^ (self waitsForACommand: aProcess)
+		  ifTrue: [ MCPToolCaller stoppingPriorityAbove: aProcess priority ]
+		  ifFalse: [ aProcess priority ]
 ]
 
 { #category : 'accessing' }
@@ -22,6 +38,15 @@ MCPCommand class >> userCodePriority [
 	"The priority the caller's code runs at, the one a Playground, a test runner and the command line run it at: Pharo's for user code, above background work and below the image's own processes, which that code relies on running before it, finalization among them. The same at every depth, code run by code a tool runs included: what stops it runs above it."
 
 	^ Processor userSchedulingPriority
+]
+
+{ #category : 'stopping' }
+MCPCommand class >> waitsForACommand: aProcess [
+	"Whether aProcess waits for the process of a command its code called, as run:at:named: waits, or handles what that process raised, within the frames a command is looked for in. Only the method's own frame counts: the process a command runs its code in starts in a block of that method, and waits for nothing there. The frame is known by its selector and class rather than its method, which developing MCP in the image may replace while a process waits in it."
+
+	^ aProcess suspendedContext ifNil: [ false ] ifNotNil: [ :context |
+			  (context stackOfSize: self commandFrameLimit) anySatisfy: [ :each |
+				  each isBlockContext not and: [ each selector == #run:at:named: and: [ each methodClass == MCPCommand ] ] ] ]
 ]
 
 { #category : 'executing' }
@@ -53,10 +78,9 @@ MCPCommand >> resumingEveryNotificationDuring: aBlock [
 
 { #category : 'private' }
 MCPCommand >> run: aBlock at: aPriority named: aString [
-	"Answer what aBlock answers, run in a process of its own, named aString, at aPriority, which this process waits for. Any exception it leaves unhandled is handed to this process's handlers, the call's boundary among them, as if raised here: left unhandled in its own process, it would open a debugger, or quit a headless image, and leave the call waiting. That process waits in its handler meanwhile, so the stack they describe is still there, and this one waits for it to unwind once they are done, its ensure blocks run before the call's, as they would in one process. Pharo re-arms the handler before unwinding to it, so what an ensure block raises while the block unwinds comes back to it: the call has handled the first exception already, and the later ones end there, as they would in the call's own handler, so that the block unwinds to the end. Stopped before that process has ended, as when evaluated code calling the tool is stopped, this process stops that one too, then goes on unwinding at its own priority: a stop may have raised it to take the processor from that process."
+	"Answer what aBlock answers, run in a process of its own, named aString, at aPriority, which this process waits for. Any exception it leaves unhandled is handed to this process's handlers, the call's boundary among them, as if raised here: left unhandled in its own process, it would open a debugger, or quit a headless image, and leave the call waiting. That process waits in its handler meanwhile, so the stack they describe is still there, and this one waits for it to unwind once they are done, its ensure blocks run before the call's, as they would in one process. Pharo re-arms the handler before unwinding to it, so what an ensure block raises while the block unwinds comes back to it: the call has handled the first exception already, and the later ones end there, as they would in the call's own handler, so that the block unwinds to the end. Stopped before that process has ended, as when evaluated code calling the tool is stopped, this process stops that one too."
 
-	| answered ended failure priority returned unwound value worker |
-	priority := Processor activePriority.
+	| answered ended failure returned unwound value worker |
 	ended := Semaphore new.
 	answered := Semaphore new.
 	unwound := Semaphore new.
@@ -87,9 +111,7 @@ MCPCommand >> run: aBlock at: aPriority named: aString [
 								  signalErrorCode: #EndedItsProcess
 								  message: 'The code ended the process running it, so it has nothing to answer.'
 								  details: Dictionary new ].
-					  value ] ] ifCurtailed: [
-			  worker isTerminated ifFalse: [ self terminate: worker ].
-			  Processor activeProcess priority: priority ]
+					  value ] ] ifCurtailed: [ worker isTerminated ifFalse: [ self terminate: worker ] ]
 ]
 
 { #category : 'private' }
@@ -107,11 +129,14 @@ MCPCommand >> runForCaller: aBlock named: aString [
 
 { #category : 'private' }
 MCPCommand >> terminate: aProcess [
-	"Terminate aProcess, a process of mine this one waits for, from a helper at its own priority, and wait for it to unwind: a process unwinds at the priority of the one terminating it, and this one may run above it, as a stop raises it, while the ensure blocks of code are the code's own. A computing process is taken off the run queue first, or the helper would wait behind it for a turn it may never get; one waiting is left waiting, since terminating it from there is what releases a critical section."
+	"Terminate aProcess, a process of mine this one waits for, from a helper at the priority stoppingPriorityFor: gives, and wait for it to unwind: a process unwinds at the priority of the one terminating it, and this one may run above it, as a stop raises it, while the ensure blocks of code are the code's own. A computing process is taken off the run queue first, or a helper at its priority would wait behind it for a turn it may never get; one waiting is left waiting, since terminating it from there is what releases a critical section. One already ending is left to end."
 
 	| unwound |
+	(aProcess isTerminated or: [ aProcess isTerminating ]) ifTrue: [ ^ self ].
 	aProcess suspendingList == (Processor waitingProcessesAt: aProcess priority) ifTrue: [ aProcess suspend ].
 	unwound := Semaphore new.
-	[ [ aProcess terminate ] ensure: [ unwound signal ] ] forkAt: aProcess priority named: aProcess name , ' stop'.
+	[ [ aProcess terminate ] ensure: [ unwound signal ] ]
+		forkAt: (self class stoppingPriorityFor: aProcess)
+		named: aProcess name , ' stop'.
 	unwound wait
 ]

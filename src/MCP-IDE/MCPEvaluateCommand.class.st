@@ -39,27 +39,11 @@ MCPEvaluateCommand class >> code: aString timeLimit: seconds previewLimit: anInt
 	^ self new initializeCode: aString timeLimit: seconds previewLimit: anInteger
 ]
 
-{ #category : 'stopping' }
-MCPEvaluateCommand class >> commandFrameLimit [
-	"How many frames from the top of a stopped evaluation's stack are looked through for a command it waits for: the wait is among the first few, and the handlers of what the command raised run above it."
-
-	^ 50
-]
-
 { #category : 'accessing' }
 MCPEvaluateCommand class >> processName [
 	"What the process an evaluation runs in is called, and how the one that stops it begins: the tool's name, which a person listing processes recognises."
 
 	^ 'evaluate'
-]
-
-{ #category : 'stopping' }
-MCPEvaluateCommand class >> stoppingPriorityFor: anEvaluator [
-	"The priority a stopped evaluation begins to unwind at: its own, since its ensure blocks are its code, unless it waits for the process of a command its code called. That command runs nested code at the same priority, which would keep the stop from running whenever it computes, so the evaluation then unwinds just above it until it has stopped that code, and at its own priority after."
-
-	^ (self waitsForACommand: anEvaluator)
-		  ifTrue: [ self userCodePriority + 1 ]
-		  ifFalse: [ anEvaluator priority ]
 ]
 
 { #category : 'stopping' }
@@ -76,15 +60,6 @@ MCPEvaluateCommand class >> terminate: anEvaluator waiting: seconds [
 	stillUnwinding := stopped waitTimeoutSeconds: seconds.
 	MCPPostResponseActions defer: [ answered signal ].
 	^ stillUnwinding
-]
-
-{ #category : 'stopping' }
-MCPEvaluateCommand class >> waitsForACommand: aProcess [
-	"Whether aProcess waits for the process of a command its code called, as run:at:named: waits, or handles what that process raised, within the frames a command is looked for in. The frame is known by its selector and class rather than its method, which developing MCP in the image may replace while a process waits in it."
-
-	^ aProcess suspendedContext ifNil: [ false ] ifNotNil: [ :context |
-			  (context stackOfSize: self commandFrameLimit) anySatisfy: [ :each |
-				  each selector == #run:at:named: and: [ each methodClass == MCPCommand ] ] ]
 ]
 
 { #category : 'accessing' }

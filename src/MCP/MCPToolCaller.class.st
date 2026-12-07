@@ -58,17 +58,27 @@ MCPToolCaller class >> server: anMCP record: aRecord [
 		  depth: (MCPCurrentToolCaller value ifNil: [ 0 ] ifNotNil: [ :caller | caller depth ]) + 1
 ]
 
+{ #category : 'accessing' }
+MCPToolCaller class >> stoppingPriorityAbove: aPriority [
+	"The priority a stop runs at to stop code at aPriority that waits for a call it made: just above it, since the call may run code at that same priority, which would keep a stop at it from running whenever that code computes. The code's own frames unwind at aPriority again once the call has stopped what it ran."
+
+	^ aPriority + 1
+]
+
 { #category : 'calling' }
 MCPToolCaller >> callTool: aToolName with: someArguments [
 	"The result of the tool named aToolName, called with someArguments: a dictionary, or associations, from the names its input schema gives its arguments to their values. Its structuredContent holds its summary and data, or its error, and isError says which. Any tool, the one whose call runs this code included: code that evaluate's code evaluates runs with limits of its own, and stops when this code stops."
 
-	^ self duringRequestDo: [
-			  server
-				  toolResultNamed: aToolName
-				  withParams: (someArguments ifNil: [ Dictionary new ] ifNotNil: [ someArguments asDictionary copy ])
-				  dispatchPath: 'via_code'
-				  parentRecord: record
-				  answering: [ :result | result ] ]
+	| priority |
+	priority := Processor activePriority.
+	^ [
+		  self duringRequestDo: [
+				  server
+					  toolResultNamed: aToolName
+					  withParams: (someArguments ifNil: [ Dictionary new ] ifNotNil: [ someArguments asDictionary copy ])
+					  dispatchPath: 'via_code'
+					  parentRecord: record
+					  answering: [ :result | result ] ] ] ifCurtailed: [ self unwindAt: priority ]
 ]
 
 { #category : 'accessing' }
@@ -114,4 +124,11 @@ MCPToolCaller >> setServer: anMCP record: aRecord request: someBindings depth: a
 	record := aRecord.
 	request := someBindings.
 	depth := anInteger
+]
+
+{ #category : 'private' }
+MCPToolCaller >> unwindAt: aPriority [
+	"The code that called me at aPriority was stopped while the call ran. A stop runs just above that code, so as to stop what the call runs at the same priority, and unwinds the call there; the code's own frames, which its ensure blocks are, unwind at its own priority again. A process terminating it from any other priority is left at its own."
+
+	Processor activePriority = (self class stoppingPriorityAbove: aPriority) ifTrue: [ Processor activeProcess priority: aPriority ]
 ]
