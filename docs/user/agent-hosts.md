@@ -10,7 +10,7 @@
   project MCP file. A file that exists keeps its other keys and its line
   endings. One that does not parse, such as JSON with comments, or that names
   another `pharo` server, is refused before anything is written, with the
-  entry to add by hand.
+  entry to put in by hand.
 
 With no `--host`, it writes the conventions most hosts read: the skills in
 `.agents/skills`, the guide pointed to from `AGENTS.md`, and the server in a
@@ -42,10 +42,12 @@ Some hosts start a project's server only once the project is trusted or the
 server approved, such as Codex, Amp and Zed; the host asks, or `install` says
 how.
 
-OpenCode reads both `opencode.json` and `opencode.jsonc`: the entry goes into
-the one that is plain JSON, or into a new file beside one with comments. It
-goes under `mcp.servers`, which OpenCode reads since 1.18.24, or directly
-under `mcp` in a file that already lists its servers there.
+OpenCode reads both `opencode.json` and `opencode.jsonc`, comments included,
+and merges them: the entry goes into the one that lists the server already,
+else the one that is plain JSON, else a new file beside one with comments. A
+file with comments that lists it is left to you, with the entry to put in its
+place. The entry goes under `mcp.servers`, which OpenCode reads since 1.18.24,
+or directly under `mcp` in a file that already lists its servers there.
 
 If the image serves on another port, change the address in the entry.
 
@@ -77,16 +79,19 @@ hosts.gemini.local(["my-server", "mcp"]); // { command: "my-server", args: ["mcp
 
 `@evref-bl/pharo-mcp/host-config` adds such an entry to a host's server file
 as `install` does. It edits the file's text, JSON or TOML, and leaves reading
-and writing the file to the integration. `serverFile` picks which of the host's
-files the entry goes into, and `addServerEntry` answers that file's text with
-the entry added, or undefined when the file holds it already, keys a person
-added to it included. A TOML file keeps everything else it holds, comments
+and writing the file to the integration. `serverFile` picks which of the
+host's files a server of that name goes into: the one that lists it already,
+so that a host merging its files never takes keys of two entries.
+`addServerEntry` answers that file's text with the entry added, or undefined
+when the file holds it already, keys a person added to it included. A TOML file keeps everything else it holds, comments
 included. A JSON file is written again from its keys and values as JSON reads
 them, in its own indentation and line endings, so a key written twice, the
 place of keys that are integers and the digits of a number too large for a
 double are not kept. A file that does not parse, that names another server of that
 name, or whose servers cannot take one more where they are, throws a
-`ServerEntryRefusal` whose message shows the entry to add by hand.
+`ServerEntryRefusal` whose message shows the entry to put in by hand, and
+says whether it goes in place of the server the file lists or beside its
+other servers; its `instruction` says which.
 
 ```js
 import fs from "node:fs";
@@ -95,7 +100,7 @@ import { addServerEntry, serverFile } from "@evref-bl/pharo-mcp/host-config";
 
 const { servers } = hosts.codex;
 const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : undefined);
-const file = serverFile(servers, read);
+const file = serverFile(servers, read, "my-server");
 const text = addServerEntry(read(file), { servers, name: "my-server", entry: hosts.codex.local(["my-server", "mcp"]), file });
 if (text !== undefined) {
   fs.writeFileSync(file, text);

@@ -144,7 +144,7 @@ function writeFile({ target, content }) {
 
 function serverPlan(cwd, configuration) {
   const { servers } = configuration.facts;
-  const file = serverFile(servers, (name) => readText(path.join(cwd, name)));
+  const file = serverFile(servers, (name) => readText(path.join(cwd, name)), "pharo");
   const target = path.join(cwd, file);
   const entry = configuration.facts.http(serverAddress);
   return { file, target, content: addServerEntry(readText(target), { servers, name: "pharo", entry, file: target }) };
