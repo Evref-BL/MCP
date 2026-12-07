@@ -49,6 +49,27 @@ MCP class >> allServers [
 	^ self allSubInstances asArray sort: [ :left :right | left port <= right port ]
 ]
 
+{ #category : 'calling' }
+MCP class >> callTool: aToolName with: someArguments [
+	"The result of the tool named aToolName, called with someArguments, as MCPToolCaller >> callTool:with: says: as part of the tool call whose code calls it, or else from the one server this image runs."
+
+	^ (MCPCurrentToolCaller value ifNil: [ self callerOfTheRunningServer ]) callTool: aToolName with: someArguments
+]
+
+{ #category : 'private - servers' }
+MCP class >> callerOfTheRunningServer [
+	"Code outside any tool call calls the tools of the server this image runs, when it runs only one: with several, the caller names the server it means."
+
+	| servers |
+	servers := self runningServers.
+	servers size = 1 ifFalse: [
+			MCPCommandError
+				signalErrorCode: #NoServerToCall
+				message: ('{1} MCP servers are running; send callTool:with: to the one to call.' format: { servers size })
+				details: { (#ports -> (servers collect: [ :each | each port ])) } asDictionary ].
+	^ MCPToolCaller server: servers first
+]
+
 { #category : 'accessing' }
 MCP class >> catalogCacheMilliseconds [
 	"How long a catalog answer stays good. The catalogs only move when code is loaded or removed, and list_changed invalidates a client's copy the moment they do, so a minute costs a non-listening client at most a minute of staleness and saves everyone else the refetches."
@@ -348,31 +369,30 @@ MCP >> answerMissingToolNamed: aName withParams: arguments [
 
 { #category : 'private - tools' }
 MCP >> answerMissingToolNamed: aName withParams: arguments dispatchPath: dispatchPath parentRecord: aRecord [
-	"A name the server does not have is the caller's mistake, answered as tool_call answers it, with the tools it may have meant, which a JSON-RPC error would lose in a client that shows only its message, and recorded as a call to that name, within the call aRecord records when one dispatched it. A call naming no tool at all has invalid parameters."
+	"The answer to a call naming a tool the server does not have, as missingToolResultNamed:withParams:dispatchPath:parentRecord: says it."
 
-	| record |
-	(aName isString and: [ aName isNotEmpty ]) ifFalse: [ JRPCInvalidParameters signal ].
-	record := self observability
-		          recordToolCallStart: aName
-		          input: arguments
-		          dispatchPath: dispatchPath
-		          context: (self observabilityContextFor: nil parentRecord: aRecord).
-	^ [ self toolRegistry signalMissingToolNamed: aName ]
-		  on: Exception
-		  do: [ :error | self answerToolError: error tool: MCPToolCallTool new record: record ]
+	^ (self
+		   missingToolResultNamed: aName
+		   withParams: arguments
+		   dispatchPath: dispatchPath
+		   parentRecord: aRecord) asJRPCJSONForResponseFields: self toolResponseFields
 ]
 
 { #category : 'private - tools' }
 MCP >> answerToolError: error tool: aTool record: aRecord [
 	"A protocol error is the transport's to answer, as JSON-RPC; any other failure is the tool's answer."
 
-	| errorResult |
-	error mcpIsProtocolError ifTrue: [
-			self observability recordToolCallFinish: aRecord result: nil error: error.
-			error pass ].
-	errorResult := aTool errorResultFor: error.
-	self observability recordToolCallFinish: aRecord result: errorResult error: error.
-	^ errorResult asJRPCJSONForResponseFields: self toolResponseFields
+	^ (self errorResultFor: error tool: aTool record: aRecord) asJRPCJSONForResponseFields: self toolResponseFields
+]
+
+{ #category : 'calling' }
+MCP >> callTool: aToolName with: someArguments [
+	"The result of the tool named aToolName, called with someArguments, as MCPToolCaller >> callTool:with: says: as part of the tool call whose code calls it when this server serves that call, or else on its own."
+
+	| caller |
+	caller := MCPCurrentToolCaller value.
+	(caller isNotNil and: [ caller server == self ]) ifFalse: [ caller := MCPToolCaller server: self ].
+	^ caller callTool: aToolName with: someArguments
 ]
 
 { #category : 'private - tools' }
@@ -478,7 +498,7 @@ MCP >> discoveryInstructions [
 MCP >> dispatchToolCallWith: callTool arguments: arguments observabilityRecord: aRecord [
 	"tool_call answers what the call it makes answers, a name the server does not have included, and that call is recorded within tool_call's own. tool_call's record fails when that call did, and says only that: the dispatched call's record says why."
 
-	| request toolName toolArguments tool response |
+	| request toolName toolArguments result |
 	request := callTool requestFromToolCallArguments: arguments.
 	toolName := request stringArgumentNamed: 'name'.
 	toolName = callTool name ifTrue: [
@@ -487,25 +507,16 @@ MCP >> dispatchToolCallWith: callTool arguments: arguments observabilityRecord: 
 				message: 'tool_call cannot call itself; call the tool it would call.'
 				details: { (#tool -> toolName) } asDictionary ].
 	toolArguments := (request argumentNamed: 'arguments' ifAbsent: [ nil ]) ifNil: [ Dictionary new ].
-	tool := self toolRegistry toolNamed: toolName ifAbsent: [ nil ].
-	response := tool
-		            ifNil: [
-				            self
-					            answerMissingToolNamed: toolName
-					            withParams: toolArguments
-					            dispatchPath: 'via_tool_call'
-					            parentRecord: aRecord ]
-		            ifNotNil: [
-				            self
-					            executeTool: tool
-					            withParams: toolArguments
-					            dispatchPath: 'via_tool_call'
-					            parentRecord: aRecord ].
+	result := self
+		          toolResultNamed: toolName
+		          withParams: toolArguments
+		          dispatchPath: 'via_tool_call'
+		          parentRecord: aRecord.
 	self observability
 		recordToolCallFinish: aRecord
-		result: (self resultOf: callTool dispatching: toolName answered: response)
+		result: (self resultOf: callTool dispatching: toolName answered: result)
 		error: nil.
-	^ response
+	^ result asJRPCJSONForResponseFields: self toolResponseFields
 ]
 
 { #category : 'private - tools' }
@@ -531,6 +542,19 @@ MCP >> ensureServerIsListening [
 ]
 
 { #category : 'private - tools' }
+MCP >> errorResultFor: error tool: aTool record: aRecord [
+	"A protocol error is the transport's to answer, as JSON-RPC; any other failure is the tool's result."
+
+	| errorResult |
+	error mcpIsProtocolError ifTrue: [
+			self observability recordToolCallFinish: aRecord result: nil error: error.
+			error pass ].
+	errorResult := aTool errorResultFor: error.
+	self observability recordToolCallFinish: aRecord result: errorResult error: error.
+	^ errorResult
+]
+
+{ #category : 'private - tools' }
 MCP >> execute: aTool with: aRequest [
 	"A tool that changes code waits for any other call doing so: see MCP class>>codeChanges."
 
@@ -550,21 +574,13 @@ MCP >> executeTool: aTool withParams: arguments dispatchPath: dispatchPath [
 
 { #category : 'private - tools' }
 MCP >> executeTool: aTool withParams: arguments dispatchPath: dispatchPath parentRecord: aRecord [
-	"Runs the tool and answers its result, recorded within the call aRecord records when one dispatched it."
+	"Runs the tool and answers its result as a response carries it, recorded within the call aRecord records when one dispatched it."
 
-	| record result |
-	record := self
-		          recordStartOf: aTool
-		          input: arguments
-		          dispatchPath: dispatchPath
-		          parentRecord: aRecord.
-	^ [
-		  [
-			  result := (self execute: aTool with: (aTool requestFromToolCallArguments: arguments)) asMCPStructureCallToolResult.
-			  self observability recordToolCallFinish: record result: result error: nil.
-			  result asJRPCJSONForResponseFields: self toolResponseFields ]
-			  on: Exception
-			  do: [ :error | self answerToolError: error tool: aTool record: record ] ] ensure: [ self endRecordOfACallCutShort: record ]
+	^ (self
+		   resultOfTool: aTool
+		   withParams: arguments
+		   dispatchPath: dispatchPath
+		   parentRecord: aRecord) asJRPCJSONForResponseFields: self toolResponseFields
 ]
 
 { #category : 'private - completion' }
@@ -608,6 +624,22 @@ MCP >> listeningRegistry: aRegistry notifying: aDomainName [
 MCP >> localUrlString [
 
 	^ self server localUrl asString
+]
+
+{ #category : 'private - tools' }
+MCP >> missingToolResultNamed: aName withParams: arguments dispatchPath: dispatchPath parentRecord: aRecord [
+	"A name the server does not have is the caller's mistake, answered as tool_call answers it, with the tools it may have meant, which a JSON-RPC error would lose in a client that shows only its message, and recorded as a call to that name, within the call aRecord records when one dispatched it. A call naming no tool at all has invalid parameters."
+
+	| record |
+	(aName isString and: [ aName isNotEmpty ]) ifFalse: [ JRPCInvalidParameters signal ].
+	record := self observability
+		          recordToolCallStart: aName
+		          input: arguments
+		          dispatchPath: dispatchPath
+		          context: (self observabilityContextFor: nil parentRecord: aRecord).
+	^ [ self toolRegistry signalMissingToolNamed: aName ]
+		  on: Exception
+		  do: [ :error | self errorResultFor: error tool: MCPToolCallTool new record: record ]
 ]
 
 { #category : 'observability' }
@@ -915,17 +947,37 @@ MCP >> restart [
 ]
 
 { #category : 'private - tools' }
-MCP >> resultOf: callTool dispatching: aToolName answered: aResponse [
+MCP >> resultOf: callTool dispatching: aToolName answered: aResult [
 	"What tool_call's own record says it answered: that it dispatched the call, or that the call it dispatched failed, and nothing of why, which that call's record says."
 
-	| failed |
-	failed := aResponse isDictionary and: [ (aResponse mcpAt: #isError ifAbsent: [ false ]) == true ].
-	failed ifFalse: [
+	aResult isError ifFalse: [
 			^ (callTool successResultText: 'Dispatched tool ' , aToolName data: { (#tool -> aToolName) } asDictionary)
 				  asMCPStructureCallToolResult ].
 	^ callTool errorResultText: ('Dispatched tool {1} failed' format: { aToolName }) details: {
 			  (#errorCode -> 'DispatchedToolFailed').
 			  (#tool -> aToolName) } asDictionary
+]
+
+{ #category : 'private - tools' }
+MCP >> resultOfTool: aTool withParams: arguments dispatchPath: dispatchPath parentRecord: aRecord [
+	"Runs the tool and answers its result, recorded within the call aRecord records when one dispatched it. The code the call runs calls tools as part of it, through the MCPToolCaller bound while it runs."
+
+	| record result |
+	record := self
+		          recordStartOf: aTool
+		          input: arguments
+		          dispatchPath: dispatchPath
+		          parentRecord: aRecord.
+	^ [
+		  [
+			  result := (MCPCurrentToolCaller
+				             value: (MCPToolCaller server: self tool: aTool record: record)
+				             during: [ self execute: aTool with: (aTool requestFromToolCallArguments: arguments) ])
+				            asMCPStructureCallToolResult.
+			  self observability recordToolCallFinish: record result: result error: nil.
+			  result ]
+			  on: Exception
+			  do: [ :error | self errorResultFor: error tool: aTool record: record ] ] ensure: [ self endRecordOfACallCutShort: record ]
 ]
 
 { #category : 'rpc' }
@@ -1130,6 +1182,25 @@ MCP >> toolResponseFields: aSymbolOrString [
 	(self validToolResponseFields includes: normalized) ifFalse: [
 		Error signal: 'Unsupported MCP tool response fields: ' , aSymbolOrString asString ].
 	toolResponseFields := normalized
+]
+
+{ #category : 'private - tools' }
+MCP >> toolResultNamed: aToolName withParams: arguments dispatchPath: dispatchPath parentRecord: aRecord [
+	"The result of the tool the server has by that name, or the one that says it has none, recorded within the call aRecord records when one dispatched it."
+
+	^ (self toolRegistry toolNamed: aToolName ifAbsent: [ nil ])
+		  ifNil: [
+				  self
+					  missingToolResultNamed: aToolName
+					  withParams: arguments
+					  dispatchPath: dispatchPath
+					  parentRecord: aRecord ]
+		  ifNotNil: [ :tool |
+				  self
+					  resultOfTool: tool
+					  withParams: arguments
+					  dispatchPath: dispatchPath
+					  parentRecord: aRecord ]
 ]
 
 { #category : 'accessing' }

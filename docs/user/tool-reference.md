@@ -150,6 +150,16 @@ a file, which a later call reads. Code run to find where its time goes runs
 through `profile_run` instead, which runs it as `evaluate` does, under a
 sampler.
 
+The code can call the tools: `MCP callTool: 'class_get' with: { #name ->
+'Object' }` answers the tool's result, whose `structuredContent` holds its
+summary and data, or its error, and whose `isError` says which. The call goes
+as a client's goes: its arguments are checked against the tool's schema, a tool
+that changes code waits for the others, and it is recorded within the call
+running the code. That call's own tool answers an error, so `evaluate`'s code
+does not call `evaluate`. Code outside any call, as in a Playground, calls the
+one server the image runs; with several, send `callTool:with:` to the one to
+call.
+
 Compiling is the case that bites. Method source separates lines with CR, and
 the server turns the line endings of every text it receives into CR, while a
 bare `compile:` from `evaluate` stores whatever it is given, so source the code
