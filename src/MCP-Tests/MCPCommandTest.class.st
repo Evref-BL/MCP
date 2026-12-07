@@ -15,6 +15,34 @@ MCPCommandTest >> divideByZero [
 ]
 
 { #category : 'tests' }
+MCPCommandTest >> testAStopRunsAboveOnlyAProcessWaitingForACommand [
+	"Code waiting for a command's process, which may run code at its priority, is stopped from just above it; code that waits for none, a command's own process included, from its own priority, where its ensure blocks belong."
+
+	| deadline gate named outer |
+	self timeLimit: 30 seconds.
+	gate := Semaphore new.
+	named := [ :aString | Process allSubInstances detect: [ :each | each name = aString and: [ each isTerminated not ] ] ].
+	outer := [
+		         MCPCommand new
+			         runForCaller: [ MCPCommand new runForCaller: [ gate wait ] named: 'mcp-command-probe inner' ]
+			         named: 'mcp-command-probe outer' ] forkAt: Processor userSchedulingPriority named: 'mcp-command-probe caller'.
+	[
+		deadline := Time millisecondClockValue + 5000.
+		[ gate isEmpty and: [ Time millisecondClockValue < deadline ] ] whileTrue: [ (Delay forMilliseconds: 10) wait ].
+		self deny: gate isEmpty.
+		self
+			assert: (MCPCommand stoppingPriorityFor: outer) equals: Processor userSchedulingPriority + 1;
+			assert: (MCPCommand stoppingPriorityFor: (named value: 'mcp-command-probe outer'))
+			equals: Processor userSchedulingPriority + 1;
+			assert: (MCPCommand stoppingPriorityFor: (named value: 'mcp-command-probe inner')) equals: Processor userSchedulingPriority ]
+		ensure: [
+				gate signal.
+				deadline := Time millisecondClockValue + 5000.
+				[ outer isTerminated or: [ Time millisecondClockValue > deadline ] ] whileFalse: [ (Delay forMilliseconds: 10) wait ].
+				outer isTerminated ifFalse: [ outer terminate ] ]
+]
+
+{ #category : 'tests' }
 MCPCommandTest >> testAnErrorTheCallersCodeLeavesUnhandledReachesTheCallWithItsStack [
 	"The call's boundary describes the error where it was raised, so the code's process waits, its stack intact, until the call has handled it."
 
@@ -46,14 +74,14 @@ MCPCommandTest >> testTheCallersCodeResumesItsOwnNotifications [
 
 { #category : 'tests' }
 MCPCommandTest >> testTheCallersCodeRunsAtTheUserCodePriority [
-	"Where a Playground, a test runner and the command line run it, and below the call, which takes the processor back to stop it, also when the call itself runs no higher."
+	"Where a Playground, a test runner and the command line run it, whatever the priority of the call, which only waits for it: also when the call itself runs no higher, as a call made by code does."
 
 	self
 		assert: (self valueAsACall: [ MCPCommand new runForCaller: [ Processor activePriority ] named: 'mcp-command-probe' ])
 		equals: Processor userSchedulingPriority.
 	self
 		assert: (MCPCommand new runForCaller: [ Processor activePriority ] named: 'mcp-command-probe')
-		equals: (Processor userSchedulingPriority min: Processor activePriority - 1)
+		equals: Processor userSchedulingPriority
 ]
 
 { #category : 'tests' }

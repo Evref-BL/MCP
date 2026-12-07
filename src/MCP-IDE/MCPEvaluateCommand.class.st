@@ -1,5 +1,5 @@
 "
-Evaluates Smalltalk code for the evaluate tool, in a process of its own at the priority the caller's code runs at, below the caller, and watches it: it stops the code at its time limit, or sooner when its stack or the image's memory runs away, and leaves alone what the code forked.
+Evaluates Smalltalk code for the evaluate tool, in a process of its own at the priority the caller's code runs at, and watches it from above that priority: it stops the code at its time limit, or sooner when its stack or the image's memory runs away, and leaves alone what the code forked.
 
 What happens in the code's process is read there, while it is there to read: the value's preview, within a limit of characters, since printing a value runs its own code; and a failure's description, before its stack unwinds. The code may also never start, end its own process, or be stopped, which this process sees, reading where a stopped evaluation was before it unwinds.
 
@@ -48,7 +48,7 @@ MCPEvaluateCommand class >> processName [
 
 { #category : 'stopping' }
 MCPEvaluateCommand class >> terminate: anEvaluator waiting: seconds [
-	"Terminate anEvaluator in a helper at its priority, so that its ensure blocks run there, and answer whether it was still unwinding after seconds. What the stopped code grew is garbage only once it has unwound, which may be after the answer, and a full collection of a large heap takes seconds, so the helper collects it once the code has unwound and the answer has gone out. Were the call's deferred actions never run, its worker ended first or its caller never running them, waiting for them would keep the helper and the garbage forever, so the helper waits for the answer only as long as the answer waits for the unwinding. The class forks the helper so that it holds nothing of the evaluation, whose frames hold what the stopped code grew."
+	"Terminate anEvaluator in a helper at stoppingPriorityFor:, so that its ensure blocks run there, and answer whether it was still unwinding after seconds. What the stopped code grew is garbage only once it has unwound, which may be after the answer, and a full collection of a large heap takes seconds, so the helper collects it once the code has unwound and the answer has gone out. Were the call's deferred actions never run, its worker ended first or its caller never running them, waiting for them would keep the helper and the garbage forever, so the helper waits for the answer only as long as the answer waits for the unwinding. The class forks the helper so that it holds nothing of the evaluation, whose frames hold what the stopped code grew."
 
 	| answered stillUnwinding stopped |
 	stopped := Semaphore new.
@@ -56,7 +56,7 @@ MCPEvaluateCommand class >> terminate: anEvaluator waiting: seconds [
 	[
 		[ anEvaluator terminate ] ensure: [ stopped signal ].
 		answered waitTimeoutSeconds: seconds.
-		Smalltalk garbageCollect ] forkAt: anEvaluator priority named: self processName , ' stop'.
+		Smalltalk garbageCollect ] forkAt: (self stoppingPriorityFor: anEvaluator) named: self processName , ' stop'.
 	stillUnwinding := stopped waitTimeoutSeconds: seconds.
 	MCPPostResponseActions defer: [ answered signal ].
 	^ stillUnwinding
@@ -170,7 +170,7 @@ MCPEvaluateCommand >> evaluateWithinCallBoundary [
 
 { #category : 'executing' }
 MCPEvaluateCommand >> execute [
-	"The code runs in a process of its own at the priority the caller's code runs at, below this one, which can therefore always take the processor back, however the code computes, and stop it at its time limit, or sooner when it runs away. A limit kept at the same priority cannot preempt a computing loop. That process notes what it reads in a copy of myself, which becomes the answer once the process has returned from it, before it signals done, since this process wakes above it. Until then the code may still end its own process or be stopped, and what a stopped evaluation's ensure blocks then do, fail or answer, is not part of the answer. That process takes this one's post-response actions and tool caller, so that what the code defers and the tools it calls belong to this call; and it is stopped with this one, as when this one runs in the code of another evaluation, which a stop ends. Answer the evaluation, holding how it ended."
+	"The code runs in a process of its own at the priority the caller's code runs at, and is watched from above it, which can therefore always take the processor back, however the code computes, and stop it at its time limit, or sooner when it runs away. A limit kept at the same priority cannot preempt a computing loop. That process notes what it reads in a copy of myself, which becomes the answer once the process has returned from it, before it signals done, since the watch wakes above it. Until then the code may still end its own process or be stopped, and what a stopped evaluation's ensure blocks then do, fail or answer, is not part of the answer. That process takes this one's post-response actions and tool caller, so that what the code defers and the tools it calls belong to this call; and it is stopped with the watch, as when this one runs in the code of another evaluation, which a stop ends. Answer the evaluation, holding how it ended."
 
 	| done evaluation evaluator outcome started actions caller |
 	done := Semaphore new.
@@ -189,13 +189,14 @@ MCPEvaluateCommand >> execute [
 	evaluator
 		priority: self class userCodePriority;
 		name: self class processName.
-	self start: evaluator.
-	^ [
-		  self
-			  answerWatching: evaluator
-			  until: done
-			  started: [ started ]
-			  outcome: [ outcome ] ] ifCurtailed: [ self stopWithItsCaller: evaluator ]
+	^ self watchAboveTheCode: [
+			  [
+				  self start: evaluator.
+				  self
+					  answerWatching: evaluator
+					  until: done
+					  started: [ started ]
+					  outcome: [ outcome ] ] ifCurtailed: [ self stopWithItsCaller: evaluator ] ]
 ]
 
 { #category : 'accessing' }
@@ -400,7 +401,7 @@ MCPEvaluateCommand >> start: aProcess [
 
 { #category : 'private' }
 MCPEvaluateCommand >> stop: anEvaluator because: aReason [
-	"Where the code is, and what it wrote, are read before it unwinds. A computing evaluator is taken off the run queue here: the helper that terminates it runs at its priority, and would otherwise wait behind it for a turn it may never get. One waiting on a semaphore is left waiting, since terminating it from there is what releases a critical section. The helper terminates it so that its ensure blocks run at its own priority and this process waits for them only so long."
+	"Where the code is, and what it wrote, are read before it unwinds. A computing evaluator is taken off the run queue here: the helper that terminates it runs at its priority, and would otherwise wait behind it for a turn it may never get. One waiting on a semaphore is left waiting, since terminating it from there is what releases a critical section. The helper terminates it so that its ensure blocks run at the priority stoppingPriorityFor: gives and this process waits for them only so long."
 
 	anEvaluator suspendingList == (Processor waitingProcessesAt: anEvaluator priority) ifTrue: [ anEvaluator suspend ].
 	self noteWhereStopped: anEvaluator.
@@ -504,6 +505,19 @@ MCPEvaluateCommand >> watch: anEvaluator until: done started: hasStarted [
 		(hasStarted value and: [ self memoryInUse - memory > self memoryGrowthLimit ]) ifTrue: [ ^ #memoryGrowth ].
 		Time microsecondClockValue < deadline ] whileTrue.
 	^ #timeLimit
+]
+
+{ #category : 'private' }
+MCPEvaluateCommand >> watchAboveTheCode: aBlock [
+	"Answer what aBlock answers, the watch of the code, run above the priority the code runs at, since Pharo preempts a process only for one of a higher priority: here, when this process runs above it, as the process serving a call does; else in a process of its own at the priority calls are served at, which this one waits for, as when another evaluation's code, or a test, runs this one. That process takes this one's post-response actions, which a stop defers its collection to, and resumes its own notifications, which no handler of this process could resume in another."
+
+	| actions |
+	Processor activePriority > self class userCodePriority ifTrue: [ ^ aBlock value ].
+	actions := MCPPostResponseActions value.
+	^ self
+		  run: [ self resumingEveryNotificationDuring: [ MCPPostResponseActions value: actions during: aBlock ] ]
+		  at: Processor lowIOPriority
+		  named: self class processName , ' watch'
 ]
 
 { #category : 'private' }

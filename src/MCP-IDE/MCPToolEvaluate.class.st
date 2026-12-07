@@ -150,9 +150,9 @@ MCPToolEvaluate >> defaultExposure [
 
 { #category : 'metadata' }
 MCPToolEvaluate >> defaultTimeoutSeconds [
-	"Half a minute, which leaves room to read where the code is, let it unwind and answer before a client that waits a minute gives up. Agents' evaluations take milliseconds."
+	"Fifty seconds, so that a stopped evaluation still answers within the minute some clients wait for a call: reading where the code is and letting it unwind take the seconds left. Agents' evaluations take milliseconds."
 
-	^ 30
+	^ 50
 ]
 
 { #category : 'metadata' }

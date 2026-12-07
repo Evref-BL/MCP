@@ -978,7 +978,7 @@ MCP >> resultOf: callTool dispatching: aToolName answered: aResponse [
 
 { #category : 'private - tools' }
 MCP >> resultOfTool: aTool withParams: arguments dispatchPath: dispatchPath parentRecord: aRecord answering: aBlock [
-	"Runs the tool and answers what aBlock makes of its result, recorded within the call aRecord records when one dispatched it. aBlock runs within the call, so that a result it cannot make anything of is the tool's error. The code the call runs calls tools as part of it, through the MCPToolCaller bound while it runs."
+	"Runs the tool and answers what aBlock makes of its result, recorded within the call aRecord records when one dispatched it. aBlock runs within the call, so that a result it cannot make anything of is the tool's error. The code the call runs calls tools as part of it, through the MCPToolCaller that serves it."
 
 	| record result answer |
 	record := self
@@ -988,10 +988,8 @@ MCP >> resultOfTool: aTool withParams: arguments dispatchPath: dispatchPath pare
 		          parentRecord: aRecord.
 	^ [
 		  [
-			  result := (MCPCurrentToolCaller
-				             value: (MCPToolCaller server: self tool: aTool record: record)
-				             during: [ self execute: aTool with: (aTool requestFromToolCallArguments: arguments) ])
-				            asMCPStructureCallToolResult.
+			  result := ((MCPToolCaller server: self record: record) serve: [
+				             self execute: aTool with: (aTool requestFromToolCallArguments: arguments) ]) asMCPStructureCallToolResult.
 			  answer := aBlock value: result.
 			  self observability recordToolCallFinish: record result: result error: nil.
 			  answer ]

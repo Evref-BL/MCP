@@ -159,6 +159,20 @@ MCPToolDebugWatchTest >> testNamesSeveralMethodsAndVariablesInOneCall [
 ]
 
 { #category : 'tests' }
+MCPToolDebugWatchTest >> testOneCallRecordsAtATime [
+	"Probes record into the recording in progress, whichever call installed them, so a call made while another records, here by the watched expression itself, fails rather than mix what the two record."
+
+	| data |
+	data := self dataFrom: (self watchWith: {
+				         (#method -> 'MCPDebugWatchTestTarget>>sumTo:').
+				         (#run
+				          ->
+				          'MCPDebugWatchTestTarget new sumTo: 2. ((MCP callTool: ''debug_watch'' with: { #method -> ''MCPDebugWatchTestTarget>>sumTo:''. #run -> ''MCPDebugWatchTestTarget new sumTo: 3'' }) structuredContent at: #error) at: #errorCode') }
+				         asDictionary).
+	self assert: (data at: #result) equals: '''DebugWatchInProgress'''
+]
+
+{ #category : 'tests' }
 MCPToolDebugWatchTest >> testRecordsEveryAssignmentToAWatchedVariable [
 
 	| data series |

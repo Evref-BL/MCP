@@ -155,10 +155,12 @@ The code can call the tools: `MCP callTool: 'class_get' with: { #name ->
 summary and data, or its error, and whose `isError` says which. The call goes
 as a client's goes: its arguments are checked against the tool's schema, a tool
 that changes code waits for the others, and it is recorded within the
-`evaluate`, `profile_run` or `debug_watch` call running the code. A tool
-running the code, directly or through another tool, answers an error, so
-`evaluate`'s code does not call `evaluate`. Stopping the code stops the code of
-the tools it called. Code outside any call, as in a Playground, in a fork or in
+`evaluate`, `profile_run` or `debug_watch` call running the code. It may call
+any tool, `evaluate` included: code it evaluates runs at the same priority,
+with limits of its own, and stopping the code stops the code of the tools it
+called. Calls from code nest at most 100 deep. `debug_watch` and `profile_run`
+record one call at a time, so a second call while one records answers an
+error. Code outside any call, as in a Playground, in a fork or in
 a test, calls the one server the image runs, each call on its own; with
 several, send `callTool:with:` to the one to call.
 
