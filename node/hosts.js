@@ -15,8 +15,8 @@
  *   `older`, when present, is a place the host still reads servers from; see
  *   `serversPlace`.
  *   `transports`: the keys an entry takes for each way of reaching a server,
- *   `local` and `http`, that the other way does not; an entry that changes
- *   its way drops them.
+ *   `local` and `http`, that the other way does not; a replacing entry
+ *   drops those of the way it does not take.
  * - `http(url)`: its entry for a server it reaches over Streamable HTTP.
  * - `local(command)`: its entry for a server it starts, `command` being the
  *   program and its arguments.

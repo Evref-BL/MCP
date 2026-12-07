@@ -18,9 +18,9 @@
  * An entry of that name that sets its keys otherwise is refused, unless the
  * edit replaces it: then the keys that say how to reach the server,
  * `transportKeys`, are the new entry's, every other key it sets is kept where
- * it is, and the new entry's other keys are added where it sets none. When the
- * way to reach the server changes, the keys only the old way takes, as the
- * host's `servers.transports` says, go too.
+ * it is, and the new entry's other keys are added where it sets none. The keys
+ * only another way to reach the server takes, as the host's
+ * `servers.transports` says, go too.
  */
 
 import { serversPlace, valueAt } from "./hosts.js";
@@ -137,14 +137,13 @@ function transportOf(entry, transports) {
 }
 
 /**
- * `entry` replacing `found`: what `found` sets that `replacedEntry` answers
- * the new entry's for, its transport keys, and when the way of reaching the
- * server changes, the keys only the old way takes, as `transports` says.
+ * What an entry replacing another takes the place of: its transport keys, and
+ * the keys only another way of reaching the server than the new entry's
+ * takes, as `transports` says, whichever way the old entry sets keys of.
  */
-function replacedKeys(found, entry, transports = {}) {
-  const was = transportOf(found, transports);
+function replacedKeys(entry, transports = {}) {
   const is = transportOf(entry, transports);
-  const dropped = was && is && was !== is ? transports[was].filter((key) => !transports[is].includes(key)) : [];
+  const dropped = is ? Object.entries(transports).flatMap(([way, keys]) => way === is ? [] : keys.filter((key) => !transports[is].includes(key))) : [];
   return (key) => transportKeys.includes(key) || dropped.includes(key);
 }
 
@@ -254,7 +253,7 @@ function jsonReplacing(content, { servers, name, entry, place, body, kept }) {
   const found = here ? listed[name] : moves && isObject(olderListed[name]) ? without(olderListed[name], Object.keys(older.keys)) : undefined;
   const existing = isObject(found) ? found : {};
   const wanted = { ...entry, ...place.keys };
-  const replaced = replacedEntry(existing, wanted, replacedKeys(existing, wanted, servers.transports));
+  const replaced = replacedEntry(existing, wanted, replacedKeys(wanted, servers.transports));
   if (here && !moves && sameValue(replaced, found)) {
     return undefined;
   }
@@ -360,7 +359,7 @@ function startsWithPath(path, prefix) {
  */
 function tomlReplacing(body, document, { servers, path, name, entry, found, file, table, kept }) {
   const existing = isObject(found) ? found : {};
-  const replaces = replacedKeys(existing, entry, servers.transports);
+  const replaces = replacedKeys(entry, servers.transports);
   const replaced = replacedEntry(existing, entry, replaces);
   if (sameValue(replaced, found)) {
     return undefined;
