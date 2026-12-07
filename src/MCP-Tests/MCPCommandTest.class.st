@@ -46,14 +46,14 @@ MCPCommandTest >> testTheCallersCodeResumesItsOwnNotifications [
 
 { #category : 'tests' }
 MCPCommandTest >> testTheCallersCodeRunsAtTheUserCodePriority [
-	"Where a Playground, a test runner and the command line run it, and below the call, which takes the processor back to stop it, also when the call itself runs no higher."
+	"Where a Playground, a test runner and the command line run it, whatever the priority of the call, which only waits for it: also when the call itself runs no higher, as a call made by code does."
 
 	self
 		assert: (self valueAsACall: [ MCPCommand new runForCaller: [ Processor activePriority ] named: 'mcp-command-probe' ])
 		equals: Processor userSchedulingPriority.
 	self
 		assert: (MCPCommand new runForCaller: [ Processor activePriority ] named: 'mcp-command-probe')
-		equals: (Processor userSchedulingPriority min: Processor activePriority - 1)
+		equals: Processor userSchedulingPriority
 ]
 
 { #category : 'tests' }

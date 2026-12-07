@@ -989,7 +989,7 @@ MCP >> resultOfTool: aTool withParams: arguments dispatchPath: dispatchPath pare
 	^ [
 		  [
 			  result := (MCPCurrentToolCaller
-				             value: (MCPToolCaller server: self tool: aTool record: record)
+				             value: (MCPToolCaller server: self record: record)
 				             during: [ self execute: aTool with: (aTool requestFromToolCallArguments: arguments) ])
 				            asMCPStructureCallToolResult.
 			  answer := aBlock value: result.

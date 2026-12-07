@@ -52,23 +52,6 @@ MCPToolCallerTest >> testACallFromCodeIsRecordedWithinTheCallRunningIt [
 ]
 
 { #category : 'tests' }
-MCPToolCallerTest >> testACallRunningTheCodeThroughAnotherCallIsRefused [
-	"The code a call runs cannot call that call's tool by way of another tool either."
-
-	| mcp result |
-	mcp := MCP new.
-	result := MCPCurrentToolCaller
-		          value: (MCPToolCaller server: mcp tool: (mcp toolRegistry toolNamed: 'evaluate' ifAbsent: [ nil ]) record: nil)
-		          during: [
-				          MCPCurrentToolCaller
-					          value: (MCPToolCaller server: mcp tool: (mcp toolRegistry toolNamed: 'class_search' ifAbsent: [ nil ]) record: nil)
-					          during: [ MCP callTool: 'evaluate' with: { (#code -> '1') } ] ].
-
-	self assert: result isError.
-	self assert: ((result structuredContent at: #error) at: #errorCode) equals: 'ToolCallsItself'
-]
-
-{ #category : 'tests' }
 MCPToolCallerTest >> testAMissingToolAnswersTheToolsItMayHaveMeant [
 
 	| result |
@@ -118,14 +101,14 @@ MCPToolCallerTest >> testArgumentsAreCheckedAgainstTheToolsSchema [
 
 { #category : 'tests' }
 MCPToolCallerTest >> testCodeCallingAnotherServerCallsItOnItsOwn [
-	"A call is part of the call running the code only on the server serving that call: another server neither refuses that call's tool nor records within it."
+	"A call is part of the call running the code only on the server serving that call: another server records it on its own."
 
 	| mcp other result records |
 	mcp := MCP new.
 	other := MCP new.
 	other observabilityEnabled: true.
 	result := MCPCurrentToolCaller
-		          value: (MCPToolCaller server: mcp tool: (mcp toolRegistry toolNamed: 'evaluate' ifAbsent: [ nil ]) record: nil)
+		          value: (MCPToolCaller server: mcp record: nil)
 		          during: [ other callTool: 'evaluate' with: { (#code -> '1') } ].
 	records := other observability recentCallRecords.
 
@@ -136,15 +119,15 @@ MCPToolCallerTest >> testCodeCallingAnotherServerCallsItOnItsOwn [
 ]
 
 { #category : 'tests' }
-MCPToolCallerTest >> testCodeCannotCallItsOwnTool [
-	"As tool_call cannot call itself, the code a call runs cannot call that call's tool."
+MCPToolCallerTest >> testCodeCanCallItsOwnTool [
+	"The code evaluate runs may evaluate code, which runs as any evaluated code runs, at the priority Pharo gives user code."
 
 	self
 		assert: (self
 				 evaluate:
-				 '| result | result := MCP callTool: ''evaluate'' with: { #code -> ''1'' }. { result isError. (result structuredContent at: #error) at: #errorCode }'
+				 '| result | result := MCP callTool: ''evaluate'' with: { #code -> ''Processor activePriority'' }. { result isError. (result structuredContent at: #data) at: #resultPrintString }'
 				 on: MCP new)
-		equals: '#(true ''ToolCallsItself'')'
+		equals: ('#(false ''{1}'')' format: { Processor userSchedulingPriority printString })
 ]
 
 { #category : 'tests' }

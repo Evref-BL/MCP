@@ -80,6 +80,19 @@ MCPToolEvaluateTest >> processesNamed: aString [
 ]
 
 { #category : 'private' }
+MCPToolEvaluateTest >> resultUnwindingBrieflyOf: aString deferringInto: actions [
+	"The answer to an evaluation of aString with the tests' limit, by a command that waits less than the command's bound for the stopped code to unwind, leaving in actions what the call deferred until after its response."
+
+	| command tool |
+	tool := MCPToolEvaluate new.
+	command := MCPEvaluateCommandUnwindingBriefly
+		           code: aString
+		           timeLimit: self stopLimitSeconds
+		           previewLimit: tool resultPreviewCharacterLimit.
+	^ MCPPostResponseActions value: actions during: [ tool answerFor: command execute ]
+]
+
+{ #category : 'private' }
 MCPToolEvaluateTest >> stopLimitSeconds [
 	"The time limit of an evaluation a test lets stop, counted from when its code runs: the command takes a fraction of a second, which the tool's schema does not, so these tests wait a tenth of what a whole second would cost."
 
@@ -118,13 +131,7 @@ MCPToolEvaluateTest >> stoppedTextOf: aResult [
 MCPToolEvaluateTest >> stoppedTextUnwindingBrieflyOf: aString deferringInto: actions [
 	"The text of an evaluation of aString that must be stopped at the tests' limit, by a command that waits less than the command's bound for the stopped code to unwind, leaving in actions what the call deferred until after its response. A test whose stopped code unwinds slowly waits that shorter bound in full."
 
-	| command tool |
-	tool := MCPToolEvaluate new.
-	command := MCPEvaluateCommandUnwindingBriefly
-		           code: aString
-		           timeLimit: self stopLimitSeconds
-		           previewLimit: tool resultPreviewCharacterLimit.
-	^ self stoppedTextOf: (MCPPostResponseActions value: actions during: [ tool answerFor: command execute ])
+	^ self stoppedTextOf: (self resultUnwindingBrieflyOf: aString deferringInto: actions)
 ]
 
 { #category : 'tests' }
@@ -210,22 +217,26 @@ MCPToolEvaluateTest >> testEvaluateAnswersWhenTheCodeEndsItsOwnProcess [
 
 { #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateAnswersWhileAForkHoldsItsPriority [
-	"A fork computing at the evaluator's priority may keep the process that terminates the evaluator from ever running, so the answer waits for the termination only so long. The test then waits for its own stopping process, which ends only once the evaluator has."
+	"A fork computing at the evaluator's priority keeps neither the watch nor the stop from running, both above it, so the stopped code has unwound by the time the answer goes. The call runs as the server serves it, above the fork, and ends the fork itself: the test runs at the fork's priority, where the fork would keep it from running again."
 
 	self timeLimit: 30 seconds.
 	self underEitherPreemptionRuleDo: [ :yields |
-			| actions before milliseconds |
+			| actions before milliseconds result |
 			before := self liveProcessesNamed: 'evaluate stop'.
 			actions := OrderedCollection new.
-			[
-				milliseconds := Time millisecondsToRun: [
-						                self
-							                stoppedTextUnwindingBrieflyOf:
-							                '[ [ true ] whileTrue ] forkAt: Processor activePriority named: ''mcp-evaluate-hog-probe''. [ true ] whileTrue'
-							                deferringInto: actions ] ] ensure: [
-					actions do: #value.
-					(self liveProcessesNamed: 'mcp-evaluate-hog-probe') do: [ :each | each terminate ] ].
+			milliseconds := self valueAsACall: [
+					                [
+						                Time millisecondsToRun: [
+								                result := self
+									                          resultUnwindingBrieflyOf:
+									                          '[ [ true ] whileTrue ] forkAt: Processor activePriority named: ''mcp-evaluate-hog-probe''. [ true ] whileTrue'
+									                          deferringInto: actions ] ] ensure: [
+							                actions do: #value.
+							                (self liveProcessesNamed: 'mcp-evaluate-hog-probe') do: [ :each | each terminate ] ] ].
 			((self liveProcessesNamed: 'evaluate stop') copyWithoutAll: before) do: [ :each | self waitUntilEnded: each ].
+			self
+				deny: ((self stoppedTextOf: result) lines includes: 'Its ensure blocks were still running when this answer was sent.')
+				description: 'With processPreemptionYields ' , yields printString.
 			self assert: milliseconds < 15000 ]
 ]
 
@@ -754,13 +765,13 @@ MCPToolEvaluateTest >> testEvaluateReturnsWhatItWroteToTheTranscript [
 
 { #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateRunsAtTheUserCodePriority [
-	"The code runs where a Playground, a test runner and the command line run it, below the image's own processes it relies on, finalization among them, and below the call: only a process above the code can take the processor back from code that computes, also when the call itself runs no higher."
+	"The code runs where a Playground, a test runner and the command line run it, below the image's own processes it relies on, finalization among them, whatever the priority of the call: its watch runs above it, since only a process above the code can take the processor back from code that computes, also when the call itself runs no higher."
 
 	| priority |
 	priority := [
 	            self textFrom: (self callToolNamed: 'evaluate' withArguments: { (#code -> 'Processor activePriority') } asDictionary) ].
 	self assert: (self valueAsACall: priority) equals: Processor userSchedulingPriority printString.
-	self assert: priority value equals: (Processor userSchedulingPriority min: Processor activePriority - 1) printString
+	self assert: priority value equals: Processor userSchedulingPriority printString
 ]
 
 { #category : 'tests' }
@@ -1000,7 +1011,7 @@ A fork has no time limit, and at this priority it holds up no evaluation.' lines
 
 { #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateStopsAComputingLoopUnderEitherPreemptionRule [
-	"A loop that computes never yields, so only a process above it can take the processor back, whichever way the virtual machine requeues the process it preempts. The process that terminates the loop runs at the loop's priority, so the loop is taken off the run queue first, and has unwound under either rule by the time the answer goes."
+	"A loop that computes never yields, so only a process above it can take the processor back, whichever way the virtual machine requeues the process it preempts. The loop is taken off the run queue first, and the process that terminates it runs above it, so it has unwound under either rule by the time the answer goes."
 
 	self timeLimit: 30 seconds.
 	self underEitherPreemptionRuleDo: [ :yields |
@@ -1140,6 +1151,20 @@ MCPToolEvaluateTest >> testEvaluateStopsCodeThatCatchesEveryException [
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateStopsCodeThatCodeEvaluatesAtItsOwnLimit [
+	"Code that code evaluates runs at the priority of the code waiting for it, and is watched from above both: its own limit stops it under either preemption rule, and the code that evaluated it goes on."
+
+	self timeLimit: 30 seconds.
+	self underEitherPreemptionRuleDo: [ :yields |
+			| text |
+			text := self textFrom: (self callToolNamed: 'evaluate' withArguments: { (#code
+					          ->
+					          '((MCP callTool: ''evaluate'' with: { #code -> ''[ true ] whileTrue''. #timeoutSeconds -> 1 }) structuredContent at: #error) at: #errorCode') }
+						         asDictionary).
+			self assert: text = '''EvaluationTimedOut''' description: 'With processPreemptionYields ' , yields printString ]
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateStopsCodeThatKeepsMoreMemoryThanItsBound [
 	"Code that keeps what it allocates without recursing passes no stack bound, so the image's memory backs the stack up. The bound is set low and the code keeps 24 MB, then waits, so the test allocates no GBs. A collection beforehand keeps garbage freed meanwhile from hiding the growth."
 
@@ -1192,14 +1217,15 @@ MCPToolEvaluateTest >> testEvaluateTakesTheStepTheWorldGivesTheTranscript [
 
 { #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateThatNeverStartedSaysSo [
-	"Whether an evaluation behind a computing process ever gets a turn depends on how the virtual machine schedules processes of one priority, so the double leaves it unstarted, as if it never did."
+	"Whether an evaluation behind a computing process ever gets a turn depends on how the virtual machine schedules processes of one priority, so the double leaves it unstarted, as if it never did. The call runs as the server serves it, above the computing process, and ends it: the test runs at that process's priority, where it would keep the test from running again."
 
 	| command error holder result |
 	self timeLimit: 30 seconds.
 	holder := [ [ true ] whileTrue ] forkAt: MCPCommand userCodePriority named: 'mcp-evaluate-holder-probe'.
-	[
-		command := MCPEvaluateCommandNeverStarting code: '3 + 4' timeLimit: self unstartedLimitSeconds previewLimit: 100.
-		result := MCPToolEvaluate new answerFor: command execute ] ensure: [ holder terminate ].
+	result := self valueAsACall: [
+			          [
+				          command := MCPEvaluateCommandNeverStarting code: '3 + 4' timeLimit: self unstartedLimitSeconds previewLimit: 100.
+				          MCPToolEvaluate new answerFor: command execute ] ensure: [ holder terminate ] ].
 	error := result structuredContent at: #error.
 	self assert: result isError.
 	self
@@ -1213,13 +1239,13 @@ MCPToolEvaluateTest >> testEvaluateThatNeverStartedSaysSo [
 
 { #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateTimeoutSecondsIsAnIntegerFromOneToSixHundred [
-	"A limit of 0 would stop the code before it ran, and one above ten minutes would let an evaluation nobody waits for any more cost more. The description says what a limit longer than the client waits costs."
+	"A limit of 0 would stop the code before it ran, and one above ten minutes would let an evaluation nobody waits for any more cost more. The default leaves a stopped evaluation the seconds it takes to unwind and answer within the minute some clients wait. The description says what a limit longer than the client waits costs."
 
 	| property tool |
 	tool := MCPToolEvaluate new.
 	property := self inputPropertyNamed: 'timeoutSeconds' inTool: tool.
 	self assert: property type equals: 'integer'.
-	self assert: (property extraProperties at: #default) equals: 30.
+	self assert: (property extraProperties at: #default) equals: 50.
 	self assert: (property extraProperties at: #minimum) equals: 1.
 	self assert: (property extraProperties at: #maximum) equals: 600.
 	self assert: (property description includesSubstring: 'loses the answer').
@@ -1450,6 +1476,29 @@ MCPToolEvaluateTest >> testMessageSentToNilNamesTheVariableThatHeldIt [
 names add: 3') } asDictionary).
 	self assert: (error at: #note) equals: 'The code sent add: to names, which is nil.'.
 	self deny: (error includesKey: #suggestedSelectors)
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testStoppingCodeStopsTheCodeItEvaluates [
+	"Code that evaluates code waits for it at the same priority. Stopped, it unwinds just above that priority, so its ensure blocks stop that code under either preemption rule, by the time the answer goes."
+
+	self timeLimit: 60 seconds.
+	self underEitherPreemptionRuleDo: [ :yields |
+			| before lines milliseconds rule started |
+			rule := 'With processPreemptionYields ' , yields printString.
+			before := (self processesNamed: 'evaluate') , (self processesNamed: 'evaluate watch').
+			milliseconds := Time millisecondsToRun: [
+					                lines := (self textFrom: (self callToolNamed: 'evaluate' withArguments: {
+								                           (#code -> 'MCP callTool: ''evaluate'' with: { #code -> ''[ true ] whileTrue'' }').
+								                           (#timeoutSeconds -> 1) } asDictionary)) lines ].
+			started := (self processesNamed: 'evaluate') , (self processesNamed: 'evaluate watch') copyWithoutAll: before.
+			self assert: lines first = 'Evaluation stopped after 1 s, its time limit.' description: rule.
+			self deny: (lines includes: 'Its ensure blocks were still running when this answer was sent.') description: rule.
+			self assert: started size >= 3 description: rule.
+			started do: [ :each |
+					self waitUntilEnded: each.
+					self assert: each isTerminated description: rule ].
+			self assert: milliseconds < 10000 description: rule ]
 ]
 
 { #category : 'tests' }

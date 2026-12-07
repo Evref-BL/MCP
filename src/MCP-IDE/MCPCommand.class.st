@@ -19,9 +19,9 @@ MCPCommand class >> isAbstract [
 
 { #category : 'accessing' }
 MCPCommand class >> userCodePriority [
-	"The priority the caller's code runs at, the one a Playground, a test runner and the command line run it at: Pharo's for user code, above background work and below the image's own processes, which that code relies on running before it, finalization among them. Below the process running it, which takes the processor back to stop it: one below a caller that is not above it, as a test calling a command under smalltalkCI is not."
+	"The priority the caller's code runs at, the one a Playground, a test runner and the command line run it at: Pharo's for user code, above background work and below the image's own processes, which that code relies on running before it, finalization among them. The same at every depth, code run by code a tool runs included: what stops it runs above it."
 
-	^ Processor userSchedulingPriority min: Processor activePriority - 1
+	^ Processor userSchedulingPriority
 ]
 
 { #category : 'executing' }
@@ -52,8 +52,8 @@ MCPCommand >> resumingEveryNotificationDuring: aBlock [
 ]
 
 { #category : 'private' }
-MCPCommand >> runForCaller: aBlock named: aString [
-	"Answer what aBlock answers, code a tool runs for its caller, run as it runs anywhere else: in a process of its own, named aString, at userCodePriority, which this process waits for, and in the default execution environment, a call's, even when a test makes the call, whose environment would end the process with any test the code runs. Its notifications resume there, as its own. Any other exception it leaves unhandled is handed to this process's handlers, the call's boundary among them, as if raised here: left unhandled in its own process, it would open a debugger, or quit a headless image, and leave the call waiting. That process waits in its handler meanwhile, so the stack they describe is still there, and this one waits for it to unwind once they are done, its ensure blocks run before the call's, as they would in one process. Pharo re-arms the handler before unwinding to it, so what an ensure block raises while the code unwinds comes back to it: the call has handled the first exception already, and the later ones end there, as they would in the call's own handler, so that the code unwinds to the end. Stopped before that process has ended, as when evaluated code calling the tool is stopped, this process stops that one too."
+MCPCommand >> run: aBlock at: aPriority named: aString [
+	"Answer what aBlock answers, run in a process of its own, named aString, at aPriority, which this process waits for. Any exception it leaves unhandled is handed to this process's handlers, the call's boundary among them, as if raised here: left unhandled in its own process, it would open a debugger, or quit a headless image, and leave the call waiting. That process waits in its handler meanwhile, so the stack they describe is still there, and this one waits for it to unwind once they are done, its ensure blocks run before the call's, as they would in one process. Pharo re-arms the handler before unwinding to it, so what an ensure block raises while the block unwinds comes back to it: the call has handled the first exception already, and the later ones end there, as they would in the call's own handler, so that the block unwinds to the end. Stopped before that process has ended, as when evaluated code calling the tool is stopped, this process stops that one too."
 
 	| answered ended failure returned unwound value worker |
 	ended := Semaphore new.
@@ -62,17 +62,16 @@ MCPCommand >> runForCaller: aBlock named: aString [
 	returned := false.
 	worker := [
 		          [
-			          DefaultExecutionEnvironment instance beActiveDuring: [
-					          value := [ self resumingEveryNotificationDuring: aBlock ]
-						                   on: Exception
-						                   do: [ :exception |
-								                   failure ifNil: [
-										                   failure := exception.
-										                   ended signal.
-										                   answered wait ].
-								                   nil ] ].
+			          value := aBlock
+				                   on: Exception
+				                   do: [ :exception |
+						                   failure ifNil: [
+								                   failure := exception.
+								                   ended signal.
+								                   answered wait ].
+						                   nil ].
 			          returned := true ] ensure: [ failure ifNil: [ ended signal ] ifNotNil: [ unwound signal ] ] ]
-		          forkAt: self class userCodePriority
+		          forkAt: aPriority
 		          named: aString.
 	^ [
 		  ended wait.
@@ -87,5 +86,29 @@ MCPCommand >> runForCaller: aBlock named: aString [
 								  signalErrorCode: #EndedItsProcess
 								  message: 'The code ended the process running it, so it has nothing to answer.'
 								  details: Dictionary new ].
-					  value ] ] ifCurtailed: [ worker isTerminated ifFalse: [ worker terminate ] ]
+					  value ] ] ifCurtailed: [ worker isTerminated ifFalse: [ self terminate: worker ] ]
+]
+
+{ #category : 'private' }
+MCPCommand >> runForCaller: aBlock named: aString [
+	"Answer what aBlock answers, code a tool runs for its caller, run as it runs anywhere else: at userCodePriority, and in the default execution environment, a call's, even when a test makes the call, whose environment would end the process with any test the code runs. Its notifications resume there, as its own. It runs in a process of its own, named aString, as run:at:named: runs a block."
+
+	^ self
+		  run: [
+				  | value |
+				  DefaultExecutionEnvironment instance beActiveDuring: [ value := self resumingEveryNotificationDuring: aBlock ].
+				  value ]
+		  at: self class userCodePriority
+		  named: aString
+]
+
+{ #category : 'private' }
+MCPCommand >> terminate: aProcess [
+	"Terminate aProcess, a process of mine this one waits for, once it has unwound. A process unwinds at the priority of the one terminating it, where code this one waits behind may keep it from ever running, so one above this process is terminated from a helper at its own priority."
+
+	| unwound |
+	aProcess priority > Processor activePriority ifFalse: [ ^ aProcess terminate ].
+	unwound := Semaphore new.
+	[ [ aProcess terminate ] ensure: [ unwound signal ] ] forkAt: aProcess priority named: aProcess name , ' stop'.
+	unwound wait
 ]
