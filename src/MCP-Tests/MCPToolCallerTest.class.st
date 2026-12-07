@@ -80,9 +80,12 @@ MCPToolCallerTest >> testAMissingToolAnswersTheToolsItMayHaveMeant [
 
 { #category : 'tests' }
 MCPToolCallerTest >> testAResultAResponseCannotCarryIsTheToolsError [
+	"Code gets the result object as the tool made it; a response carries its structured content as JSON, and one it cannot carry is the tool's error."
 
-	| response |
-	response := MCP new executeTool: MCPUnencodableResultTestTool new withParams: Dictionary new dispatchPath: 'direct'.
+	| mcp response |
+	mcp := MCP new.
+	mcp useContentAndStructuredContentToolResponses.
+	response := mcp executeTool: MCPUnencodableResultTestTool new withParams: Dictionary new dispatchPath: 'direct'.
 
 	self assert: (response at: #isError ifAbsent: [ false ])
 ]

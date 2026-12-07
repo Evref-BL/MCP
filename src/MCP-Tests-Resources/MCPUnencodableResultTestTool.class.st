@@ -1,5 +1,5 @@
 "
-Test fixture answering a result that has no JSON form, a key that is not a name, to show that a result a response cannot carry is the tool's error.
+Test fixture answering a result whose structured content has no JSON form, to show that a result a response cannot carry is the tool's error.
 "
 Class {
 	#name : 'MCPUnencodableResultTestTool',
@@ -23,5 +23,5 @@ MCPUnencodableResultTestTool >> description [
 { #category : 'executing' }
 MCPUnencodableResultTestTool >> executeWithRequest: aRequest [
 
-	^ self successResultText: 'Answered a key that is not a name.' data: { (3 -> 4) } asDictionary
+	^ self successResultText: 'Answered a value JSON has no form for.' data: { (#value -> Object new) } asDictionary
 ]
