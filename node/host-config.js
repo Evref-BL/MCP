@@ -241,13 +241,15 @@ function withoutComments(text) {
       plain += text[index];
     }
   }
+  const closing = /\s*[}\]]/y;
   let withoutTrailing = "";
   for (let index = 0; index < plain.length; index += 1) {
+    closing.lastIndex = index + 1;
     if (plain[index] === '"') {
       const end = stringEnd(plain, index);
       withoutTrailing += plain.slice(index, end);
       index = end - 1;
-    } else if (plain[index] !== "," || !/^\s*[}\]]/.test(plain.slice(index + 1))) {
+    } else if (plain[index] !== "," || !closing.test(plain)) {
       withoutTrailing += plain[index];
     }
   }
