@@ -254,7 +254,7 @@ MCPToolCompileMethod >> headerLineOf: aSource [
 
 	| source |
 	source := aSource asString.
-	^ self firstLineOf: (source allButFirst: (RBScanner on: source readStream) next start - 1)
+	^ self firstLineOf: (source allButFirst: (OCScanner on: source readStream) next start - 1)
 ]
 
 { #category : 'private' }
@@ -269,7 +269,7 @@ MCPToolCompileMethod >> isUnclassified: aCompiledMethod [
 MCPToolCompileMethod >> methodNodeOf: aString [
 	"The method aString parses as, or nil when it is not one whole method. It reads the source before another method or before misplaced temporaries, and a header's selector line, which width:height:color: and >= are not when they leave out their argument names. The parser is the one selectorForMethodSource:in: uses; Pharo 12 and later signal the error after the block unless it returns."
 
-	^ RBParser parseMethod: aString onError: [ :message :position | ^ nil ]
+	^ OCParser parseMethod: aString onError: [ :message :position | ^ nil ]
 ]
 
 { #category : 'private - execution' }
@@ -400,7 +400,7 @@ MCPToolCompileMethod >> requestedContextFor: request [
 MCPToolCompileMethod >> selectorForMethodSource: methodSourceString in: aBehavior [
 
 	| methodNode |
-	methodNode := RBParser parseMethod: methodSourceString.
+	methodNode := OCParser parseMethod: methodSourceString.
 	self signalBlockingCritiquesForMethodNode: methodNode in: aBehavior.
 	^ methodNode selector
 ]
@@ -606,7 +606,7 @@ MCPToolCompileMethod >> temporariesAfterAStatementTextIn: aSource at: aPosition 
 	closingBar := source indexOf: $| startingAt: aPosition + 1.
 	closingBar isZero ifTrue: [ ^ nil ].
 	names := (source copyFrom: aPosition + 1 to: closingBar - 1) substrings.
-	(names isNotEmpty and: [ names allSatisfy: [ :each | RBScanner isVariable: each ] ]) ifFalse: [ ^ nil ].
+	(names isNotEmpty and: [ names allSatisfy: [ :each | OCScanner isVariable: each ] ]) ifFalse: [ ^ nil ].
 	declaringNode := (self nodeDeclaringTemporariesAfter: (source first: aPosition - 1)) ifNil: [ ^ nil ].
 	owner := declaringNode isMethod
 		         ifTrue: [ 'method''s' ]
@@ -642,7 +642,7 @@ MCPToolCompileMethod >> tokensIn: aString [
 	"The tokens aString scans as, without its comments."
 
 	| scanner |
-	scanner := RBScanner on: aString readStream.
+	scanner := OCScanner on: aString readStream.
 	^ Array streamContents: [ :stream | [ scanner atEnd ] whileFalse: [ stream nextPut: scanner next ] ]
 ]
 

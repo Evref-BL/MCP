@@ -151,8 +151,8 @@ MCPMethodVersionInfo >> source: aString formatsAs: anotherString [
 	"Whether the two sources differ in their layout alone: the same parse tree and the same comments. Either may no longer parse, and then it is not a formatting."
 
 	| tree otherTree |
-	tree := RBParser parseMethod: aString onError: [ :message :position | ^ false ].
-	otherTree := RBParser parseMethod: anotherString onError: [ :message :position | ^ false ].
+	tree := OCParser parseMethod: aString onError: [ :message :position | ^ false ].
+	otherTree := OCParser parseMethod: anotherString onError: [ :message :position | ^ false ].
 	^ tree = otherTree and: [
 			  (tree allComments collect: [ :each | each contents ] as: Array)
 			  = (otherTree allComments collect: [ :each | each contents ] as: Array) ]
