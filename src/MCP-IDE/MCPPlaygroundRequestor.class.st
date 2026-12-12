@@ -23,7 +23,7 @@ MCPPlaygroundRequestor class >> forCode: aString [
 
 	| names |
 	names := Set new.
-	(RBParser parseFaultyExpression: aString) allChildren do: [ :node |
+	(OCParser parseFaultyExpression: aString) allChildren do: [ :node |
 		node isAssignment ifTrue: [ names add: node variable name asString ] ].
 	^ self new assignedNames: names
 ]

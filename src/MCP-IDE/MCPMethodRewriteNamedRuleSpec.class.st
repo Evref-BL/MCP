@@ -52,7 +52,7 @@ MCPMethodRewriteNamedRuleSpec >> addToRewriter: aRewriter [
 
 	self rewritesOfRule keysAndValuesDo: [ :matcher :replacement |
 			| replaceRule |
-			replaceRule := RBBlockReplaceRule new.
+			replaceRule := OCBlockReplaceRule new.
 			replaceRule searchForTree: matcher replaceWith: [ :node |
 					| newNode |
 					newNode := replacement rewriten: node with: replaceRule context.

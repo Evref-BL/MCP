@@ -48,7 +48,7 @@ MCPRewriteMethodsCommand >> parseTreeRewriter [
 	"Every rule adds itself: a pattern pair the caller wrote, or the matchers a named rule already holds."
 
 	| rewriter |
-	rewriter := RBParseTreeRewriter new.
+	rewriter := OCParseTreeRewriter new.
 	rules do: [ :each | each addToRewriter: rewriter ].
 	^ rewriter
 ]

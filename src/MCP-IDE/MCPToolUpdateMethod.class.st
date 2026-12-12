@@ -419,7 +419,7 @@ MCPToolUpdateMethod >> validateArgumentNames: request [
 				details: (self requestedContextFor: request) ].
 	argumentNames
 		detect: [ :each |
-				(RBScanner isVariable: each) not or: [
+				(OCScanner isVariable: each) not or: [
 						(#( 'self' 'super' 'thisContext' 'thisProcess' 'nil' 'true' 'false' ) includes: each) or: [
 							(argumentNames occurrencesOf: each) > 1 ] ] ]
 		ifFound: [ :each |
