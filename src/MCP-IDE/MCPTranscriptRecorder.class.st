@@ -1,5 +1,5 @@
 "
-I stand in for Transcript while an evaluation runs, so its caller, who cannot see a Transcript window, gets back what it wrote there. Every write also goes on to the Transcript I replaced, through nextPutAll: and cr, which every Transcript understands.
+I stand in for Transcript while an evaluation runs, so its caller, who cannot see a Transcript window, gets back what it wrote there. Every write also goes on to the Transcript I replaced, through nextPutAll: and the message that ends a line in its version of Pharo.
 
 I keep at most limit characters, with line ends as line feeds, and say when I dropped some. Afterwards I put the Transcript back only if I am still the one installed. When two evaluations overlap, the one that finishes last may be holding the other's recorder as the Transcript it replaced; a finished recorder is not put back, the Transcript it replaced is.
 "
@@ -47,7 +47,7 @@ MCPTranscriptRecorder >> contents [
 MCPTranscriptRecorder >> cr [
 
 	self record: (String with: Character lf).
-	replaced cr
+	self forwardNewLine
 ]
 
 { #category : 'streaming' }

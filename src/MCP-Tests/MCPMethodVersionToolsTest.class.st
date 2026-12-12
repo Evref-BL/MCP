@@ -19,7 +19,7 @@ MCPMethodVersionToolsTest >> compile: aSource [
 			(#class -> self targetName).
 			(#source -> aSource).
 			(#protocol -> 'testing') } asDictionary.
-	^ (target >> (RBParser parseMethod: aSource) selector) sourceCode
+	^ (target >> (OCParser parseMethod: aSource) selector) sourceCode
 ]
 
 { #category : 'private' }

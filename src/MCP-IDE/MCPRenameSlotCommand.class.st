@@ -171,7 +171,7 @@ MCPRenameSlotCommand >> validateSlotRenameInBehavior: aBehavior [
 { #category : 'private' }
 MCPRenameSlotCommand >> variableReferenceRewriterForSelector: aSelector inBehavior: aBehavior [
 
-	^ RBParseTreeRewriter rename: self slotName to: self newSlotName handler: [
+	^ OCParseTreeRewriter rename: self slotName to: self newSlotName handler: [
 			  RBRefactoringError signal: ('{1}>>{2} already has a temporary or an argument named {3}.' format: {
 						   aBehavior name.
 						   aSelector.

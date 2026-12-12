@@ -117,7 +117,7 @@ MCPTestCase >> ensureMethodSource: aMethodSource protocol: aProtocol on: aBehavi
 	"An extension protocol only makes the method an extension when the package it names exists, so it is created on demand. The method is formatted the way the tools format it, with the formatter of its class's package, and compiled only when aBehavior does not itself define it so, in that protocol: a copy from a trait is not its own."
 
 	| source tree |
-	tree := RBParser parseMethod: aMethodSource.
+	tree := OCParser parseMethod: aMethodSource.
 	source := aBehavior formatter format: tree.
 	aBehavior compiledMethodAt: tree selector ifPresent: [ :method |
 			(method isFromTrait not and: [ method sourceCode = source and: [ method protocolName asString = aProtocol asString ] ])

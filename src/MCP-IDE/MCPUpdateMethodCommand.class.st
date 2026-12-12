@@ -103,7 +103,7 @@ MCPUpdateMethodCommand >> nameArguments [
 	| rewriter tree |
 	tree := behavior parseTreeForSelector: newSelector.
 	(argumentNames isEmpty or: [ argumentNames = tree argumentNames ]) ifTrue: [ ^ self ].
-	rewriter := RBParseTreeRewriter new.
+	rewriter := OCParseTreeRewriter new.
 	tree argumentNames withIndexDo: [ :current :index |
 			(permutation at: index) > 0 ifTrue: [
 					rewriter

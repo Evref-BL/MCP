@@ -103,7 +103,7 @@ MCPGitRepositoryMetadata >> fileContentsOf: aFileReference ifAbsent: absentBlock
 		  (aFileReference exists and: [ aFileReference isFile ])
 			  ifTrue: [ aFileReference contents ]
 			  ifFalse: [ absentBlock value ] ]
-		  on: FileException , FileSystemError , ZnCharacterEncodingError
+		  on: self fileErrors , ZnCharacterEncodingError
 		  do: [ :ignored | absentBlock value ]
 ]
 

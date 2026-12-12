@@ -231,7 +231,7 @@ MCPTool >> searchScopeStringCollectionNamed: aName fromRequest: request [
 MCPTool >> sendAt: anInterval in: aString ifFound: foundBlock ifNone: noneBlock [
 	"foundBlock with the send in the method aString that spans anInterval, as a critique of a send gives it, or noneBlock when there is none or aString does not parse."
 
-	^ (RBParser parseMethod: aString onError: [ :message :position | ^ noneBlock value ]) allChildren
+	^ (OCParser parseMethod: aString onError: [ :message :position | ^ noneBlock value ]) allChildren
 		  detect: [ :each | each isMessage and: [ each sourceInterval = anInterval ] ]
 		  ifFound: foundBlock
 		  ifNone: noneBlock

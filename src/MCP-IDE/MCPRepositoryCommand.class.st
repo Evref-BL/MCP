@@ -206,7 +206,7 @@ MCPRepositoryCommand >> packageNamesDeclaredInMethod: aSourceString [
 	"The literal names the method gives a package: send, or a send of a selector starting with it such as package:with:. A method that does not parse names none."
 
 	| tree |
-	tree := RBParser parseMethod: aSourceString onError: [ :message :position | ^ #(  ) ].
+	tree := OCParser parseMethod: aSourceString onError: [ :message :position | ^ #(  ) ].
 	^ tree allChildren
 		  select: [ :node |
 				  node isMessage and: [
