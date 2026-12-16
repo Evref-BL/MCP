@@ -231,6 +231,57 @@ MCPProfileTest >> testSharesAreListedDownToTheirCutoffs [
 ]
 
 { #category : 'tests' }
+MCPProfileTest >> testThroughALoopOfTheCodeItselfNamesNoCaller [
+	"The code gives a block to a method, and the block holds the loop. That method called the block, but the loop is not its own."
+
+	| profile |
+	profile := self profileOf: (self treeHolding: 1000 code: [ :code |
+				            | do |
+				            do := ((code calls: MCPProfileTestTarget >> #run tally: 1000) calls: self entry tally: 1000)
+					                  calls: OrderedCollection >> #do:
+					                  tally: 1000.
+				            do calls: MCPProfileTestTarget >> #slow tally: 700.
+				            do calls: MCPProfileTestTarget >> #fast tally: 300 ]).
+	self assert: profile through equals: OrderedCollection >> #do:.
+	self assert: profile throughCaller isNil
+]
+
+{ #category : 'tests' }
+MCPProfileTest >> testThroughAMethodOfPharoNamesTheCallerThatIsNot [
+	"A slow loop passes every sample on to a method of Pharo, such as do:, which does not say whose loop it is. The method that holds the loop passes them on too, so it is named before the one of Pharo."
+
+	| profile |
+	profile := self profileOf: (self treeHolding: 1000 code: [ :code |
+				            | do |
+				            do := ((((code calls: MCPProfileTestTarget class >> #runOnce tally: 1000)
+					                     calls: MCPProfileTestTarget >> #run
+					                     tally: 1000) calls: MCPProfileTestTarget >> #slow tally: 1000)
+					                   calls: Collection >> #inject:into:
+					                   tally: 1000) calls: OrderedCollection >> #do: tally: 1000.
+				            do calls: ((MCPProfileTestTarget >> #slow) literals detect: [ :each | each isCompiledBlock ]) tally: 900 ]).
+	self assert: profile through equals: OrderedCollection >> #do:.
+	self assert: profile throughCaller equals: MCPProfileTestTarget >> #slow.
+	self assert:
+		(profile printString lines first endsWith: ' Every sample went through MCPProfileTestTarget>>slow, then OrderedCollection>>do:.').
+	self assert: ((MCPToolRunProfile new dataFor: profile) at: #throughCaller) equals: 'MCPProfileTestTarget>>slow'
+]
+
+{ #category : 'tests' }
+MCPProfileTest >> testThroughAMethodThatIsNotPharosNamesNoCaller [
+
+	| profile |
+	profile := self profileOf: (self treeHolding: 1000 code: [ :code |
+				            | run |
+				            run := (code calls: MCPProfileTestTarget class >> #runOnce tally: 1000)
+					                   calls: MCPProfileTestTarget >> #run
+					                   tally: 1000.
+				            run calls: MCPProfileTestTarget >> #slow tally: 700.
+				            run calls: MCPProfileTestTarget >> #fast tally: 300 ]).
+	self assert: profile through equals: MCPProfileTestTarget >> #run.
+	self assert: profile throughCaller isNil
+]
+
+{ #category : 'tests' }
 MCPProfileTest >> testThroughFollowsFramesThatPassNearlyAllTheirCallersSamplesOn [
 	"Each frame of a dispatch may lose a few samples to a side call, so the frames are followed as long as each keeps nearly all its caller's, and the share of the deepest says how many went through it. What the side calls hold is still counted."
 
@@ -268,6 +319,20 @@ MCPProfileTest >> testThroughIsTheDeepestFrameEverySampleWentThrough [
 	self assert: (self shares: profile methods) equals: {
 			('MCPProfileTestTarget>>#slow' -> 70).
 			('MCPProfileTestTarget>>#fast' -> 24) }
+]
+
+{ #category : 'tests' }
+MCPProfileTest >> testThroughMethodsOfPharoAloneNamesNoCaller [
+	"The code profiled is the caller then, and whoever profiles it knows it."
+
+	| profile |
+	profile := self profileOf: (self treeHolding: 1000 code: [ :code |
+				            | do |
+				            do := (code calls: Collection >> #inject:into: tally: 1000) calls: OrderedCollection >> #do: tally: 1000.
+				            do calls: MCPProfileTestTarget >> #slow tally: 700.
+				            do calls: MCPProfileTestTarget >> #fast tally: 300 ]).
+	self assert: profile through equals: OrderedCollection >> #do:.
+	self assert: profile throughCaller isNil
 ]
 
 { #category : 'tests' }
