@@ -47,6 +47,13 @@ const hosts = {
   qwen: { directory: ".agents", guide: "AGENTS.md", file: ".qwen/settings.json", key: ["mcpServers"], entry: { httpUrl: url } },
   amp: { directory: ".agents", guide: "AGENTS.md", file: ".amp/settings.json", key: ["amp.mcpServers"], entry: { url } },
   zed: { directory: ".agents", guide: "AGENTS.md", file: ".zed/settings.json", key: ["context_servers"], entry: { url } },
+  juggler: {
+    directory: ".agents",
+    guide: "AGENTS.md",
+    file: ".juggler/mcp.json",
+    key: ["mcpServers"],
+    entry: { transport: "http", url },
+  },
 };
 
 function hostOf(name) {

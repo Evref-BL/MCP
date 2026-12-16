@@ -38,10 +38,11 @@ them:
 | `qwen` | `.agents` | `AGENTS.md` | `.qwen/settings.json` |
 | `amp` | `.agents` | `AGENTS.md` | `.amp/settings.json` |
 | `zed` | `.agents` | `AGENTS.md` | `.zed/settings.json` |
+| `juggler` | `.agents` | `AGENTS.md` | `.juggler/mcp.json` |
 
 Some hosts start a project's server only once the project is trusted or the
-server approved, such as Codex, Amp and Zed; the host asks, or `install` says
-how.
+server approved, such as Codex, Amp, Zed and Juggler; the host asks, or
+`install` says how.
 
 OpenCode reads both `opencode.json` and `opencode.jsonc`, comments included,
 and merges them: the entry goes into the one that lists the server already,

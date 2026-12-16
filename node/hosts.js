@@ -222,6 +222,19 @@ export const hosts = frozen({
     // Its source starts a server in the worktree, and sends no roots.
     startsInProject: true,
   },
+  juggler: {
+    name: "Juggler",
+    skills: [".agents/skills", ".juggler/skills"],
+    instructions: "AGENTS.md",
+    servers: json(".juggler/mcp.json", "mcpServers", {
+      local: ["command", "args", "env"],
+      http: ["url", "headers", "oauth"],
+    }),
+    // Both say their transport, so that an entry replacing another's changes it.
+    http: (url) => ({ transport: "http", url }),
+    local: (command) => ({ transport: "stdio", ...commandAndArgs(command) }),
+    notice: "Juggler starts a project's server once trusted: trust it in Settings, MCP servers.",
+  },
 });
 
 function isObject(value) {
