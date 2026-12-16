@@ -75,12 +75,26 @@ MCPSocketSafeZnServer >> initializeServerSocket [
 	self logServerSocketBound
 ]
 
+{ #category : 'private' }
+MCPSocketSafeZnServer >> isAlive: aProcess [
+	"Whether it runs or waits. A process stopped in a debugger is suspended."
+
+	^ aProcess isNotNil and: [ (aProcess isTerminated or: [ aProcess isSuspended ]) not ]
+]
+
 { #category : 'testing' }
 MCPSocketSafeZnServer >> isListening [
 
 	^ [ super isListening ]
 		  on: SocketError
 		  do: [ false ]
+]
+
+{ #category : 'testing' }
+MCPSocketSafeZnServer >> isTakingConnections [
+	"Whether the socket listens and both processes run: the one that accepts connections, and the one that has the sockets read. Without either, a client connects and waits for an answer that never comes."
+
+	^ self isListening and: [ (self isAlive: process) and: [ self isAlive: socketPoller ] ]
 ]
 
 { #category : 'accessing' }
@@ -202,8 +216,11 @@ MCPSocketSafeZnServer >> socketRestartDelayAfter: milliseconds [
 
 { #category : 'public' }
 MCPSocketSafeZnServer >> start [
-	"Start the listener in a small supervisor loop. If a saved image resumes with invalid socket state, retry with a fresh socket instead of staying running but not listening. The socket poller runs at the priority calls are served at, above every evaluation and every process an evaluation forks."
+	"Start the listener in a small supervisor loop. If a saved image resumes with invalid socket state, retry with a fresh socket instead of staying running but not listening. The socket poller runs at the priority calls are served at, above every evaluation and every process an evaluation forks.
 
+	A server that takes connections already is left as it is. Code that saved the image during a call continues when that image starts again, and has Zinc start every server it manages, even one that was started in the meantime. Stopping that one first, as Zinc does, would lose a call it was about to accept."
+
+	self isTakingConnections ifTrue: [ ^ self ].
 	self stop: false.
 	self class default = self ifTrue: [ self register ].
 	process := [ self restartableListenLoop ] forkAt: Processor highIOPriority named: self serverProcessName.

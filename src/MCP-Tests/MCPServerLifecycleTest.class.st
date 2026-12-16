@@ -444,6 +444,69 @@ MCPServerLifecycleTest >> testStartRegistersServerForImageStartup [
 ]
 
 { #category : 'tests' }
+MCPServerLifecycleTest >> testStartingAListeningServerKeepsItsListener [
+	"Code that saved the image during a call continues when that image starts again, and has Zinc start every server it manages, even one that was started in the meantime. Stopping that one first would lose a call it was about to accept."
+
+	| listener poller server |
+	server := MCPSocketSafeZnServer new.
+	server
+		bindingAddress: #[ 127 0 0 1 ];
+		port: 0.
+	[
+		server start.
+		self assert: (self waitUntil: [ server isListening ] forMilliseconds: 3000).
+		listener := server serverSocket.
+		poller := server socketPoller.
+		server start.
+		self assert: server serverSocket identicalTo: listener.
+		self assert: server socketPoller identicalTo: poller.
+		self assert: server isListening ] ensure: [ server stop ]
+]
+
+{ #category : 'tests' }
+MCPServerLifecycleTest >> testStartingAServerWhoseProcessEndedListensAgain [
+	"A socket that listens is not enough: nothing accepts what connects to it."
+
+	| listener server |
+	server := MCPSocketSafeZnServer new.
+	server
+		bindingAddress: #[ 127 0 0 1 ];
+		port: 0.
+	[
+		server start.
+		self assert: (self waitUntil: [ server isListening ] forMilliseconds: 3000).
+		server process terminate.
+		"Ending the process closed its socket, so open one that nothing accepts from."
+		server initializeServerSocket.
+		listener := server serverSocket.
+		self assert: server isListening.
+		server start.
+		self assert: (self waitUntil: [ server isListening ] forMilliseconds: 3000).
+		self deny: server process isTerminated.
+		self deny: server serverSocket identicalTo: listener ] ensure: [ server stop ]
+]
+
+{ #category : 'tests' }
+MCPServerLifecycleTest >> testStartingAServerWhoseSocketPollerIsSuspendedReplacesIt [
+	"Without it, the server answers only while the image has nothing else to do."
+
+	| poller server |
+	server := MCPSocketSafeZnServer new.
+	server
+		bindingAddress: #[ 127 0 0 1 ];
+		port: 0.
+	[
+		server start.
+		self assert: (self waitUntil: [ server isListening ] forMilliseconds: 3000).
+		poller := server socketPoller.
+		poller suspend.
+		server start.
+		self assert: (self waitUntil: [ server isListening ] forMilliseconds: 3000).
+		self assert: poller isTerminated.
+		self deny: server socketPoller identicalTo: poller ] ensure: [ server stop ]
+]
+
+{ #category : 'tests' }
 MCPServerLifecycleTest >> testStoppingOneServerKeepsOtherListening [
 
 	| first second |
