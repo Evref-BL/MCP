@@ -20,6 +20,31 @@ MCPServerLifecycleTest >> aFreePort [
 ]
 
 { #category : 'private' }
+MCPServerLifecycleTest >> aServerOnAFreePort [
+
+	^ MCPSocketSafeZnServer new
+		  bindingAddress: #[ 127 0 0 1 ];
+		  port: self aFreePort;
+		  yourself
+]
+
+{ #category : 'private' }
+MCPServerLifecycleTest >> listenersOf: aServer [
+
+	^ Process allSubInstances select: [ :each | each isTerminated not and: [ each name = aServer serverProcessName ] ]
+]
+
+{ #category : 'private' }
+MCPServerLifecycleTest >> runAtOnce: blocks [
+	"Run each block in a process of its own, all below this one, so that the second runs as soon as anything takes the processor from the first."
+
+	| done |
+	done := Semaphore new.
+	blocks do: [ :each | [ each ensure: [ done signal ] ] forkAt: Processor activePriority - 1 ].
+	blocks do: [ :each | self deny: (done waitTimeoutSeconds: 5) ]
+]
+
+{ #category : 'private' }
 MCPServerLifecycleTest >> stopAndForget: anMCP [
 	"A server made by startOnPort: has the observability export a plain MCP has, so what it wrote goes with it."
 
@@ -32,6 +57,14 @@ MCPServerLifecycleTest >> stopAndForget: anMCP [
 		on: Error
 		do: [ :error | error return ].
 	directory ifNotNil: [ directory asFileReference exists ifTrue: [ directory asFileReference deleteAll ] ]
+]
+
+{ #category : 'private' }
+MCPServerLifecycleTest >> stopEveryListenerOf: aServer [
+	"One that the server lost would keep its port."
+
+	aServer stop.
+	(self listenersOf: aServer) do: [ :each | each terminate ]
 ]
 
 { #category : 'tests' }
@@ -131,6 +164,20 @@ MCPServerLifecycleTest >> testAStartedServerIsListedEvenWhenNothingHoldsIt [
 		self assert: appeared size equals: 1.
 		self assert: appeared first isRunning.
 		self assert: appeared first isListening ] ensure: [ appeared do: [ :each | each stop ] ]
+]
+
+{ #category : 'tests' }
+MCPServerLifecycleTest >> testAStopDuringAStartStopsTheServer [
+	"The listener runs before the start that forked it goes on, so the stop comes in the middle of the start, when the server does not know its listener yet."
+
+	| server |
+	server := self aServerOnAFreePort.
+	[
+		self runAtOnce: {
+				[ server start ].
+				[ server stop ] }.
+		self assertEmpty: (self listenersOf: server).
+		self deny: server isListening ] ensure: [ self stopEveryListenerOf: server ]
 ]
 
 { #category : 'tests' }
@@ -504,6 +551,20 @@ MCPServerLifecycleTest >> testStartingAServerWhoseSocketPollerIsSuspendedReplace
 		self assert: (self waitUntil: [ server isListening ] forMilliseconds: 3000).
 		self assert: poller isTerminated.
 		self deny: server socketPoller identicalTo: poller ] ensure: [ server stop ]
+]
+
+{ #category : 'tests' }
+MCPServerLifecycleTest >> testStartsOfAServerAtOnceMakeOneListener [
+	"An image that starts again has two processes start the same server: the script that made it, and the code that saved the image. The listener runs before the start that forked it goes on, so the second start comes in the middle of the first. Two listeners would take each other's socket away, and leave one that nothing accepts from: a call to it waits forever."
+
+	| server |
+	server := self aServerOnAFreePort.
+	[
+		self runAtOnce: {
+				[ server start ].
+				[ server start ] }.
+		self assert: (self waitUntil: [ server isListening ] forMilliseconds: 3000).
+		self assert: (self listenersOf: server) size equals: 1 ] ensure: [ self stopEveryListenerOf: server ]
 ]
 
 { #category : 'tests' }

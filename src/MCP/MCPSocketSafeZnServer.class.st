@@ -14,7 +14,8 @@ Class {
 	#superclass : 'ZnManagingMultiThreadedServer',
 	#instVars : [
 		'lastListenError',
-		'socketPoller'
+		'socketPoller',
+		'startingAndStopping'
 	],
 	#category : 'MCP-Transport',
 	#package : 'MCP',
@@ -53,6 +54,14 @@ MCPSocketSafeZnServer >> handleErrorDuringListen: anError [
 MCPSocketSafeZnServer >> initialSocketRestartDelayMilliseconds [
 
 	^ 250
+]
+
+{ #category : 'initialization' }
+MCPSocketSafeZnServer >> initialize [
+	"The lock exists before any start needs it, so two first starts cannot each make one."
+
+	super initialize.
+	self startingAndStopping
 ]
 
 { #category : 'private' }
@@ -220,34 +229,43 @@ MCPSocketSafeZnServer >> start [
 
 	A server that takes connections already is left as it is. Code that saved the image during a call continues when that image starts again, and has Zinc start every server it manages, even one that was started in the meantime. Stopping that one first, as Zinc does, would lose a call it was about to accept."
 
-	self isTakingConnections ifTrue: [ ^ self ].
-	self stop: false.
-	self class default = self ifTrue: [ self register ].
-	process := [ self restartableListenLoop ] forkAt: Processor highIOPriority named: self serverProcessName.
-	socketPoller := [ self pollSockets ] forkAt: Processor lowIOPriority named: self serverProcessName , ' socket poller'.
-	self logStarted
+	self startingAndStopping critical: [
+			self isTakingConnections ifTrue: [ ^ self ].
+			self stop: false.
+			self class default = self ifTrue: [ self register ].
+			process := [ self restartableListenLoop ] forkAt: Processor highIOPriority named: self serverProcessName.
+			socketPoller := [ self pollSockets ] forkAt: Processor lowIOPriority named: self serverProcessName , ' socket poller'.
+			self logStarted ]
+]
+
+{ #category : 'private' }
+MCPSocketSafeZnServer >> startingAndStopping [
+	"Held by each start and stop, so that one ends before the next begins. The listener runs before the start that forks it has noted it, so a second start in between would take this server for a stopped one and make a second listener. Each would then close or lose the other's socket, and leave one that listens with nothing to accept from it, where a call waits forever."
+
+	^ startingAndStopping ifNil: [ startingAndStopping := Mutex new ]
 ]
 
 { #category : 'public' }
 MCPSocketSafeZnServer >> stop: unregister [
 	"Stopping for good closes the open connections. Zinc's restart, around every image save, only stops listening: the connection of the call that saved stays open, and its worker answers after the save."
 
-	socketPoller ifNotNil: [
-			socketPoller terminate.
-			socketPoller := nil ].
-	(process isNil and: [ serverSocket isNil ]) ifTrue: [
-			unregister ifTrue: [
-					self unregister.
-					self closeConnections ].
-			^ self ].
-	process ifNotNil: [
-			process terminate.
-			process := nil ].
-	unregister ifTrue: [ self unregister ].
-	self closeDelegate.
-	self releaseServerSocketAfterSocketError.
-	unregister ifTrue: [ self closeConnections ].
-	self logStopped
+	self startingAndStopping critical: [
+			socketPoller ifNotNil: [
+					socketPoller terminate.
+					socketPoller := nil ].
+			(process isNil and: [ serverSocket isNil ]) ifTrue: [
+					unregister ifTrue: [
+							self unregister.
+							self closeConnections ].
+					^ self ].
+			process ifNotNil: [
+					process terminate.
+					process := nil ].
+			unregister ifTrue: [ self unregister ].
+			self closeDelegate.
+			self releaseServerSocketAfterSocketError.
+			unregister ifTrue: [ self closeConnections ].
+			self logStopped ]
 ]
 
 { #category : 'private' }
