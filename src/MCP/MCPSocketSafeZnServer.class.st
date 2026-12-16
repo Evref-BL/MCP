@@ -14,7 +14,9 @@ Class {
 	#superclass : 'ZnManagingMultiThreadedServer',
 	#instVars : [
 		'lastListenError',
-		'socketPoller'
+		'listeningAddress',
+		'socketPoller',
+		'startingAndStopping'
 	],
 	#category : 'MCP-Transport',
 	#package : 'MCP',
@@ -55,6 +57,14 @@ MCPSocketSafeZnServer >> initialSocketRestartDelayMilliseconds [
 	^ 250
 ]
 
+{ #category : 'initialization' }
+MCPSocketSafeZnServer >> initialize [
+	"Make the lock now, so that two first starts cannot make one each."
+
+	super initialize.
+	self startingAndStopping
+]
+
 { #category : 'private' }
 MCPSocketSafeZnServer >> initializeServerSocket [
 	"Zinc creates the socket inside ZnNetworkingUtils and loses it when binding fails, leaving its three external semaphores registered. A server retrying on a port another process holds fills the external object table within seconds, after which nothing in the image can open a socket. Owning the socket here means a failed attempt destroys it."
@@ -69,10 +79,19 @@ MCPSocketSafeZnServer >> initializeServerSocket [
 		(self listensAsAsked: socket) ifFalse: [ SocketError signal: 'Cannot listen on port ' , self port printString ] ] ifCurtailed: [
 		socket destroy ].
 	serverSocket := socket.
+	listeningAddress := self bindingAddress.
 	lastListenError := nil.
 	"Binding to port 0 asks the OS for a port, so read back the one it gave."
 	self port isZero ifTrue: [ self optionAt: #port put: serverSocket port ].
 	self logServerSocketBound
+]
+
+{ #category : 'private' }
+MCPSocketSafeZnServer >> isAlive: aProcess [
+	"Whether it runs or waits. A process stopped in a debugger is suspended."
+
+	aProcess ifNil: [ ^ false ].
+	^ (aProcess isTerminated or: [ aProcess isTerminating or: [ aProcess isSuspended ] ]) not
 ]
 
 { #category : 'testing' }
@@ -81,6 +100,14 @@ MCPSocketSafeZnServer >> isListening [
 	^ [ super isListening ]
 		  on: SocketError
 		  do: [ false ]
+]
+
+{ #category : 'testing' }
+MCPSocketSafeZnServer >> isTakingConnections [
+	"Whether the socket listens, at the address asked for, and both processes are alive. Without the listener, nothing accepts a connection. Without the poller, a call waits until the image has nothing else to do."
+
+	^ self isListening and: [
+		  listeningAddress = self bindingAddress and: [ (self isAlive: process) and: [ self isAlive: socketPoller ] ] ]
 ]
 
 { #category : 'accessing' }
@@ -107,6 +134,15 @@ MCPSocketSafeZnServer >> listenLoop [
 MCPSocketSafeZnServer >> maximumSocketRestartDelayMilliseconds [
 
 	^ 2000
+]
+
+{ #category : 'private' }
+MCPSocketSafeZnServer >> newProcess: aBlock at: aPriority named: aString [
+
+	^ aBlock newProcess
+		  priority: aPriority;
+		  name: aString;
+		  yourself
 ]
 
 { #category : 'private' }
@@ -202,35 +238,56 @@ MCPSocketSafeZnServer >> socketRestartDelayAfter: milliseconds [
 
 { #category : 'public' }
 MCPSocketSafeZnServer >> start [
-	"Start the listener in a small supervisor loop. If a saved image resumes with invalid socket state, retry with a fresh socket instead of staying running but not listening. The socket poller runs at the priority calls are served at, above every evaluation and every process an evaluation forks."
+	"Start the listener in a small supervisor loop. If a saved image resumes with invalid socket state, retry with a fresh socket instead of staying running but not listening. The socket poller runs at the priority calls are served at, above every evaluation and every process an evaluation forks.
 
-	self stop: false.
-	self class default = self ifTrue: [ self register ].
-	process := [ self restartableListenLoop ] forkAt: Processor highIOPriority named: self serverProcessName.
-	socketPoller := [ self pollSockets ] forkAt: Processor lowIOPriority named: self serverProcessName , ' socket poller'.
-	self logStarted
+	A server that takes connections already is left as it is. Code that saved the image during a call continues when that image starts again, and has Zinc start every server it manages, even one that was started in the meantime. Stopping that one first, as Zinc does, would lose a call it was about to accept.
+
+	Each process is kept before it runs. The listener has a higher priority than most callers, so it runs before this method goes on. A start that is cut there must not leave a listener that this server does not know."
+
+	self startingAndStopping critical: [
+			self isTakingConnections ifTrue: [ ^ self ].
+			self stop: false.
+			self class default = self ifTrue: [ self register ].
+			process := self newProcess: [ self restartableListenLoop ] at: Processor highIOPriority named: self serverProcessName.
+			process resume.
+			socketPoller := self
+				                newProcess: [ self pollSockets ]
+				                at: Processor lowIOPriority
+				                named: self serverProcessName , ' socket poller'.
+			socketPoller resume.
+			self logStarted ]
+]
+
+{ #category : 'private' }
+MCPSocketSafeZnServer >> startingAndStopping [
+	"The lock that each start and stop holds, so that one ends before the next begins. An image that starts again can have two processes start the same server at once. Without the lock, each takes away the socket of the other, and one socket stays open with nothing to accept from it: a call to it waits forever.
+
+	It is made here only for a server made before this class had it."
+
+	^ startingAndStopping ifNil: [ startingAndStopping := Mutex new ]
 ]
 
 { #category : 'public' }
 MCPSocketSafeZnServer >> stop: unregister [
 	"Stopping for good closes the open connections. Zinc's restart, around every image save, only stops listening: the connection of the call that saved stays open, and its worker answers after the save."
 
-	socketPoller ifNotNil: [
-			socketPoller terminate.
-			socketPoller := nil ].
-	(process isNil and: [ serverSocket isNil ]) ifTrue: [
-			unregister ifTrue: [
-					self unregister.
-					self closeConnections ].
-			^ self ].
-	process ifNotNil: [
-			process terminate.
-			process := nil ].
-	unregister ifTrue: [ self unregister ].
-	self closeDelegate.
-	self releaseServerSocketAfterSocketError.
-	unregister ifTrue: [ self closeConnections ].
-	self logStopped
+	self startingAndStopping critical: [
+			socketPoller ifNotNil: [
+					socketPoller terminate.
+					socketPoller := nil ].
+			(process isNil and: [ serverSocket isNil ]) ifTrue: [
+					unregister ifTrue: [
+							self unregister.
+							self closeConnections ].
+					^ self ].
+			process ifNotNil: [
+					process terminate.
+					process := nil ].
+			unregister ifTrue: [ self unregister ].
+			self closeDelegate.
+			self releaseServerSocketAfterSocketError.
+			unregister ifTrue: [ self closeConnections ].
+			self logStopped ]
 ]
 
 { #category : 'private' }
