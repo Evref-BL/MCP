@@ -32,6 +32,7 @@ them:
 | `devin` | `.agents` | `AGENTS.md` | `.devin/mcp_config.json` |
 | `factory` | `.agents` | `AGENTS.md` | `.factory/mcp.json` |
 | `gemini` | `.agents` | `GEMINI.md` | `.gemini/settings.json` |
+| `antigravity` | `.agents` | `AGENTS.md` | `.agents/mcp_config.json` |
 | `junie` | `.agents` | `AGENTS.md` | `.junie/mcp/mcp.json` |
 | `kiro` | `.kiro` | `AGENTS.md` | `.kiro/settings/mcp.json` |
 | `qwen` | `.agents` | `AGENTS.md` | `.qwen/settings.json` |
