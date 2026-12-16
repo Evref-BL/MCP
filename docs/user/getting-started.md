@@ -87,8 +87,8 @@ To install the guide, the skills and the server's entry into a project, see
 ## First Calls
 
 Start with `tools/list`. A host that searches its tools itself, such as
-Claude Code or Codex, is shown every tool. Another host is shown the common
-ones and reaches the rest through the catalog:
+Claude Code, Codex or Antigravity, is shown every tool. Another host is shown
+the common ones and reaches the rest through the catalog:
 
 ```text
 tool_search

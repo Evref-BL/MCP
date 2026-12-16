@@ -59,6 +59,9 @@ const mcpJson = json(".mcp.json", "mcpServers", {
  */
 const codexCallWait = { tool_timeout_sec: 1800 };
 
+/** Antigravity gives a call 3 minutes; running tests or loading code takes longer. */
+const antigravityCallWait = { timeoutSeconds: 1800 };
+
 function frozen(value) {
   if (typeof value === "object" && value !== null) {
     Object.values(value).forEach(frozen);
@@ -161,6 +164,18 @@ export const hosts = frozen({
     servers: json(".gemini/settings.json", "mcpServers", geminiTransports),
     http: httpUrl,
     local: commandAndArgs,
+  },
+  antigravity: {
+    name: "Antigravity",
+    skills: [".agents/skills"],
+    instructions: "AGENTS.md",
+    servers: json(".agents/mcp_config.json", "mcpServers", {
+      local: commonTransports.local,
+      // url, or serverUrl in its older entries.
+      http: [...commonTransports.http, "serverUrl", "oauth"],
+    }),
+    http: (url) => ({ url, ...antigravityCallWait }),
+    local: (command) => ({ ...commandAndArgs(command), ...antigravityCallWait }),
   },
   junie: {
     name: "Junie",

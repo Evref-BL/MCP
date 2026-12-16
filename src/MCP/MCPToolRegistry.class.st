@@ -22,12 +22,12 @@ Class {
 
 { #category : 'advertising' }
 MCPToolRegistry class >> searchesToolsItself: aClientInfo [
-	"Whether this client searches its tools itself: it shows its model their names and loads a tool's schema when the model looks for it. Listing every tool then costs it little, and tool_search would only be a second search behind its own. Known by the name its clientInfo gives, since the protocol version cannot tell: Claude Code, and Codex from 0.142.2, which put MCP tools behind its tool search."
+	"Whether this client searches its tools itself: it shows its model their names and loads a tool's schema when the model looks for it. Listing every tool then costs it little, and tool_search would only be a second search behind its own. Known by the name its clientInfo gives, since the protocol version cannot tell: Claude Code, Antigravity, and Codex from 0.142.2, which put MCP tools behind its tool search."
 
 	| clientName |
 	aClientInfo isDictionary ifFalse: [ ^ false ].
 	clientName := aClientInfo mcpAt: #name ifAbsent: [ nil ].
-	clientName = 'claude-code' ifTrue: [ ^ true ].
+	(#( 'claude-code' 'antigravity-client' ) includes: clientName) ifTrue: [ ^ true ].
 	^ clientName = 'codex-mcp-client' and: [ self version: (aClientInfo mcpAt: #version ifAbsent: [ nil ]) isAtLeast: #( 0 142 2 ) ]
 ]
 
