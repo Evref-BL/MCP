@@ -6,7 +6,6 @@ for developing MCP itself; users of a released server should start with
 
 ## Read First
 
-- Preserve unrelated local changes.
 - Image, Tonel, Iceberg and Git are separate states. Do not infer live-image
   behavior from Tonel source alone.
 - Prefer dedicated Pharo MCP tools over `evaluate`, and find them with the
@@ -39,18 +38,8 @@ for developing MCP itself; users of a released server should start with
 - Source: `src/`; baseline: `src/BaselineOfMCP/BaselineOfMCP.class.st`.
 - Supported versions and the checks to run: `docs/developing-mcp.md`.
 
-## Workflow
-
-1. Load the matching context and inspect source plus approved image state.
-2. Make the narrowest change and update focused tests for behavior changes.
-3. Run static checks, then the relevant live checks.
-4. Report changed files, checks run or skipped, and remaining risk.
-
 ## Issues and pull requests
 
 Read `CONTRIBUTING.md` before opening either. `gh issue create --body` and
 `gh pr create --body` skip the forms in `.github/`: write their headings
 yourself.
-
-Optional gitignored overrides may live in `AGENTS.local.md` or
-`CLAUDE.local.md`.

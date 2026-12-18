@@ -11,11 +11,4 @@ descriptions before a call, their answers after it.
   every edit.
 - A checkout takes one writer too: when another agent, or an image the user
   works in, writes the same one, work in a worktree of it.
-
-## Workflow
-
-1. Inspect with read-only calls.
-2. Verify identity before a risky change.
-3. Make the narrowest change in the image.
-4. Run focused tests.
-5. Before exporting or committing: `skills/pharo-image-sync/SKILL.md`.
+- Before exporting or committing, read `skills/pharo-image-sync/SKILL.md`.
