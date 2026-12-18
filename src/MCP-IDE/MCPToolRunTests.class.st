@@ -90,7 +90,7 @@ MCPToolRunTests >> classesDefinedAgainSentenceFor: someEntries [
 
 { #category : 'private - results' }
 MCPToolRunTests >> dataTextOn: stream for: data [
-	"Each issue is read as a line naming the tests it hit, why and where, failures first, then errors, then skips; what a timeout left to run follows as a record."
+	"Each issue is read as a line naming the tests it hit, the first few when they are many, why and where, failures first, then errors, then skips; what a timeout left to run follows as a record."
 
 	| rest |
 	#( #failures 'failed' #errors 'error' #skipped 'skipped' ) pairsDo: [ :key :label |
@@ -159,14 +159,17 @@ MCPToolRunTests >> issueCountsOn: stream for: data [
 
 { #category : 'private - results' }
 MCPToolRunTests >> issueLineOn: stream for: entry labelled: aLabel [
-	"failed <who>[: <message>][, at <statement> | , in <locations>][; <classes> was|were removed]; error <who> (<ErrorClass>)[: <message>][, in <locations>][; <classes> was|were removed][. <note>]; skipped <who>[: <reason>]. A message loses one trailing period when something follows it."
+	"failed <who>[: <message>][, at <statement> | , in <locations>][; <classes> was|were removed]; error <who> (<ErrorClass>)[: <message>][, in <locations>][; <classes> was|were removed][. <note>]; skipped <who>[: <reason>]. A message loses one trailing period when something follows it. <who> names the first tests, as many as testNamesShown, and how many more there are."
 
-	| locations message note removedClasses statement |
+	| locations message note removedClasses shown statement tests |
+	tests := (self valueIn: entry at: #tests) ifNil: [ #(  ) ].
+	shown := self testNamesShown.
 	stream
 		nextPut: Character lf;
 		nextPutAll: aLabel;
 		space;
-		nextPutAll: (', ' join: ((self valueIn: entry at: #tests) ifNil: [ #(  ) ])).
+		nextPutAll: (', ' join: (tests first: (tests size min: shown))).
+	tests size > shown ifTrue: [ stream << ' and ' << (tests size - shown) printString << ' more' ].
 	(self valueIn: entry at: #errorClass) ifNotNil: [ :errorClass | stream << ' (' << errorClass << ')' ].
 	statement := self valueIn: entry at: #statement.
 	locations := (self valueIn: entry at: #locations) ifNil: [ #(  ) ].
@@ -240,14 +243,14 @@ MCPToolRunTests >> refuseEmptySelectionIn: request [
 
 { #category : 'private' }
 MCPToolRunTests >> removedClassReferenceSentenceFor: entry [
-	"<tests> refers to <class>, a removed class, so it ran the obsolete copy of <class>. <tests> refer to <classes>, removed classes, so they ran the obsolete copies of those classes."
+	"<tests> refers to <class>, a removed class, so it ran the obsolete copy of <class>. <tests> refer to <classes>, removed classes, so they ran the obsolete copies of those classes. <tests> names the first tests, as many as testNamesShown, and how many more there are."
 
 	| classes tests |
 	classes := self valueIn: entry at: #classes.
 	tests := self valueIn: entry at: #tests.
 	^ String streamContents: [ :stream |
 			  stream
-				  nextPutAll: (MCPCommandError joinedNames: tests);
+				  nextPutAll: (MCPCommandError joinedNames: tests upTo: self testNamesShown);
 				  nextPutAll: (tests size = 1
 						   ifTrue: [ ' refers to ' ]
 						   ifFalse: [ ' refer to ' ]);
@@ -342,6 +345,13 @@ MCPToolRunTests >> testNamesFor: request checked: aBoolean [
 
 	aBoolean ifTrue: [ ^ (self testSelectionsFrom: request) collect: [ :each | each displayName ] as: Array ].
 	^ self rawTestNamesFromRequest: request
+]
+
+{ #category : 'private - results' }
+MCPToolRunTests >> testNamesShown [
+	"How many tests a line or a sentence names before it says how many more: enough to start from, few enough that a cause hundreds of tests share stays one short line."
+
+	^ 5
 ]
 
 { #category : 'private - tests' }

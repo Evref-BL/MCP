@@ -175,6 +175,25 @@ MCPToolRunTestsTest >> testAGlobalThatIsNotAClassIsRefusedByTheLookup [
 ]
 
 { #category : 'tests - answers' }
+MCPToolRunTestsTest >> testAGroupOfManyTestsNamesFiveAndCountsTheRest [
+	"Hundreds of tests can fail for one cause, such as a class the load left out; their line stays short."
+
+	| entry |
+	entry := Dictionary new
+		         at: #tests put: (self testNames: 7);
+		         at: #errorClass put: 'Error';
+		         at: #message put: 'broken';
+		         yourself.
+	self
+		assert: (String streamContents: [ :stream | MCPToolRunTests new issueLineOn: stream for: entry labelled: 'error' ])
+		equals: String lf , 'error T>>#test1, T>>#test2, T>>#test3, T>>#test4, T>>#test5 and 2 more (Error): broken'.
+	entry at: #tests put: (self testNames: 5).
+	self
+		assert: (String streamContents: [ :stream | MCPToolRunTests new issueLineOn: stream for: entry labelled: 'error' ])
+		equals: String lf , 'error T>>#test1, T>>#test2, T>>#test3, T>>#test4, T>>#test5 (Error): broken'
+]
+
+{ #category : 'tests - answers' }
 MCPToolRunTestsTest >> testAGroupOfSomeTestsNamesThem [
 
 	self
@@ -842,6 +861,24 @@ MCPToolRunTestsTest >> testIdenticalErrorsInSeveralTestsAreSaidOnce [
 	lines := self issueLinesFrom: (self runTests: { (#methods -> #( 'MCPToolRunTestsBrokenFixtureTarget>>#testOne' )) }).
 	self assert: lines size equals: 1.
 	self assert: (lines first beginsWith: 'error MCPToolRunTestsBrokenFixtureTarget>>#testOne (')
+]
+
+{ #category : 'tests - answers' }
+MCPToolRunTestsTest >> testManyTestsReferringToARemovedClassAreNamedFiveAndCounted [
+
+	self
+		assert: (MCPToolRunTests new removedClassReferenceSentenceFor: {
+					 (#tests -> (self testNames: 7)).
+					 (#classes -> #( 'Gone' )) } asDictionary)
+		equals:
+		'T>>#test1, T>>#test2, T>>#test3, T>>#test4, T>>#test5 and 2 more refer to Gone, a removed class, so they ran the obsolete copy of Gone.'
+]
+
+{ #category : 'private - fixtures' }
+MCPToolRunTestsTest >> testNames: aCount [
+	"T>>#test1 to T>>#test<aCount>, as test_run names tests."
+
+	^ (1 to: aCount) collect: [ :each | 'T>>#test' , each printString ]
 ]
 
 { #category : 'tests - arguments' }
