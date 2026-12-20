@@ -1,5 +1,5 @@
 "
-What MCP-IDE needs on Pharo 9, whose refactoring that removes an argument cannot be told the selector it leaves: MCPRemoveParameterRefactoring can. The baseline loads this package only before Pharo 10.
+What MCP-IDE needs on Pharo 9, whose refactoring that removes an argument cannot be told the selector it leaves: MCPRemoveParameterRefactoring can. It also answers the rule a size compared to 0 breaks under its Pharo 9 name, ReConsistencyCheckRule. The baseline loads this package only before Pharo 10.
 "
 Class {
 	#name : 'ManifestMCPIDECompatibilityBefore10',
