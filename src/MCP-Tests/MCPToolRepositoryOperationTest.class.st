@@ -1917,6 +1917,29 @@ MCPToolRepositoryOperationTest >> testExportLeavesAProjectFileSayingTheSameAlone
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportLeavesAPropertiesFileSayingTheSameAlone [
+	"A .properties that says what the image declares, in another layout than Iceberg's, keeps its bytes, so a commit carries no change nobody made."
+
+	| compact location packageName repositoryName result |
+	repositoryName := 'MCP Export Same Properties File Test'.
+	packageName := 'MCPToolRepositoryOperationSamePropertiesPackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestExportSamePropertiesFile'.
+	compact := '{ #format : #tonel }' , String lf.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationSamePropertiesClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self
+						createRepositoryNamed: repositoryName
+						location: location
+						subdirectory: 'src'
+						packages: { packageName }.
+					self write: compact to: location / 'src' / '.properties'.
+					result := self exportRepositoryNamed: repositoryName.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					self assert: (location / 'src' / '.properties') contents equals: compact.
+					self deny: (((self dataFrom: result) at: #written ifAbsent: [ #(  ) ]) includes: 'src/.properties') ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testExportLeavesOutFilesItDidNotWrite [
 	"Files written by hand are what git sees, not what export wrote: they are left uncommitted, and no directory is read as a package."
 
@@ -2141,6 +2164,32 @@ MCPToolRepositoryOperationTest >> testExportRefusesWhenNoRegisteredPackageIsInTh
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportRewritesAPropertiesFileSayingAnotherFormat [
+	"Export writes its packages in the format the image declares, so a .properties naming another would have readers take them for what they are not."
+
+	| location packageName repositoryName result |
+	repositoryName := 'MCP Export Other Properties File Test'.
+	packageName := 'MCPToolRepositoryOperationOtherPropertiesPackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestExportOtherPropertiesFile'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationOtherPropertiesClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self
+						createRepositoryNamed: repositoryName
+						location: location
+						subdirectory: 'src'
+						packages: { packageName }.
+					self
+						write: '{ #format : #filetree, #comment : ''a longer file than the one export writes'' }' , String lf
+						to: location / 'src' / '.properties'.
+					result := self exportRepositoryNamed: repositoryName.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					self assert: (STON fromString: (location / 'src' / '.properties') contents) equals: (Dictionary new
+							 at: #format put: #tonel;
+							 yourself).
+					self assert: (((self dataFrom: result) at: #written) includes: 'src/.properties') ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testExportRewritesAShorterProjectFileWhole [
 
 	| location packageName repositoryName |
@@ -2237,6 +2286,7 @@ MCPToolRepositoryOperationTest >> testExportWarnsOfARegisteredPackageNotInTheIma
 										 repositoryName }) }.
 					self assert: (data at: #written) asArray equals: {
 							'.project'.
+							'src/.properties'.
 							('src/{1}/' format: { packageName }) }.
 					self assert: (data at: #packages) asArray equals: { packageName } ] ]
 ]
@@ -2263,6 +2313,51 @@ MCPToolRepositoryOperationTest >> testExportWarnsWhenGitMovedHeadOutsideTheImage
 					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
 					self assert:
 						((self warningsFrom: result) anySatisfy: [ :each | each includesSubstring: 'git moved the checkout outside the image' ]) ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportWritesThePropertiesFileOfAnUnbornProjectAtTheRoot [
+	"A checkout with no .project keeps its sources at its root, and Iceberg's own commit writes .properties there; export writes it there too, and no .project, since an unborn project has nothing to put in one."
+
+	| location packageName repositoryName result |
+	repositoryName := 'MCP Export Unborn Properties File Test'.
+	packageName := 'MCPToolRepositoryOperationUnbornPropertiesPackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestExportUnbornPropertiesFile'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationUnbornPropertiesClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self shellCommand: 'git init --initial-branch=main ' , (self shellQuote: location pathString).
+					result := self attachRepositoryNamed: repositoryName location: location pathString packages: { packageName }.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					result := self exportRepositoryNamed: repositoryName.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					self assert: ((STON fromString: (location / '.properties') contents) at: #format) equals: #tonel.
+					self assert: (((self dataFrom: result) at: #written) includes: '.properties').
+					self deny: (location / '.project') exists ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportWritesThePropertiesFileOfTheSourceDirectory [
+	"Iceberg writes .properties only when it commits, and smalltalkCI reads a source directory without one as FileTree, so a checkout committed with git after an export must hold it: export writes the format the image declares, and names the file."
+
+	| location packageName properties repositoryName result |
+	repositoryName := 'MCP Export Properties File Test'.
+	packageName := 'MCPToolRepositoryOperationPropertiesPackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestExportPropertiesFile'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationPropertiesClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self shellCommand: 'git init --initial-branch=main ' , (self shellQuote: location pathString).
+					self write: '{ ''srcDirectory'' : ''src'' }' , String lf to: location / '.project'.
+					result := self callToolNamed: 'repository_attach' withArguments: {
+							          (#repository -> repositoryName).
+							          (#location -> location pathString).
+							          (#subdirectory -> 'src').
+							          (#packages -> { packageName }) } asDictionary.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					result := self exportRepositoryNamed: repositoryName.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					properties := STON fromString: (location / 'src' / '.properties') contents.
+					self assert: (properties at: #format) equals: #tonel.
+					self assert: (((self dataFrom: result) at: #written) includes: 'src/.properties') ] ]
 ]
 
 { #category : 'tests' }
