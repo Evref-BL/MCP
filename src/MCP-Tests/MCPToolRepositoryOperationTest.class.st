@@ -469,6 +469,178 @@ MCPToolRepositoryOperationTest >> testAttachGivesAnEmptyCheckoutItsSubdirectory 
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAttachKeepsEveryPropertyOfAnUncommittedProjectFile [
+	"The project read from a .project not committed yet holds all it says, so an export finds the file saying what the project says and leaves its bytes, and packages go where it says."
+
+	| compact location packageName repositoryName result |
+	repositoryName := 'MCP Attach Uncommitted Project Properties Test'.
+	packageName := 'MCPToolRepositoryOperationUncommittedPropertiesPackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAttachUncommittedProjectProperties'.
+	compact := '{ ''srcDirectory'' : ''src'', ''tags'' : [ #system ] }' , String lf.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationUncommittedPropertiesClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self shellCommand: 'git init --initial-branch=main ' , (self shellQuote: location pathString).
+					self write: compact to: location / '.project'.
+					result := self attachRepositoryNamed: repositoryName location: location pathString packages: { packageName }.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					result := self exportRepositoryNamed: repositoryName.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					self assert: (location / '.project') contents equals: compact.
+					self assert: (location / 'src' / packageName) isDirectory.
+					self deny: (location / packageName) exists ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAttachKeepsEveryPropertyOfAnUncommittedPropertiesFile [
+	"Beside an uncommitted .project, the .properties HEAD lacks is read from the checkout whole: a Tonel version it pins is what an export then writes."
+
+	| location repository repositoryName result |
+	repositoryName := 'MCP Attach Uncommitted Properties File Test'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAttachUncommittedPropertiesFile'.
+	self withCleanRepositoryNamed: repositoryName location: location do: [
+			self shellCommand: 'git init --initial-branch=main ' , (self shellQuote: location pathString).
+			self write: 'A project' to: location / 'README.md'.
+			self commitAllIn: location message: 'Add a README'.
+			self write: '{ ''srcDirectory'' : ''src'' }' to: location / '.project'.
+			self write: '{ #format : #tonel, #version : ''1.0'' }' to: location / 'src' / '.properties'.
+			result := self callToolNamed: 'repository_attach' withArguments: {
+					          (#repository -> repositoryName).
+					          (#location -> location pathString) } asDictionary.
+			self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+			repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+			self assert: repository properties writerClass id asString equals: 'tonel'.
+			self assert: (repository properties properties at: #version) equals: '1.0' ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAttachMarksThePackagesItReadsUnderItsSubdirectory [
+	"The packages a source directory given at attach holds replace those read at the root, so the marks are taken again: a package whose image differs from HEAD is marked."
+
+	| location packageName repository repositoryName |
+	repositoryName := 'MCP Attach Marks Subdirectory Packages Test'.
+	packageName := 'MCPToolRepositoryOperationMarksPackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAttachMarksSubdirectoryPackages'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationMarksClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self
+						createRepositoryNamed: repositoryName
+						location: location
+						subdirectory: 'src'
+						packages: { packageName }.
+					self exportRepositoryNamed: repositoryName.
+					(location / '.project') ensureDelete.
+					self write: '{ #format : #tonel }' to: location / 'src' / '.properties'.
+					self commitAllIn: location message: 'Keep the sources without a project file'.
+					self removeRegisteredRepositoriesNamed: repositoryName.
+					(self class environment at: #MCPToolRepositoryOperationMarksClass) compile: 'probe ^ 1' classified: 'probing'.
+					self callToolNamed: 'repository_attach' withArguments: {
+							(#repository -> repositoryName).
+							(#location -> location pathString).
+							(#subdirectory -> 'src') } asDictionary.
+					repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+					self assert: (repository modifiedPackages collect: [ :each | each name ] as: Array) equals: { packageName } ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAttachPrefersItsSubdirectoryToAnUncommittedProjectFile [
+
+	| location repository repositoryName result |
+	repositoryName := 'MCP Attach Subdirectory Over Project File Test'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAttachSubdirectoryOverProjectFile'.
+	self withCleanRepositoryNamed: repositoryName location: location do: [
+			self shellCommand: 'git init --initial-branch=main ' , (self shellQuote: location pathString).
+			self write: '{ ''srcDirectory'' : ''src'' }' to: location / '.project'.
+			result := self callToolNamed: 'repository_attach' withArguments: {
+					          (#repository -> repositoryName).
+					          (#location -> location pathString).
+					          (#subdirectory -> 'repository') } asDictionary.
+			self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+			repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+			self assert: repository subdirectory equals: 'repository'.
+			self deny: ((self summaryFrom: result) includesSubstring: 'read from its .project') ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAttachReadsACheckoutOlderThanProjectFilesAsFiletree [
+	"A commit with FileTree packages and neither .project nor .properties is one older than both, which Iceberg reads as FileTree; a subdirectory given at attach keeps that reading."
+
+	| location packageName repository repositoryName result |
+	repositoryName := 'MCP Attach Legacy Filetree Test'.
+	packageName := 'MCPToolRepositoryOperationLegacyFiletreePackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAttachLegacyFiletree'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationLegacyFiletreeClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self
+						createRepositoryNamed: repositoryName
+						location: location
+						subdirectory: 'repository'
+						packages: { packageName }.
+					repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+					repository workingCopy repositoryProperties fileFormatId: #filetree.
+					self exportRepositoryNamed: repositoryName.
+					(location / '.project') ensureDelete.
+					(location / 'repository' / '.properties') ensureDelete.
+					self commitAllIn: location message: 'Keep FileTree sources as before .project'.
+					self removeRegisteredRepositoriesNamed: repositoryName.
+					result := self callToolNamed: 'repository_attach' withArguments: {
+							          (#repository -> repositoryName).
+							          (#location -> location pathString).
+							          (#subdirectory -> 'repository') } asDictionary.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+					self assert: repository properties writerClass id asString equals: 'filetree'.
+					self assert: (self packageNamesIn: repository) equals: { packageName } ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAttachReadsAnUncommittedProjectFileAsTonelAfterACommit [
+	"A checkout whose only commit holds a README, as a forge makes one, has no .project at HEAD and no .properties, which Iceberg reads as a commit older than .project, in FileTree. The project read from the checkout is not HEAD's, so it takes the format Iceberg gives a project it can read."
+
+	| location repository repositoryName result |
+	repositoryName := 'MCP Attach Uncommitted Project After Commit Test'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAttachUncommittedProjectAfterCommit'.
+	self withCleanRepositoryNamed: repositoryName location: location do: [
+			self shellCommand: 'git init --initial-branch=main ' , (self shellQuote: location pathString).
+			self write: 'A project' to: location / 'README.md'.
+			self commitAllIn: location message: 'Add a README'.
+			self write: '{ ''srcDirectory'' : ''src'' }' to: location / '.project'.
+			result := self callToolNamed: 'repository_attach' withArguments: {
+					          (#repository -> repositoryName).
+					          (#location -> location pathString) } asDictionary.
+			self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+			repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+			self assert: repository subdirectory equals: 'src'.
+			self assert: repository properties writerClass id asString equals: 'tonel' ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAttachReadsThePackagesOfACheckoutWithoutCommit [
+	"A checkout with no commit has no HEAD to read its packages from, so attach reads those its source directory holds."
+
+	| location packageName repository repositoryName result |
+	repositoryName := 'MCP Attach Packages Without Commit Test'.
+	packageName := 'MCPToolRepositoryOperationWithoutCommitPackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAttachPackagesWithoutCommit'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationWithoutCommitClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self
+						createRepositoryNamed: repositoryName
+						location: location
+						subdirectory: 'src'
+						packages: { packageName }.
+					self exportRepositoryNamed: repositoryName.
+					(location / '.project') ensureDelete.
+					self removeRegisteredRepositoriesNamed: repositoryName.
+					result := self callToolNamed: 'repository_attach' withArguments: {
+							          (#repository -> repositoryName).
+							          (#location -> location pathString).
+							          (#subdirectory -> 'src') } asDictionary.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+					self assert: (self packageNamesIn: repository) equals: { packageName } ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testAttachReadsThePackagesOfACheckoutWithoutProjectFile [
 	"A checkout with .project has the packages under its source directory registered at attach, so one without it, whose source directory says its format in .properties as Tonel checkouts did before .project, has them too once it is given that directory."
 
@@ -495,6 +667,39 @@ MCPToolRepositoryOperationTest >> testAttachReadsThePackagesOfACheckoutWithoutPr
 					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
 					repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
 					self assert: (self packageNamesIn: repository) equals: { packageName } ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAttachReadsTheSourceDirectoryOfAnUncommittedProjectFile [
+	"Iceberg reads the project from HEAD, so a checkout with no commit has none, whatever its .project says. Attach reads that file instead, finds the packages under the directory it names, and says where the directory came from."
+
+	| location packageName repository repositoryName result |
+	repositoryName := 'MCP Attach Uncommitted Project File Test'.
+	packageName := 'MCPToolRepositoryOperationUncommittedProjectPackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAttachUncommittedProjectFile'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationUncommittedProjectClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self
+						createRepositoryNamed: repositoryName
+						location: location
+						subdirectory: 'src'
+						packages: { packageName }.
+					self exportRepositoryNamed: repositoryName.
+					self removeRegisteredRepositoriesNamed: repositoryName.
+					result := self callToolNamed: 'repository_attach' withArguments: {
+							          (#repository -> repositoryName).
+							          (#location -> location pathString) } asDictionary.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+					self assert: repository subdirectory equals: 'src'.
+					self assert: (self packageNamesIn: repository) equals: { packageName }.
+					self
+						assert: (self summaryFrom: result)
+						equals:
+							('Attached repository {1} at {2}, which has no commit yet, with its sources in src, read from its .project, which is not committed yet.'
+								 format: {
+										 repositoryName.
+										 location fullName }) ] ]
 ]
 
 { #category : 'tests' }
@@ -656,6 +861,27 @@ MCPToolRepositoryOperationTest >> testAttachWarnsOfAPackageInNeitherTheImageNorT
 			self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
 			self assert: (self warningsFrom: result) size equals: 1.
 			self assert: ((self warningsFrom: result) first beginsWith: packageName , ' is in neither the image nor the checkout.') ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAttachWarnsOfAnUncommittedProjectFileItCannotRead [
+	"A .project that does not parse names no source directory, so attach keeps the sources at the root, as Iceberg would, and says why."
+
+	| location repository repositoryName result |
+	repositoryName := 'MCP Attach Unreadable Project File Test'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAttachUnreadableProjectFile'.
+	self withCleanRepositoryNamed: repositoryName location: location do: [
+			self shellCommand: 'git init --initial-branch=main ' , (self shellQuote: location pathString).
+			self write: '{ ''srcDirectory'' : ' to: location / '.project'.
+			result := self callToolNamed: 'repository_attach' withArguments: {
+					          (#repository -> repositoryName).
+					          (#location -> location pathString) } asDictionary.
+			self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+			repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+			self assert: repository project isUnborn.
+			self assert: ((self warningsFrom: result) includes:
+					 ('Repository {1} has a .project that does not parse, so its sources are taken to be at its root. Fix the file and attach again, or give subdirectory.'
+						  format: { repositoryName })) ]
 ]
 
 { #category : 'tests' }
