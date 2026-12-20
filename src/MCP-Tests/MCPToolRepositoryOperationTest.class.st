@@ -64,13 +64,10 @@ MCPToolRepositoryOperationTest >> commitRepositoryNamed: aRepositoryName message
 { #category : 'private - classes' }
 MCPToolRepositoryOperationTest >> createClassNamed: aClassName inPackageNamed: aPackageName [
 
-	^ self withoutEpiceaDuring: [
-			  | builder |
-			  self packageOrganizer ensurePackage: aPackageName.
-			  builder := Object << aClassName asSymbol.
-			  builder package: aPackageName.
-			  builder tag: 'Generated'.
-			  builder install ]
+	^ self buildClassWith: ((self classCreationNamed: aClassName superclassName: 'Object')
+			   packageName: aPackageName;
+			   tag: 'Generated';
+			   yourself)
 ]
 
 { #category : 'private - calling' }

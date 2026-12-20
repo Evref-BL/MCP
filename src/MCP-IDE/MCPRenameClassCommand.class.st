@@ -23,9 +23,10 @@ MCPRenameClassCommand class >> className: aClassName newClassName: aNewClassName
 
 { #category : 'executing' }
 MCPRenameClassCommand >> execute [
+	"The refactoring is given the name of the class: rename:to: takes the class itself on Pharo 9, and its name from Pharo 10 on."
 
 	self currentClass.
-	(ReRenameClassRefactoring rename: self className to: self newClassName) execute.
+	(ReRenameClassRefactoring new className: self className newName: self newClassName) execute.
 	^ self class environment at: self newClassName asSymbol
 ]
 

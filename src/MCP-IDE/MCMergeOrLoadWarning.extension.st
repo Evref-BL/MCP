@@ -9,10 +9,10 @@ MCMergeOrLoadWarning >> mcpDefaultAction [
 
 { #category : '*MCP-IDE' }
 MCMergeOrLoadWarning >> mcpResumedDescription [
-	"My text announces what loading would lose, and resumed by a tool I cancel only the step loading the packages I name: the rest of the load goes on, a Metacello load with its other packages."
+	"My text announces what loading would lose, and resumed by a tool I cancel only the step loading the packages I name: the rest of the load goes on, a Metacello load with its other packages. Pharo 9 has no versions accessor, so I read the variable."
 
 	| names pronoun |
-	names := (self versions collect: [ :each | each package name ] as: Array) sort.
+	names := (versions collect: [ :each | each package name ] as: Array) sort.
 	pronoun := names size = 1
 		           ifTrue: [ 'it' ]
 		           ifFalse: [ 'them' ].

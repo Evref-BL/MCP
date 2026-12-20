@@ -136,6 +136,7 @@ MCPDashboardPresenter >> headerLayout [
 
 { #category : 'initialization' }
 MCPDashboardPresenter >> initializePresenters [
+	"The layout is set here: Pharo 9's Spec does not ask for defaultLayout."
 
 	statusIcon := self newImage.
 	statusLabel := self newLabel.
@@ -165,7 +166,8 @@ MCPDashboardPresenter >> initializePresenters [
 	restartButton
 		label: 'Restart';
 		icon: (self iconNamed: #restart).
-	self initializeToolsTable
+	self initializeToolsTable.
+	self layout: self defaultLayout
 ]
 
 { #category : 'initialization' }

@@ -117,6 +117,7 @@ MCPObservabilityPresenter >> initialize [
 
 { #category : 'initialization' }
 MCPObservabilityPresenter >> initializePresenters [
+	"The layout is set here: Pharo 9's Spec does not ask for defaultLayout."
 
 	observabilityCheckBox := self newCheckBox.
 	autoRefreshCheckBox := self newCheckBox.
@@ -141,7 +142,8 @@ MCPObservabilityPresenter >> initializePresenters [
 	showAllButton
 		label: 'Show all';
 		help: 'Drop the selections that filter the tables'.
-	self initializeTables
+	self initializeTables.
+	self layout: self defaultLayout
 ]
 
 { #category : 'initialization' }

@@ -21,10 +21,17 @@ BaselineOfMCP >> defineCompatibilityPackages: spec [
 
 	| major |
 	major := SystemVersion current major.
-	major >= 10 ifTrue: [
-			spec
-				package: 'MCP-Compatibility-From10' with: [ spec requires: #( 'MCP' ) ];
-				group: 'Core' with: #( 'MCP-Compatibility-From10' ) ].
+	major < 10
+		ifTrue: [
+				spec
+					package: 'MCP-IDE-Compatibility-Before10' with: [ spec requires: #( 'MCP-IDE' ) ];
+					group: 'IDE' with: #( 'MCP-IDE-Compatibility-Before10' ) ]
+		ifFalse: [
+				spec
+					package: 'MCP-Compatibility-From10' with: [ spec requires: #( 'MCP' ) ];
+					group: 'Core' with: #( 'MCP-Compatibility-From10' );
+					package: 'MCP-IDE-Compatibility-From10' with: [ spec requires: #( 'MCP-IDE' ) ];
+					group: 'IDE' with: #( 'MCP-IDE-Compatibility-From10' ) ].
 	major < 12
 		ifTrue: [
 				spec

@@ -176,12 +176,10 @@ MCPToolMethodMutationTest >> createProbeClassNamed: aClassName with: someArgumen
 { #category : 'private' }
 MCPToolMethodMutationTest >> createRenameScopeFixtureClassNamed: aClassName packageName: aPackageName [
 
-	self withoutEpiceaDuring: [
-			| builder |
-			self packageOrganizer ensurePackage: aPackageName.
-			builder := Object << aClassName asSymbol.
-			builder package: aPackageName.
-			builder install ]
+	self buildClassWith: ((self classCreationNamed: aClassName superclassName: 'Object')
+			 packageName: aPackageName;
+			 tag: nil;
+			 yourself)
 ]
 
 { #category : 'private - calling' }
@@ -237,7 +235,10 @@ MCPToolMethodMutationTest >> inferenceOutcomeSelectors [
 		  ('probeMerge:' , 'and:') asSymbol.
 		  ('probeCombine:and:' , 'extra:') asSymbol.
 		  'probeCombine:' asSymbol.
-		  ('probeCombine:with:' , 'extra:more:') asSymbol }
+		  ('probeCombine:with:' , 'extra:more:') asSymbol.
+		  ('probe' , 'Only:') asSymbol.
+		  ('probe' , 'Answer') asSymbol.
+		  ('your' , 'self:') asSymbol }
 ]
 
 { #category : 'private' }
@@ -3235,6 +3236,27 @@ MCPToolMethodMutationTest >> testRemoveArgumentsUpdatesSendersAndReportsAction [
 ]
 
 { #category : 'tests' }
+MCPToolMethodMutationTest >> testRemovingAnArgumentCanRenameTheKeywordKept [
+	"The removal ends at the selector the call names, not at the old one without the argument's keyword."
+
+	| narrowed result |
+	narrowed := self inferenceOutcomeSelectors fifth.
+	self
+		ensureMethodSource: 'probeCombine: first with: second
+	^ first'
+		protocol: 'tests'
+		on: MCPToolMethodMutationTestTarget.
+	result := self callToolNamed: 'method_update' withArguments: {
+			          (#class -> MCPToolMethodMutationTestTarget name).
+			          (#selector -> self inferenceSelector asString).
+			          (#newSelector -> narrowed asString).
+			          self fixturePackageScope } asDictionary.
+	self deny: (result at: #isError ifAbsent: [ false ]) description: [ self textFrom: result ].
+	self deny: (MCPToolMethodMutationTestTarget includesSelector: self inferenceSelector).
+	self assert: (MCPToolMethodMutationTestTarget new perform: narrowed with: 'a') equals: 'a'
+]
+
+{ #category : 'tests' }
 MCPToolMethodMutationTest >> testRemovingArgumentsRenamesTheKeptOnes [
 
 	| narrowed result |
@@ -3253,6 +3275,28 @@ MCPToolMethodMutationTest >> testRemovingArgumentsRenamesTheKeptOnes [
 	self deny: (result at: #isError ifAbsent: [ false ]) description: [ self textFrom: result ].
 	self assert: (MCPToolMethodMutationTestTarget >> narrowed) ast argumentNames asArray equals: #( 'only' ).
 	self assert: (MCPToolMethodMutationTestTarget new perform: narrowed with: 'a') equals: 'a'
+]
+
+{ #category : 'tests' }
+MCPToolMethodMutationTest >> testRemovingTheOnlyArgumentEndsAtTheUnarySelectorNamed [
+	"Without its keyword, yourself: would be yourself, which every object understands. The removal goes to the selector the call names and does not pass through it."
+
+	| answer result source |
+	source := self inferenceOutcomeSelectors seventh.
+	answer := self inferenceOutcomeSelectors sixth.
+	self
+		ensureMethodSource: source , ' anObject
+	^ 42'
+		protocol: 'tests'
+		on: MCPToolMethodMutationTestTarget.
+	result := self callToolNamed: 'method_update' withArguments: {
+			          (#class -> MCPToolMethodMutationTestTarget name).
+			          (#selector -> source asString).
+			          (#newSelector -> answer asString).
+			          self fixturePackageScope } asDictionary.
+	self deny: (result at: #isError ifAbsent: [ false ]) description: [ self textFrom: result ].
+	self deny: (MCPToolMethodMutationTestTarget includesSelector: source).
+	self assert: (MCPToolMethodMutationTestTarget new perform: answer) equals: 42
 ]
 
 { #category : 'tests' }

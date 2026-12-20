@@ -87,6 +87,7 @@ MCPToolsCatalogPresenter >> filterLayout [
 
 { #category : 'initialization' }
 MCPToolsCatalogPresenter >> initializePresenters [
+	"The layout is set here: Pharo 9's Spec does not ask for defaultLayout."
 
 	filterInput := self newTextInput.
 	countLabel := self newLabel.
@@ -96,6 +97,7 @@ MCPToolsCatalogPresenter >> initializePresenters [
 		placeholder: 'Filter by name, title, group or description';
 		autoAccept: true.
 	self initializeToolsTable.
+	self layout: self defaultLayout.
 	self refreshView
 ]
 
