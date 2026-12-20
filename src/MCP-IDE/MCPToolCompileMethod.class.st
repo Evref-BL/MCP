@@ -63,6 +63,21 @@ MCPToolCompileMethod >> batchArgumentName [
 	^ 'source'
 ]
 
+{ #category : 'private - results' }
+MCPToolCompileMethod >> batchResultForResults: results [
+	"A rule's rationale is the same in every method, so a batch gives it on the first hit of the rule in the call, as one method does."
+
+	| explained |
+	explained := Set new.
+	results do: [ :each |
+			each isError ifFalse: [
+					each structuredContent
+						at: #data
+						ifPresent: [ :data |
+						data at: #critiques ifPresent: [ :critiques | self giveRationalesOnceIn: critiques explained: explained ] ] ] ].
+	^ super batchResultForResults: results
+]
+
 { #category : 'metadata' }
 MCPToolCompileMethod >> batchSummaryNoun [
 
@@ -143,7 +158,7 @@ MCPToolCompileMethod >> compile: methodSource into: aBehavior classified: protoc
 
 { #category : 'private - results' }
 MCPToolCompileMethod >> contentTextForStructuredContent: structuredContent [
-	"The summary already names the change and its kind. A critique reads as the line it starts on, what it found and the code there, since its interval counts characters of a source the caller never sees; its description is its rule's generic explanation, the same text on every hit."
+	"The summary already names the change and its kind. A critique reads as the line it starts on, what it found and the code there, since its interval counts characters of a source the caller never sees. The description of a rule of Pharo's is written for a person in the critique browser and is left out; a rule written for an agent gives its rationale on its first hit instead."
 
 	| critiques data |
 	data := structuredContent at: #data ifAbsent: [ ^ super contentTextForStructuredContent: structuredContent ].

@@ -130,14 +130,13 @@ MCPToolRunCritiques >> countTextForRequest: request page: page [
 
 { #category : 'private - entries' }
 MCPToolRunCritiques >> critiqueEntryFor: critique rule: rule fallbackEntity: fallbackEntity [
-	"The rule class and its title say which rule this is; its rationale is documentation of the rule,
-	not of the hit, and is the same on every one of them. A fixable hit is one whose rule method_rewrite
-	can apply."
+	"The rule class and its title say which rule this is, and a rule written for an agent gives its rationale, which its group says once. A rationale written for a person, the class comment of most of Pharo's rules, is documentation of the rule, read in the critique browser. A fixable hit is one whose rule method_rewrite can apply."
 
 	| entry |
 	entry := Dictionary new.
 	entry at: #ruleClass put: rule class name asString.
 	entry at: #title put: rule name asString.
+	(MCPAgentCritiquing rationaleFor: rule) ifNotNil: [ :rationale | entry at: #rationale put: rationale ].
 	rule severity ifNotNil: [ :severity | entry at: #severity put: severity asString ].
 	(MCPMethodRewriteNamedRuleSpec canApplyRuleClass: rule class) ifTrue: [ entry at: #fixable put: true ].
 	entry at: #hit put: (self hitDataForCritique: critique rule: rule fallbackEntity: fallbackEntity).
@@ -410,6 +409,7 @@ MCPToolRunCritiques >> ruleGroupFromEntry: entry [
 	group := Dictionary new.
 	group at: #ruleClass put: (entry at: #ruleClass).
 	group at: #title put: (entry at: #title).
+	entry at: #rationale ifPresent: [ :rationale | group at: #rationale put: rationale ].
 	entry at: #severity ifPresent: [ :severity | severity isEmpty ifFalse: [ group at: #severity put: severity ] ].
 	entry at: #fixable ifPresent: [ :fixable | group at: #fixable put: fixable ].
 	group at: #hits put: OrderedCollection new.
@@ -434,19 +434,26 @@ MCPToolRunCritiques >> ruleGroupsFromEntries: entries [
 
 { #category : 'private - results' }
 MCPToolRunCritiques >> ruleTextOn: stream for: group [
-	"MCPStringConcatenationRule: Build strings with a stream. method_rewrite can apply it. Every rule is named by its class, since ruleClasses is how a caller picks rules, and an error says so."
+	"MCPStringConcatenationRule: Build strings with a stream. Build a string with String streamContents: instead of chaining concatenations, each of which copies everything to its left. method_rewrite can apply it. Every rule is named by its class, since ruleClasses is how a caller picks rules, an error says so, and a rule written for an agent says why."
 
-	| title |
+	| fixable rationale title |
 	title := group at: #title.
+	rationale := group at: #rationale ifAbsent: [ nil ].
+	fixable := group at: #fixable ifAbsent: [ false ].
 	stream
 		nextPut: Character lf;
 		nextPutAll: (group at: #ruleClass).
 	(group at: #severity ifAbsent: [ nil ]) = 'error' ifTrue: [ stream nextPutAll: ' (error)' ].
 	stream nextPutAll: ': '.
-	(group at: #fixable ifAbsent: [ false ]) ifFalse: [ ^ stream nextPutAll: title ].
-	stream
-		nextPutAll: (self textWithoutFinalPeriod: title);
-		nextPutAll: '. method_rewrite can apply it.'
+	(fixable or: [ rationale isNotNil ]) ifFalse: [ ^ stream nextPutAll: title ].
+	stream nextPutAll: (self textWithoutFinalPeriod: title).
+	rationale ifNotNil: [
+			stream
+				nextPutAll: '. ';
+				nextPutAll: (self textWithoutFinalPeriod: rationale) ].
+	stream nextPutAll: (fixable
+			 ifTrue: [ '. method_rewrite can apply it.' ]
+			 ifFalse: [ '.' ])
 ]
 
 { #category : 'private - template' }

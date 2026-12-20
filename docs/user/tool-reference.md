@@ -70,7 +70,10 @@ back in the normal `warnings`.
 A method can compile and still answer critiques. They are review evidence about
 code that now exists, not a transport failure. Their line numbers count the
 method as stored, which `method_get` shows, and a critique names its rule class
-only when `method_rewrite` can apply that rule.
+only when `method_rewrite` can apply that rule. A rule of this server's own,
+written for an agent, also says why and what to do instead, after its title on
+its first hit in the answer; Pharo's rules explain themselves in the critique
+browser.
 
 ## Methods A Trait Defines
 

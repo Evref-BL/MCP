@@ -28,7 +28,7 @@ MCPRespondsToUsageRule class >> forbiddenSelector [
 { #category : 'accessing' }
 MCPRespondsToUsageRule class >> rationale [
 
-	^ 'Avoid respondsTo: in ordinary Smalltalk production code. Prefer clear collaborator contracts, testing protocol, or PharoBackwardCompatibility for version differences; reserve reflective selector probes for true meta-programming boundaries.'
+	^ 'respondsTo: decides by what a class implements, not by what the object is for, so a proxy, or a method renamed or moved elsewhere, silently changes which path runs. Keep it for tools that inspect code.'
 ]
 
 { #category : 'accessing' }
@@ -45,5 +45,6 @@ MCPRespondsToUsageRule >> agentCheck: aMethod forCritiquesDo: aCriticBlock [
 					aCriticBlock cull: (self
 							 createTrivialCritiqueOn: aMethod
 							 intervalOf: sendNode
-							 hint: 'Use collaborator contracts, testing protocol, or PharoBackwardCompatibility first.') ] ]
+							 hint:
+							 'Use collaborator contracts or testing protocol first, and a compatibility method for a difference between Pharo versions.') ] ]
 ]

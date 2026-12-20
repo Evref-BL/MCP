@@ -20,7 +20,7 @@ MCPRedundantExplicitSelfReturnRule class >> checksMethod [
 { #category : 'accessing' }
 MCPRedundantExplicitSelfReturnRule class >> rationale [
 
-	^ 'In methods with preceding statements, an explicit final ^ self is redundant because methods implicitly return self. A method consisting only of ^ self can use that explicit return to communicate intentional no-op behavior.'
+	^ 'A method that ends without a return answers self, so a final ^ self after other statements adds nothing.'
 ]
 
 { #category : 'accessing' }

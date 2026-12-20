@@ -21,8 +21,9 @@ MCPToolMethodMutationTest >> assertClassSideHeaderIsRefusedIn: aSource side: aSi
 
 { #category : 'private' }
 MCPToolMethodMutationTest >> assertCompileForClass: aClass methodSource: aMethodSource protocol: aProtocol returnsSingleCritiqueRuleClass: aRuleClassName titledLike: aSubstring [
+	"A rule written for an agent explains itself with its rationale, any other rule with its description; never both, since they are the same text."
 
-	| critique critiques data result |
+	| critique critiques data explanation result |
 	result := self callToolNamed: 'method_compile' withArguments: (self
 			           compileArgumentsForClass: aClass
 			           classSide: false
@@ -35,8 +36,10 @@ MCPToolMethodMutationTest >> assertCompileForClass: aClass methodSource: aMethod
 	critique := critiques first.
 	self assert: (critique at: #ruleClass) equals: aRuleClassName.
 	self assert: ((critique at: #title) includesSubstring: aSubstring).
-	self assert: (critique at: #description) isString.
-	self denyEmpty: (critique at: #description)
+	self deny: ((critique includesKey: #rationale) and: [ critique includesKey: #description ]).
+	explanation := critique at: #rationale ifAbsent: [ critique at: #description ].
+	self assert: explanation isString.
+	self denyEmpty: explanation
 ]
 
 { #category : 'private' }
@@ -1571,6 +1574,36 @@ MCPToolMethodMutationTest >> testCompileDefaultsToInstanceSideWhenClassSideIsOmi
 ]
 
 { #category : 'tests' }
+MCPToolMethodMutationTest >> testCompileGivesTheRationaleOfAnAgentRuleOnce [
+	"A rule written for an agent says why on its first hit, after its title, since the same text is true of every hit; its description, the same text, is left out. A rule of Pharo's, written for a person in the critique browser, gives its description in the data only."
+
+	| critiques lines rationale result shown usesTrue |
+	rationale := MCPIsNotEmptyRule rationale.
+	shown := MCPToolCompileMethod new textWithoutFinalPeriod: rationale.
+	self removeSelector: #rationaleProbe from: MCPToolMethodMutationTestTarget.
+	[
+		result := self compileProbe: 'rationaleProbe ^ #( 1 ) notEmpty & #( 2 ) notEmpty & True'.
+		critiques := (self dataFrom: result) at: #critiques.
+		self
+			assert: (critiques
+					 select: [ :each | (each at: #ruleClass) = MCPIsNotEmptyRule name asString ]
+					 thenCollect: [ :each | each at: #rationale ifAbsent: [ nil ] ]) asArray
+			equals: {
+					rationale.
+					nil }.
+		self deny:
+			(critiques anySatisfy: [ :each |
+				 (each at: #ruleClass) = MCPIsNotEmptyRule name asString and: [ each includesKey: #description ] ]).
+		usesTrue := critiques detect: [ :each | (each at: #ruleClass) = ReUsesTrueRule name asString ].
+		self deny: (usesTrue includesKey: #rationale).
+		self assert: (usesTrue includesKey: #description).
+		lines := (self textFrom: result) lines select: [ :each | each includesSubstring: shown ].
+		self assert: lines size equals: 1.
+		self assert: (lines first endsWith: ' (method_rewrite ruleClasses: MCPIsNotEmptyRule). ' , shown) ] ensure: [
+		self removeSelector: #rationaleProbe from: MCPToolMethodMutationTestTarget ]
+]
+
+{ #category : 'tests' }
 MCPToolMethodMutationTest >> testCompileIntoAClassWrittenWithItsSideCompilesOnTheClassSide [
 	"Foo class names the class side, as Pharo prints it, whether side is left out or says the same."
 
@@ -1809,12 +1842,42 @@ MCPToolMethodMutationTest >> testCompileNamesOnlyTheRulesMethodRewriteCanApply [
 		self deny: (usesTrue includesKey: #fixable).
 		lines := (self textFrom: result) lines select: [ :each | each beginsWith: '  line ' ].
 		self assert: lines size equals: 2.
-		self assert: (lines anySatisfy: [ :each | each endsWith: ' (method_rewrite ruleClasses: MCPStringConcatenationRule)' ]).
+		self assert: (lines anySatisfy: [ :each | each includesSubstring: ' (method_rewrite ruleClasses: MCPStringConcatenationRule)' ]).
 		lines do: [ :each | self deny: (each includesSubstring: 'ReUsesTrueRule') ].
 		self assert: (MCPMethodRewriteNamedRuleSpec canApplyRuleClass: MCPStringConcatenationRule).
 		self deny: (MCPMethodRewriteNamedRuleSpec canApplyRuleClass: ReUsesTrueRule).
 		self deny: (MCPMethodRewriteNamedRuleSpec canApplyRuleClass: Object) ] ensure: [
 		self removeSelector: #fixableProbe from: MCPToolMethodMutationTestTarget ]
+]
+
+{ #category : 'tests' }
+MCPToolMethodMutationTest >> testCompileOfSeveralMethodsGivesTheRationaleOfAnAgentRuleOnce [
+	"A rule's rationale is the same in every method, so a call that compiles several gives it on the first hit of the rule in the call."
+
+	| entries rationale result selectors |
+	rationale := MCPIsNotEmptyRule rationale.
+	selectors := #( #firstRationaleProbe #secondRationaleProbe ).
+	selectors do: [ :each | self removeSelector: each from: MCPToolMethodMutationTestTarget ].
+	[
+		result := self callToolNamed: 'method_compile' withArguments: {
+				          (#class -> MCPToolMethodMutationTestTarget name).
+				          (#protocol -> 'tests').
+				          (#source -> { 'firstRationaleProbe ^ #( 1 ) notEmpty'. 'secondRationaleProbe ^ #( 2 ) notEmpty' }) } asDictionary.
+		entries := (self dataFrom: result) at: #results.
+		self
+			assert: (entries
+					 collect: [ :entry |
+							 ((entry at: #critiques) detect: [ :each | (each at: #ruleClass) = MCPIsNotEmptyRule name asString ])
+								 at: #rationale
+								 ifAbsent: [ nil ] ]
+					 as: Array)
+			equals: {
+					rationale.
+					nil }.
+		self
+			assert: ((self textFrom: result) lines count: [ :each |
+					 each includesSubstring: (MCPToolCompileMethod new textWithoutFinalPeriod: rationale) ])
+			equals: 1 ] ensure: [ selectors do: [ :each | self removeSelector: each from: MCPToolMethodMutationTestTarget ] ]
 ]
 
 { #category : 'tests' }

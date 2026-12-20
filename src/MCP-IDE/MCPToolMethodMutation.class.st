@@ -259,14 +259,16 @@ MCPToolMethodMutation >> critiqueData: aCritique restates: anotherCritique [
 
 { #category : 'private' }
 MCPToolMethodMutation >> critiqueDataFor: aCritique source: aString in: aBehavior [
-	"A critique says where it is by the line of aString its quote starts on and the code there, which the caller can find in the method aBehavior holds; its interval stays for a tool that reads offsets. It is fixable when method_rewrite can apply its rule and the rule is not one whose rewrite can change what a method answers. A send that will not be understood says when it reads as two sends written without their parentheses, or names what its receiver has in another form."
+	"A critique says where it is by the line of aString its quote starts on and the code there, which the caller can find in the method aBehavior holds; its interval stays for a tool that reads offsets. It is fixable when method_rewrite can apply its rule and the rule is not one whose rewrite can change what a method answers. A send that will not be understood says when it reads as two sends written without their parentheses, or names what its receiver has in another form. A rule written for an agent gives its rationale, which is also its description, so the description is left out; a rule of Pharo's gives its description."
 
 	| data interval ruleClassName |
 	ruleClassName := aCritique rule class name.
 	data := {
 		        (#ruleClass -> ruleClassName asString).
-		        (#title -> aCritique title asString).
-		        (#description -> aCritique description asString) } asDictionary.
+		        (#title -> aCritique title asString) } asDictionary.
+	(MCPAgentCritiquing rationaleFor: aCritique rule)
+		ifNil: [ data at: #description put: aCritique description asString ]
+		ifNotNil: [ :rationale | data at: #rationale put: rationale ].
 	interval := self sourceIntervalOf: aCritique sourceAnchor.
 	interval ifNotNil: [
 			data
@@ -308,14 +310,16 @@ MCPToolMethodMutation >> critiqueDataForMethod: aCompiledMethod [
 { #category : 'private' }
 MCPToolMethodMutation >> critiqueDataFromProperties: properties source: aString in: aBehavior [
 
-	^ self distinctCritiqueData: (properties
-			   select: [ :each | each isCritique and: [ self shouldIncludeCritique: each ] ]
-			   thenCollect: [ :each | self critiqueDataFor: each source: aString in: aBehavior ])
+	^ self
+		  giveRationalesOnceIn: (self distinctCritiqueData: (properties
+					    select: [ :each | each isCritique and: [ self shouldIncludeCritique: each ] ]
+					    thenCollect: [ :each | self critiqueDataFor: each source: aString in: aBehavior ]))
+		  explained: Set new
 ]
 
 { #category : 'private - results' }
 MCPToolMethodMutation >> critiqueTextOn: stream for: critique indent: indent [
-	"line 3: Build strings with a stream, naming the rule for method_rewrite only when the critique is fixable, and saying what a send nothing implements was most likely meant as, then the code it flags on a line of its own, two spaces further in. A critique without a place has no line and no code."
+	"line 3: Build strings with a stream, naming the rule for method_rewrite only when the critique is fixable, then saying why when the rule gives an agent its rationale, and what a send nothing implements was most likely meant as, then the code it flags on a line of its own, two spaces further in. A critique without a place has no line and no code."
 
 	stream
 		nextPut: Character lf;
@@ -331,6 +335,10 @@ MCPToolMethodMutation >> critiqueTextOn: stream for: critique indent: indent [
 				nextPutAll: ' (method_rewrite ruleClasses: ';
 				nextPutAll: (critique at: #ruleClass);
 				nextPut: $) ].
+	critique at: #rationale ifPresent: [ :rationale |
+			stream
+				nextPutAll: '. ';
+				nextPutAll: (self textWithoutFinalPeriod: rationale) ].
 	critique at: #note ifPresent: [ :note |
 			stream
 				nextPutAll: '. ';
@@ -372,6 +380,18 @@ MCPToolMethodMutation >> formatSchemaPropertyDescribedAs: aString [
 	"Formatting is the default, so that what is compiled reads like the rest of the image. Restoring a method's text from another branch, or a small edit across many methods, needs the text kept as written: formatted, every line the formatter writes differently changes too."
 
 	^ self booleanSchemaPropertyNamed: 'format' description: aString default: true
+]
+
+{ #category : 'private' }
+MCPToolMethodMutation >> giveRationalesOnceIn: critiqueData explained: ruleClassNames [
+	"A rule's rationale is the same on each of its hits, so it stays on the first hit of a rule that ruleClassNames does not hold yet, which then holds it, and leaves every other hit. Answers critiqueData."
+
+	critiqueData do: [ :each |
+			each at: #rationale ifPresent: [ :rationale |
+					(ruleClassNames includes: (each at: #ruleClass))
+						ifTrue: [ each removeKey: #rationale ]
+						ifFalse: [ ruleClassNames add: (each at: #ruleClass) ] ] ].
+	^ critiqueData
 ]
 
 { #category : 'private' }

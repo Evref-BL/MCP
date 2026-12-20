@@ -28,7 +28,7 @@ MCPMessageNotUnderstoodHandlerRule class >> forbiddenExceptionName [
 { #category : 'accessing' }
 MCPMessageNotUnderstoodHandlerRule class >> rationale [
 
-	^ 'Avoid handling MessageNotUnderstood as ordinary control flow. Prefer explicit collaborator contracts, typed boundary adapters, or MCP compatibility messages; reserve MNU handling for true exception/debugger behavior.'
+	^ 'A MessageNotUnderstood handler also catches the errors of real bugs anywhere in the code its block runs, and hides them. Keep it for tools such as debuggers.'
 ]
 
 { #category : 'accessing' }
@@ -45,7 +45,7 @@ MCPMessageNotUnderstoodHandlerRule >> agentCheck: aMethod forCritiquesDo: aCriti
 					aCriticBlock cull: (self
 							 createTrivialCritiqueOn: aMethod
 							 intervalOf: sendNode
-							 hint: 'Use explicit dispatch or an MCP compatibility message instead of catching MessageNotUnderstood.') ] ]
+							 hint: 'Use explicit dispatch or a compatibility method instead of catching MessageNotUnderstood.') ] ]
 ]
 
 { #category : 'private' }

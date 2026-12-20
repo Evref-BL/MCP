@@ -11,6 +11,13 @@ Class {
 	#tag : 'Critiques'
 }
 
+{ #category : 'rationale' }
+MCPAgentCritiquing class >> rationaleFor: aRule [
+	"Why a critique of aRule asks for a change, told to an agent: the rationale of one of MCP's own rules, which answer an agent only and say in one line what to do instead, and nil for any other rule. Pharo's rules explain themselves to a person, in the critique browser, and not all of them are Renraku rules: Pharo still runs the subclasses of RBLintRule, so nothing is asked of a rule that is not MCP's."
+
+	^ (TMCPAgentRule users anySatisfy: [ :each | aRule class includesBehavior: each ]) ifTrue: [ aRule class rationale ]
+]
+
 { #category : 'accessing' }
 MCPAgentCritiquing >> default [
 

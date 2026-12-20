@@ -259,6 +259,17 @@ MCPToolRunCritiquesTest >> testEachElementOnlyForOneStatementWhoseAnswerNothingR
 ]
 
 { #category : 'tests' }
+MCPToolRunCritiquesTest >> testEveryRuleWrittenForAnAgentHasAOneLineRationale [
+	"A critique gives the rationale of MCP's own rules on a line of its own. A rule that left it out would give Renraku's default, its class comment, which is written for whoever maintains the rule and runs over several lines."
+
+	(TMCPAgentRule users flatCollect: [ :each | each withAllSubclasses ]) do: [ :ruleClass |
+			self
+				assert: (ruleClass classSide includesSelector: #rationale)
+				description: ruleClass name , ' defines no rationale of its own'.
+			self deny: (ruleClass rationale includesAny: String crlf) description: ruleClass name , '''s rationale runs over several lines' ]
+]
+
+{ #category : 'tests' }
 MCPToolRunCritiquesTest >> testFlagsCascadedStreamWrites [
 	"<< answers the stream, so a cascade of writes says the same thing with more punctuation. A cascade pattern matches a cascade of its own length and no other, so a cascade past two is its own case."
 
@@ -540,6 +551,28 @@ MCPToolRunCritiquesTest >> testMarksTheRulesMethodRewriteCanApply [
 ]
 
 { #category : 'tests' }
+MCPToolRunCritiquesTest >> testOnlyRulesWrittenForAnAgentGiveTheirRationale [
+	"MCP's own rules answer an agent only, and their rationale says what to do instead, so their group carries it. Pharo's are written for a person in the critique browser, where the rationale is often the class comment, and some are not Renraku rules at all: nothing is asked of them."
+
+	| rules |
+	self compileFixtureMethodSource: 'joinProbe: first with: second ^ first , ''-'' , second'.
+	rules := (self dataForArguments: {
+			          (#scope -> { (#classes -> { self fixtureClassName }) } asDictionary).
+			          (#ruleClasses -> {
+				           MCPStringConcatenationRule name.
+				           ReNoClassCommentRule name }) } asDictionary) at: #rules.
+	self
+		assert: ((rules detect: [ :each | (each at: #ruleClass) = MCPStringConcatenationRule name asString ]) at: #rationale)
+		equals: MCPStringConcatenationRule rationale.
+	self deny: ((rules detect: [ :each | (each at: #ruleClass) = ReNoClassCommentRule name asString ]) includesKey: #rationale).
+	self assert: (MCPAgentCritiquing rationaleFor: MCPSpecificExceptionRule new) equals: MCPSpecificExceptionRule rationale.
+	self assert: (MCPAgentCritiquing rationaleFor: ReNoClassCommentRule new) isNil.
+	self class environment
+		at: #RBLintRule
+		ifPresent: [ :legacyRuleClass | self assert: (MCPAgentCritiquing rationaleFor: legacyRuleClass new) isNil ]
+]
+
+{ #category : 'tests' }
 MCPToolRunCritiquesTest >> testPaginatesIndividualCritiqueHits [
 	"A page is the tool's own size, so what a caller sets is where it starts."
 
@@ -768,7 +801,7 @@ MCPToolRunCritiquesTest >> testSummaryNeverStatesATotalItDidNotCount [
 
 { #category : 'tests' }
 MCPToolRunCritiquesTest >> testTextReadsRuleThenHitsByLine [
-	"A rule reads as its class, whether it is an error, its title, and whether method_rewrite can apply it; its hits follow two spaces in, a method with the line of its stored source and the code there, a class by its name."
+	"A rule reads as its class, whether it is an error, its title, why when it is written for an agent, and whether method_rewrite can apply it; its hits follow two spaces in, a method with the line of its stored source and the code there, a class by its name."
 
 	| lines result tool |
 	self compileFixtureMethodSource: 'joinProbe: first with: second ^ first , ''-'' , second'.
@@ -782,7 +815,8 @@ MCPToolRunCritiquesTest >> testTextReadsRuleThenHitsByLine [
 	lines := ((result at: #content) first at: #text) lines allButFirst.
 	self assert: lines asArray equals: {
 			(String streamContents: [ :stream |
-				 stream << 'MCPStringConcatenationRule: ' << MCPStringConcatenationRule new name << '. method_rewrite can apply it.' ]).
+					 stream << 'MCPStringConcatenationRule: ' << MCPStringConcatenationRule new name << '. '
+					 << MCPStringConcatenationRule rationale << ' method_rewrite can apply it.' ]).
 			(String streamContents: [ :stream |
 				 stream << '  ' << self fixtureClassName << '>>joinProbe:with: line 3: first , ''-'' , second' ]).
 			(String streamContents: [ :stream | stream << 'ReNoClassCommentRule: ' << ReNoClassCommentRule new name ]).
@@ -797,6 +831,13 @@ MCPToolRunCritiquesTest >> testTextReadsRuleThenHitsByLine [
 							 (#title -> 'Do it this way.').
 							 (#fixable -> true) } asDictionary ])
 		equals: (String streamContents: [ :stream | stream lf << 'MCPExampleRule: Do it this way. method_rewrite can apply it.' ]).
+	self
+		assert: (String streamContents: [ :stream |
+					 tool ruleTextOn: stream for: {
+							 (#ruleClass -> 'MCPExampleRule').
+							 (#title -> 'Do it this way').
+							 (#rationale -> 'It says why.') } asDictionary ])
+		equals: (String streamContents: [ :stream | stream lf << 'MCPExampleRule: Do it this way. It says why.' ]).
 	self
 		assert: (String streamContents: [ :stream | tool hitTextOn: stream for: { (#package -> 'Zoo-Animals') } asDictionary ])
 		equals: (String streamContents: [ :stream | stream lf << '  package Zoo-Animals' ])
