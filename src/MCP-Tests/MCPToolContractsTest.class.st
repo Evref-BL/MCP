@@ -894,7 +894,7 @@ MCPToolContractsTest >> testInitializeAdvertisesSupportedPharoVersions [
 	self assert: (metadata includesKey: #'io.github.evref-bl/pharo').
 	pharo := metadata at: #'io.github.evref-bl/pharo'.
 	self assertCollection: pharo keys hasSameElements: #( runtimeVersion supportedMajorVersions ).
-	self assert: (pharo at: #supportedMajorVersions) equals: #( 10 11 12 13 14 15 ).
+	self assert: (pharo at: #supportedMajorVersions) equals: #( 9 10 11 12 13 14 15 ).
 	runtimeVersion := pharo at: #runtimeVersion.
 	self assert: runtimeVersion isString.
 	self denyEmpty: runtimeVersion
@@ -909,7 +909,7 @@ MCPToolContractsTest >> testInitializeResponseSerializesSupportedPharoVersions [
 	self assert: (response includesSubstring: '"result"').
 	self assert: (response includesSubstring: '"_meta"').
 	self assert: (response includesSubstring: '"io.github.evref-bl/pharo"').
-	self assert: (response includesSubstring: '"supportedMajorVersions":[10,11,12,13,14,15]').
+	self assert: (response includesSubstring: '"supportedMajorVersions":[9,10,11,12,13,14,15]').
 	self assert: (response includesSubstring: '"runtimeVersion":"')
 ]
 

@@ -1,6 +1,6 @@
 # MCP for Pharo
 
-[![Pharo](https://img.shields.io/badge/Pharo-10--15-%23aac9ff.svg)](https://github.com/pharo-project/Pharo)
+[![Pharo](https://img.shields.io/badge/Pharo-9--15-%23aac9ff.svg)](https://github.com/pharo-project/Pharo)
 [![CI](https://github.com/Evref-BL/MCP/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/Evref-BL/MCP/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
 [![Coverage Status](https://coveralls.io/repos/github/Evref-BL/MCP/badge.svg?branch=main)](https://coveralls.io/github/Evref-BL/MCP?branch=main)
 

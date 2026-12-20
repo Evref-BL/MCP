@@ -2061,6 +2061,7 @@ MCPToolMethodMutationTest >> testCompileReturnsAllowlistedUnaryAccessingWithoutR
 
 { #category : 'tests' }
 MCPToolMethodMutationTest >> testCompileReturnsAllowlistedUseIsEmptyNotSizeCritique [
+	"The critique names the rule's class, which Pharo 9 calls ReConsistencyCheckRule."
 
 	| selector |
 	selector := #sizeIsZero:.
@@ -2070,7 +2071,7 @@ MCPToolMethodMutationTest >> testCompileReturnsAllowlistedUseIsEmptyNotSizeCriti
 			assertCompileForClass: MCPToolGetMethodTestTarget
 			methodSource: 'sizeIsZero: aCollection ^ aCollection size = 0'
 			protocol: 'tests'
-			returnsSingleCritiqueRuleClass: 'ReUseIsEmptyNotSizeRule'
+			returnsSingleCritiqueRuleClass: ReUseIsEmptyNotSizeRule name
 			titledLike: '#isEmpty' ] ensure: [ self removeSelector: selector from: MCPToolGetMethodTestTarget ]
 ]
 
