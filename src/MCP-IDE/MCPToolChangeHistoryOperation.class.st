@@ -97,6 +97,13 @@ MCPToolChangeHistoryOperation >> description [
 	^ self changeHistoryToolSpec at: #description
 ]
 
+{ #category : 'executing' }
+MCPToolChangeHistoryOperation >> executeWithRequest: request [
+	"An entry applied or reverted can add code to a package the image no longer holds, which Pharo creates again. The history does not record what a repository registers, so the package is in no repository, and the answer says so."
+
+	^ self resultNamingNewPackagesOf: [ super executeWithRequest: request ]
+]
+
 { #category : 'private - results' }
 MCPToolChangeHistoryOperation >> keysStatedInSummary [
 	"The summary already reads 'Applied 3 changes from 5 selected history entries.'"

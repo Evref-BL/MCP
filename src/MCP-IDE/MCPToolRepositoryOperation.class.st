@@ -156,15 +156,6 @@ MCPToolRepositoryOperation >> modifiedPackageNamesSchemaProperty [
 		  itemDescription: 'Package name.'
 ]
 
-{ #category : 'private - results' }
-MCPToolRepositoryOperation >> packageNamesRegisteredIn: aRepository [
-	"A registration whose working copy cannot be read registers nothing this can name."
-
-	^ [ aRepository workingCopy packageNames collect: [ :each | each asString ] ]
-		  on: Error
-		  do: [ #(  ) ]
-]
-
 { #category : 'private - schema' }
 MCPToolRepositoryOperation >> packageNamesSchemaProperty [
 

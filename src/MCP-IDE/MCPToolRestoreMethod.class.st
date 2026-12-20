@@ -133,13 +133,14 @@ MCPToolRestoreMethod >> detailsFor: aSelector in: aBehavior [
 
 { #category : 'executing' }
 MCPToolRestoreMethod >> executeWithRequest: request [
-	"A version is one method's, so a call naming one restores one selector. Each selector is restored on its own."
+	"A version is one method's, so a call naming one restores one selector. Each selector is restored on its own. A restored extension method can recreate its package, which is then in no repository, and the answer says so."
 
 	^ self executeRequest: request do: [
 			  self checkVersionNamesOneMethodIn: request.
 			  self
 				  executeBatchedRequest: request
-				  do: [ :targetRequest | self executeRequest: targetRequest do: [ self restoreWith: targetRequest ] ] ]
+				  do: [ :targetRequest |
+				  self resultNamingNewPackagesOf: [ self executeRequest: targetRequest do: [ self restoreWith: targetRequest ] ] ] ]
 ]
 
 { #category : 'private - restoring' }

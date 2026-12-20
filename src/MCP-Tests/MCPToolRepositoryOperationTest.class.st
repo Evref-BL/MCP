@@ -1025,6 +1025,39 @@ MCPToolRepositoryOperationTest >> testCheckoutBranchLoadsTargetBranchSnapshot [
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testClassCreateSaysNothingOfANewPackageARepositoryRegisters [
+	"A repository may register a package the image lacks, as one its checkout holds that no load brought in. A class_create that makes that package makes one export writes, so it says nothing of a package in no repository."
+
+	| className location newPackageName packageName repositoryName result |
+	repositoryName := 'MCP Registered New Package Test'.
+	packageName := 'MCPToolRepositoryOperationRegisteredNewPackageBase'.
+	newPackageName := 'MCPToolRepositoryOperationRegisteredNewPackage'.
+	className := 'MCPToolRepositoryOperationRegisteredNewPackageClass'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestRegisteredNewPackage'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationRegisteredNewPackageBaseClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					[
+						self
+							createRepositoryNamed: repositoryName
+							location: location
+							subdirectory: 'src'
+							packages: { packageName }.
+						self callToolNamed: 'repository_update' withArguments: {
+								(#repository -> repositoryName).
+								(#addPackages -> { newPackageName }) } asDictionary.
+						self deny: (self packageOrganizer hasPackage: newPackageName).
+						result := self callToolNamed: 'class_create' withArguments: {
+								          (#name -> className).
+								          (#superclass -> 'Object').
+								          (#package -> newPackageName) } asDictionary.
+						self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+						self assert: (self packageOrganizer hasPackage: newPackageName).
+						self assertEmpty: (self warningsFrom: result) ] ensure: [
+							self removeClassNamed: className.
+							self removePackageNamed: newPackageName ] ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testCommitCreatesCommitAndReturnsResult [
 
 	| data location otherFiles packageName repositoryName result |
