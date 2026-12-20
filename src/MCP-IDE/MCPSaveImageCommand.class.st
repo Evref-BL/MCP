@@ -1,5 +1,5 @@
 "
-Saves the image where it is, without quitting, as SessionManager>>snapshot:andQuit: does, and keeps the error of a save that failed rather than report it as Pharo does, which differs by version and loses the image or its listener. Headless, Pharo 10 fails in the process that saves, whose default action quits the image; 11 to 13 request a debugger, which becomes a notification and lets the save return as though it had written the file; from 14 on, the save signals an unhandled error before the startup actions that follow it.
+Saves the image where it is, without quitting, as SessionManager>>snapshot:andQuit: does, and keeps the error of a save that failed rather than report it as Pharo does, which differs by version and loses the image or its listener. Headless, Pharo 9 and 10 fail in the process that saves, whose default action quits the image; 11 to 13 request a debugger, which becomes a notification and lets the save return as though it had written the file; from 14 on, the save signals an unhandled error before the startup actions that follow it.
 
 Those startup actions, which the save defers to its caller, restart the servers it stopped, MCP's listener among them. They run here once the snapshot is over, whether it wrote the file or not.
 "
@@ -55,7 +55,7 @@ MCPSaveImageCommand >> failure [
 
 { #category : 'private' }
 MCPSaveImageCommand >> snapshot [
-	"Write the image to its file, and answer the error of a save that failed, or nil. Pharo 10 answers whether the image is starting and signals its failure; later versions answer the operation, which keeps it."
+	"Write the image to its file, and answer the error of a save that failed, or nil. Pharo 9 and 10 answer whether the image is starting and signal its failure; later versions answer the operation, which keeps it."
 
 	| snapshot |
 	snapshot := [ SessionManager default launchSnapshot: true andQuit: false ]

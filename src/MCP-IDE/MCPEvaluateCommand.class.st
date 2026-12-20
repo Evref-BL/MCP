@@ -282,7 +282,7 @@ MCPEvaluateCommand >> memoryGrowthLimit [
 
 { #category : 'private' }
 MCPEvaluateCommand >> memoryInUse [
-	"The bytes the image's objects take in old space, where whatever code keeps ends up. Every Pharo from 10 to 15 reads them the same way."
+	"The bytes the image's objects take in old space, where whatever code keeps ends up. Every Pharo from 9 to 15 reads them the same way."
 
 	^ Smalltalk vm oldSpace - Smalltalk vm freeOldSpaceSize
 ]

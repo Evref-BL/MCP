@@ -102,7 +102,7 @@ MCPRemoveClassesCommand >> force: aBoolean [
 
 { #category : 'private - facts' }
 MCPRemoveClassesCommand >> forceGoesPast: anException [
-	"Force goes past a refactoring warning, never past an error. Pharo 10 and 11 make their refactoring errors resumable, so whether an exception can be resumed does not tell the two apart."
+	"Force goes past a refactoring warning, never past an error. Pharo 9 to 11 make their refactoring errors resumable, so whether an exception can be resumed does not tell the two apart."
 
 	^ anException isKindOf: RBRefactoringWarning
 ]
