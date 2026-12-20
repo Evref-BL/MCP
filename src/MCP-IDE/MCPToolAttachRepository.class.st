@@ -39,16 +39,28 @@ MCPToolAttachRepository >> mutateWith: request [
 		  executeOperationFor: request
 		  work: [
 				  repository := creation attach.
-				  summary := (self summaryForAttaching: repository) , (self replacementNoteFor: creation replacedRepositories).
-				  packageWarnings := (self registrationWarningsFor: repository withoutPackages: (String streamContents: [ :stream |
-						                       stream << 'Repository ' << repository name
-						                       << ' has no packages; repository_update addPackages adds them.' ]))
+				  summary := (self summaryForAttaching: repository by: creation) , (self replacementNoteFor: creation replacedRepositories).
+				  packageWarnings := (self projectFileWarningsFor: repository by: creation)
+				                     , (self registrationWarningsFor: repository withoutPackages: (String streamContents: [ :stream |
+							                       stream << 'Repository ' << repository name
+							                       << ' has no packages; repository_update addPackages adds them.' ]))
 				                     ,
 				                     (self
 					                      warningsForPackagesNamed: (request stringCollectionArgumentNamed: 'packages')
 					                      inNeitherImageNorCheckoutOf: repository) ]
 		  successResult: [ :warnings |
 		  self successResultText: summary data: (self dataForPackagesOf: repository) warnings: warnings , packageWarnings ]
+]
+
+{ #category : 'private - results' }
+MCPToolAttachRepository >> projectFileWarningsFor: aRepository by: aCreation [
+	"A .project attach could not read leaves the sources at the root, which the caller did not ask for."
+
+	aCreation uncommittedProjectFile = #unread ifFalse: [ ^ #(  ) ].
+	^ { (String streamContents: [ :stream |
+			   stream << 'Repository ' << aRepository name
+			   <<
+			   ' has a .project that does not parse, so its sources are taken to be at its root. Fix the file and attach again, or give subdirectory.' ]) }
 ]
 
 { #category : 'private - results' }
@@ -75,12 +87,15 @@ MCPToolAttachRepository >> requestedContextFor: request [
 ]
 
 { #category : 'private - results' }
-MCPToolAttachRepository >> summaryForAttaching: aRepository [
+MCPToolAttachRepository >> summaryForAttaching: aRepository by: aCreation [
+	"A source directory read from a .project HEAD does not hold is named with where it came from. That file already says what the project says, so no export is to write it."
 
 	^ String streamContents: [ :stream |
 			  stream << 'Attached repository ' << aRepository name << ' at ' << aRepository location fullName << ', '
-			  << (self headPhraseFor: aRepository) << ', ' << (self sourcesPhraseFor: aRepository) << '.'
-			  << (self projectFileNoteFor: aRepository) ]
+			  << (self headPhraseFor: aRepository) << ', ' << (self sourcesPhraseFor: aRepository).
+			  aCreation uncommittedProjectFile = #read
+				  ifTrue: [ stream << ', read from its .project, which is not committed yet.' ]
+				  ifFalse: [ stream << '.' << (self projectFileNoteFor: aRepository) ] ]
 ]
 
 { #category : 'private - specs' }
@@ -97,7 +112,8 @@ MCPToolAttachRepository >> toolSpec [
 			   (self
 				    schemaPropertyNamed: 'subdirectory'
 				    type: 'string'
-				    description: 'Optional source subdirectory for packages managed by this repository.').
+				    description:
+				    'Directory inside the checkout holding the package sources, such as src. Defaults to the one its .project names, committed or not.').
 			   (self
 				    stringArraySchemaNamed: 'packages'
 				    description: 'Package names to manage initially from the attached checkout.'

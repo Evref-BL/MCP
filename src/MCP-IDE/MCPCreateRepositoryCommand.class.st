@@ -3,7 +3,7 @@ Creates or attaches a repository, for repository_create and repository_attach.
 
 execute starts a repository with no history where nothing is yet: Iceberg's creator makes a location that does not exist; a directory that holds no file gets git init; and that directory, like a Git repository with no commit that holds no file, is then registered as attach registers a checkout, with a source directory made for it. Before writing anything it refuses a relative location, a name or location already registered, a package the image lacks, and any other location.
 
-attach registers an existing Git checkout as it is, without writing to it, after the first two refusals and those of a location that does not exist or is no Git root. The registrations of its name that have no checkout, as a load from a remote leaves, do not refuse it: it takes their place, and replacedRepositories names them.
+attach registers an existing Git checkout as it is, without writing to it, after the first two refusals and those of a location that does not exist or is no Git root. The registrations of its name that have no checkout, as a load from a remote leaves, do not refuse it: it takes their place, and replacedRepositories names them. Without a subdirectory, a checkout whose HEAD holds no .project takes its project from the .project it holds, and uncommittedProjectFile says what came of that. A checkout with no commit has the packages its source directory holds.
 
 Each adds the requested packages to the repository and answers it.
 "
@@ -17,7 +17,8 @@ Class {
 		'packageNames',
 		'verb',
 		'locationState',
-		'replacedRepositories'
+		'replacedRepositories',
+		'uncommittedProjectFile'
 	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
@@ -56,6 +57,19 @@ MCPCreateRepositoryCommand >> addFilesIn: aDirectory under: aPrefix to: files ig
 							ifFalse: [ each basename = '.DS_Store' ifFalse: [ files add: path ] ] ] ]
 ]
 
+{ #category : 'private - creating' }
+MCPCreateRepositoryCommand >> addPackagesOfCheckoutWithoutCommit: aRepository [
+	"A checkout with no commit has no HEAD to read its packages from, so register those its source directory holds, read in the format it declares."
+
+	| sourceDirectory |
+	(self checkoutHasNoCommit: aRepository location) ifFalse: [ ^ self ].
+	sourceDirectory := self repositorySourceDirectoryFor: aRepository.
+	sourceDirectory isDirectory ifFalse: [ ^ self ].
+	self withoutLeavingFiletreeMarkerIn: sourceDirectory do: [
+			(self sourceRepositoryFor: aRepository writer: (self sourceWriterClassFor: aRepository))
+				packageDescriptionsFromReadableFileNames do: [ :each | self addPackageNamed: each first to: aRepository ] ]
+]
+
 { #category : 'private' }
 MCPCreateRepositoryCommand >> addRequestedPackagesTo: aRepository [
 
@@ -73,10 +87,13 @@ MCPCreateRepositoryCommand >> attach [
 	self refuseRegisteredNameOrLocation.
 	checkoutLocation := self existingCheckoutLocation.
 	repository := self registerCheckoutAt: checkoutLocation during: [ :each |
-			              subdirectory ifNotNil: [ :value |
-					              self setSubdirectory: value on: each.
-					              "A checkout without .project had no source directory to read its packages from until now."
-					              each workingCopy refreshPackages ].
+			              subdirectory
+				              ifNil: [ self readUncommittedProjectFileOf: each ]
+				              ifNotNil: [ :value | self setSubdirectory: value on: each ].
+			              (subdirectory isNotNil or: [ uncommittedProjectFile = #read ]) ifTrue: [ "A checkout without .project at HEAD had no source directory to read its packages from until now, and its marks were for the packages at its root."
+					              each workingCopy refreshPackages.
+					              self addPackagesOfCheckoutWithoutCommit: each.
+					              each workingCopy forceCalculateDirtyPackages ].
 			              replacedRepositories do: [ :replaced | replaced forget ] ].
 	self addRequestedPackagesTo: repository.
 	^ repository
@@ -231,6 +248,41 @@ MCPCreateRepositoryCommand >> matchingRegisteredRepositories [
 	| locationPath |
 	locationPath := location asFileReference pathString.
 	^ IceRepository repositories select: [ :each | each name asString = name or: [ each mcpLocationString = locationPath ] ]
+]
+
+{ #category : 'private - creating' }
+MCPCreateRepositoryCommand >> readUncommittedProjectFileOf: aRepository [
+	"Iceberg reads the project from HEAD, so a .project not committed yet leaves the project unborn, with its sources at the root. Read the file from the checkout as Iceberg reads it from a commit, keeping every property, so that an export finds it saying what the project says. A file that does not parse to a dictionary is left unread, and uncommittedProjectFile says so."
+
+	| file properties |
+	aRepository project isUnborn ifFalse: [ ^ self ].
+	file := aRepository location asFileReference / '.project'.
+	file exists ifFalse: [ ^ self ].
+	properties := [ file binaryReadStreamDo: [ :stream | STON fromStream: (ZnCharacterReadStream on: stream encoding: 'utf8') ] ]
+		              on: Error
+		              do: [ nil ].
+	(properties isDictionary and: [ (properties at: 'srcDirectory' ifAbsent: [ '' ]) isString ]) ifFalse: [
+		^ uncommittedProjectFile := #unread ].
+	aRepository workingCopy basicSetProject: (IceBasicProject onProperties: properties commitish: aRepository workingCopy).
+	self readUncommittedRepositoryPropertiesOf: aRepository.
+	uncommittedProjectFile := #read
+]
+
+{ #category : 'private - creating' }
+MCPCreateRepositoryCommand >> readUncommittedRepositoryPropertiesOf: aRepository [
+	"Iceberg reads the properties from HEAD's source directory. When HEAD has no .properties there and no .project, it takes the commit for one older than .project and its format for FileTree, as a README a forge commits leaves it. The project read from the checkout is not that old one: a .properties HEAD lacks is read from the checkout, whole, and without one the format is the one Iceberg gives a project it can read."
+
+	| file properties uncommitted |
+	aRepository workingCopy refreshRepositoryProperties.
+	aRepository workingCopy referenceCommit properties isUnborn ifFalse: [ ^ self ].
+	properties := aRepository workingCopy repositoryProperties.
+	file := (self repositorySourceDirectoryFor: aRepository) / IceRepositoryProperties propertiesFileName.
+	uncommitted := [ IceRepositoryProperties readPropertiesFrom: file ]
+		               on: Error
+		               do: [ nil ].
+	uncommitted isDictionary ifFalse: [ uncommitted := Dictionary new ].
+	uncommitted keysAndValuesDo: [ :key :value | properties at: key put: value ].
+	properties fileFormatId: (uncommitted at: #format ifAbsent: [ IceLibgitRepository defaultFileFormat id ])
 ]
 
 { #category : 'private - signaling' }
@@ -405,4 +457,11 @@ MCPCreateRepositoryCommand >> signalPackageNotInImageNamed: aPackageName [
 		details: {
 				(#package -> aPackageName).
 				(#suggestions -> suggestions) } asDictionary
+]
+
+{ #category : 'accessing' }
+MCPCreateRepositoryCommand >> uncommittedProjectFile [
+	"What attach, given no subdirectory, did with the .project of a checkout whose HEAD holds none: #read when it took the project from it, #unread when the file did not parse. nil otherwise."
+
+	^ uncommittedProjectFile
 ]
