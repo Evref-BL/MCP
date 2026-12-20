@@ -32,27 +32,17 @@ MCPToolRunTestsTest >> commandResultForClasses: classNames timeoutMilliseconds: 
 MCPToolRunTestsTest >> createTestClassNamed: aClassName traits: aTraitCompositionOrNil [
 	"A subclass of TestCase in the generated package, using aTraitCompositionOrNil when there is one."
 
-	^ self withoutEpiceaDuring: [
-			  | builder |
-			  self packageOrganizer ensurePackage: self generatedPackageName.
-			  builder := TestCase << aClassName asSymbol.
-			  aTraitCompositionOrNil ifNotNil: [ builder traits: aTraitCompositionOrNil ].
-			  builder package: self generatedPackageName.
-			  builder tag: self generatedTagName.
-			  builder install ]
+	self createClassNamed: aClassName superclassName: 'TestCase' slots: #(  ) classSlots: #(  ).
+	aTraitCompositionOrNil ifNotNil: [
+		self withoutEpiceaDuring: [ (self classNamed: aClassName) setTraitComposition: aTraitCompositionOrNil ] ].
+	^ self classNamed: aClassName
 ]
 
 { #category : 'private - fixtures' }
 MCPToolRunTestsTest >> createTraitNamed: aTraitName [
 	"A trait in the generated package."
 
-	^ self withoutEpiceaDuring: [
-			  | builder |
-			  self packageOrganizer ensurePackage: self generatedPackageName.
-			  builder := Trait << aTraitName asSymbol.
-			  builder package: self generatedPackageName.
-			  builder tag: self generatedTagName.
-			  builder install ]
+	^ self createTraitNamed: aTraitName slots: #(  )
 ]
 
 { #category : 'private - running' }

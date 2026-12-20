@@ -25,12 +25,10 @@ MCPCompiledMethodInfoTest >> createTargetClass [
 	"The target is a committed fixture; this only rebuilds it where it belongs if something removed it."
 
 	self hasTargetClass ifTrue: [ ^ self ].
-	self withoutEpiceaDuring: [
-			| builder |
-			builder := Object << self targetClassName asSymbol.
-			builder package: 'MCP-Tests-Resources'.
-			builder slots: #(  ).
-			builder install ]
+	self buildClassWith: ((self classCreationNamed: self targetClassName superclassName: 'Object')
+			 packageName: 'MCP-Tests-Resources';
+			 tag: nil;
+			 yourself)
 ]
 
 { #category : 'private' }

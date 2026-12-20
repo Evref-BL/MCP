@@ -301,7 +301,7 @@ MCPSocketSafeZnServer >> unreadableRequestErrorFor: anException [
 					         code: -32000
 					         message:
 					         ('Request Entity Too Large: a request body may hold at most {1} bytes.' format:
-						          { (ZnCurrentOptions at: #maximumEntitySize) }) ]
+						          { self maximumEntitySize }) ]
 		         ifFalse: [
 				         JRPCErrorObject code: -32700 message: ((ZnCharacterEncodingError handles: anException)
 						          ifTrue: [ 'Parse error: the body is not UTF-8.' ]

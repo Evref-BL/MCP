@@ -14,6 +14,15 @@ MCPTestCase class >> isAbstract [
 	^ self = MCPTestCase or: [ super isAbstract ]
 ]
 
+{ #category : 'private - classes' }
+MCPTestCase >> buildClassWith: aCreateClassCommand [
+	"Defines the class, or redefines it, with the builder class_create uses on this version of Pharo, without refusing a class that exists as class_create does. Slots are given as class_create takes them: a name, or a definition such as 'count => InitializedSlot default: 5'."
+
+	^ self withoutEpiceaDuring: [
+			  self packageOrganizer ensurePackage: aCreateClassCommand packageName.
+			  aCreateClassCommand buildClass ]
+]
+
 { #category : 'support' }
 MCPTestCase >> builtInGroupNames [
 
@@ -54,6 +63,18 @@ MCPTestCase >> capture: aBlock [
 ]
 
 { #category : 'private - classes' }
+MCPTestCase >> classCreationNamed: aClassName superclassName: aSuperclassName [
+	"The class_create command that defines the class in the generated package, under the generated tag."
+
+	^ MCPCreateClassCommand new
+		  className: aClassName;
+		  superclassName: aSuperclassName;
+		  packageName: self generatedPackageName;
+		  tag: self generatedTagName;
+		  yourself
+]
+
+{ #category : 'private - classes' }
 MCPTestCase >> classNamed: aClassName [
 
 	^ self class environment at: aClassName asSymbol
@@ -83,16 +104,18 @@ MCPTestCase >> compilerReportsReadOnlyAssignmentsAsSyntaxErrors [
 { #category : 'private - classes' }
 MCPTestCase >> createClassNamed: aClassName superclassName: aSuperclassName slots: someSlots classSlots: someClassSlots [
 
-	^ self withoutEpiceaDuring: [
-			  | builder superclass |
-			  superclass := self classNamed: aSuperclassName.
-			  self packageOrganizer ensurePackage: self generatedPackageName.
-			  builder := superclass << aClassName asSymbol.
-			  builder package: self generatedPackageName.
-			  builder tag: self generatedTagName.
-			  builder slots: someSlots.
-			  builder classSlots: someClassSlots.
-			  builder install ]
+	^ self buildClassWith: ((self classCreationNamed: aClassName superclassName: aSuperclassName)
+			   slots: someSlots;
+			   classSlots: someClassSlots;
+			   yourself)
+]
+
+{ #category : 'private - classes' }
+MCPTestCase >> createClassNamed: aClassName superclassName: aSuperclassName traits: someTraitNames [
+
+	^ self buildClassWith: ((self classCreationNamed: aClassName superclassName: aSuperclassName)
+			   traits: someTraitNames;
+			   yourself)
 ]
 
 { #category : 'private - packages' }
@@ -110,6 +133,14 @@ MCPTestCase >> createGeneratedPackageManifestWithNarrowFormatter [
 				compile: 'formatter ^ EFFormatter new installNewContext: (EFContext new maxLineLength: 20)'
 				classified: 'formatting' ].
 	^ manifest
+]
+
+{ #category : 'private - classes' }
+MCPTestCase >> createTraitNamed: aTraitName slots: someSlots [
+
+	^ self buildClassWith: ((self classCreationNamed: aTraitName superclassName: 'Trait')
+			   slots: someSlots;
+			   yourself)
 ]
 
 { #category : 'private - methods' }
@@ -277,7 +308,7 @@ MCPTestCase >> removeSelector: aSelector from: aBehavior [
 
 { #category : 'private - classes' }
 MCPTestCase >> restoreClassNamed: originalName renamedTo: renamedName [
-	"A fixture class a test renamed gets its name back, and a copy a failed test left under the new name beside it goes. So does either name a method or a rename, the restoring one included, left in Undeclared, so that every run starts as the first. The fixture and every reference to it are in the fixtures' package, so the rename reads that package rather than the whole image."
+	"A fixture class a test renamed gets its name back, and a copy a failed test left under the new name beside it goes. So does either name a method or a rename, the restoring one included, left in Undeclared, so that every run starts as the first. The fixture and every reference to it are in the fixtures' package, so the rename reads that package rather than the whole image. The refactoring is given the name of the class, which it takes on every Pharo."
 
 	| globals original renamed |
 	globals := self class environment.
@@ -286,10 +317,10 @@ MCPTestCase >> restoreClassNamed: originalName renamedTo: renamedName [
 	self withoutEpiceaDuring: [
 			((globals includesKey: original) and: [ globals includesKey: renamed ]) ifTrue: [ (globals at: renamed) removeFromSystem ].
 			((globals includesKey: renamed) and: [ (globals includesKey: original) not ]) ifTrue: [
-					(ReRenameClassRefactoring
-						 model: (RBNamespace onEnvironment: (RBBrowserEnvironment new forPackageNames: #( 'MCP-Tests-Resources' )))
-						 rename: renamedName
-						 to: originalName) execute ] ].
+					(ReRenameClassRefactoring new
+						 model: (RBNamespace onEnvironment: (RBBrowserEnvironment new forPackageNames: #( 'MCP-Tests-Resources' )));
+						 className: renamedName newName: originalName;
+						 yourself) execute ] ].
 	{
 		original.
 		renamed } do: [ :each | Undeclared removeKey: each ifAbsent: [ nil ] ]
