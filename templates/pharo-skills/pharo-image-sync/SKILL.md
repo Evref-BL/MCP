@@ -45,7 +45,8 @@ commits or exports, so the checkout stays clean while the image holds changes.
    anything.
 3. `repository_export` writes the repository's packages from the image, in
    the checkout's format, and names the files that changed and anything
-   else left uncommitted. It stages and commits nothing. It writes only the
+   else left uncommitted, which it counts instead before the branch's first
+   commit. It stages and commits nothing. It writes only the
    packages the repository registers. Add a package you created to the
    repository with `repository_update addPackages`, then declare it in the
    baseline.

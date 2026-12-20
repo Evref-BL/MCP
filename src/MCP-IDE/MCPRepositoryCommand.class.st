@@ -247,14 +247,17 @@ MCPRepositoryCommand >> referenceCommitLagsHeadIn: aRepository [
 
 { #category : 'iceberg state' }
 MCPRepositoryCommand >> referenceLagOf: aRepository [
-	"Says that the image refers to a commit HEAD no longer is, and what makes them one again, depending on which holds the other's changes."
+	"Says that the image refers to a commit HEAD no longer is, or to none, when the first commit was made with git, and what makes them one again, depending on which holds the other's changes."
 
 	| headId referenceId |
 	referenceId := MCPIcebergCommitInfo idStringFrom: (self referenceCommitFor: aRepository).
 	headId := MCPIcebergCommitInfo idStringFrom: aRepository headCommit.
 	^ String streamContents: [ :stream |
-			  stream << 'The image refers to commit ' << (referenceId first: (7 min: referenceId size)) << ' of repository '
-			  << aRepository name << ', but HEAD is ' << (headId first: (7 min: headId size))
+			  stream << 'The image refers to '.
+			  referenceId
+				  ifEmpty: [ stream << 'no commit' ]
+				  ifNotEmpty: [ stream << 'commit ' << (referenceId first: (7 min: referenceId size)) ].
+			  stream << ' of repository ' << aRepository name << ', but HEAD is ' << (headId first: (7 min: headId size))
 			  <<
 			  ': git moved the checkout outside the image. When the image already holds what HEAD holds, as after committing its export with git, repository_head_adopt makes HEAD the commit it refers to; when HEAD brought changes the image lacks, as after a pull, repository_reload loads them.' ]
 ]

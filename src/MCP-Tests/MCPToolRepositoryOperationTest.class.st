@@ -2002,6 +2002,49 @@ MCPToolRepositoryOperationTest >> testExportAndReloadUseTheFormatTheCheckoutDecl
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportBeforeTheFirstCommitCountsTheOtherFiles [
+	"Before the first commit, git sees every file of the checkout: what earlier exports wrote and what was written by hand. The answer counts those export did not write this time rather than naming them, and once a commit holds them it names what changed since."
+
+	| className data location packageName repositoryName result |
+	repositoryName := 'MCP Export Before First Commit Test'.
+	packageName := 'MCPToolRepositoryOperationFirstCommitPackage'.
+	className := 'MCPToolRepositoryOperationFirstCommitClass'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestExportFirstCommit'.
+	self withExportPackageNamed: packageName className: className do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self
+						createRepositoryNamed: repositoryName
+						location: location
+						subdirectory: 'src'
+						packages: { packageName }.
+					self exportRepositoryNamed: repositoryName.
+					self write: '# Zoo' to: location / 'README.md'.
+					(self classNamed: className) compile: 'probe ^ 1' classified: 'probing'.
+					result := self exportRepositoryNamed: repositoryName.
+					data := self dataFrom: result.
+					self
+						assert: (self summaryFrom: result)
+						equals:
+							('Exported repository {1}: wrote {2}, not committed yet. The branch has no commit yet, so git counts {3} other files as uncommitted.'
+								 format: {
+										 repositoryName.
+										 packageName.
+										 ((self filePathsIn: location) size - 1) }).
+					self deny: (data includesKey: #alsoUncommitted).
+					self assert: (data at: #alsoUncommittedCount) equals: (self filePathsIn: location) size - 1.
+					self commitRepositoryNamed: repositoryName message: 'Write the package'.
+					self write: '# Zoo again' to: location / 'README.md'.
+					(self classNamed: className) compile: 'probe ^ 2' classified: 'probing'.
+					result := self exportRepositoryNamed: repositoryName.
+					data := self dataFrom: result.
+					self assert: (self summaryFrom: result) equals: ('Exported repository {1}: wrote {2}, not committed yet.' format: {
+								 repositoryName.
+								 packageName }).
+					self assert: (data at: #alsoUncommitted) asArray equals: #( 'README.md' ).
+					self deny: (data includesKey: #alsoUncommittedCount) ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testExportDoesNotNameAMarkedButUnchangedPackage [
 	"Iceberg marks a package on any change, a method compiled and removed again included. A mark is not a difference: export names what it wrote."
 
@@ -2288,9 +2331,9 @@ MCPToolRepositoryOperationTest >> testExportNamesTheFilesItWrote [
 
 { #category : 'tests' }
 MCPToolRepositoryOperationTest >> testExportOfAnUnchangedRepositoryWritesNothing [
-	"Writing what the files already hold changes no byte, so the second export names nothing it wrote, and what the first wrote is left uncommitted, file by file."
+	"Writing what the files already hold changes no byte, so the second export names nothing it wrote. The branch has no commit yet, so what the first wrote is left uncommitted with every other file, and the answer counts them."
 
-	| data location packageName repositoryName result |
+	| data location packageName repositoryName result uncommittedCount |
 	repositoryName := 'MCP Export Unchanged Test'.
 	packageName := 'MCPToolRepositoryOperationUnchangedPackage'.
 	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestExportUnchanged'.
@@ -2304,14 +2347,16 @@ MCPToolRepositoryOperationTest >> testExportOfAnUnchangedRepositoryWritesNothing
 					self exportRepositoryNamed: repositoryName.
 					result := self exportRepositoryNamed: repositoryName.
 					data := self dataFrom: result.
+					uncommittedCount := (self filePathsIn: location) size.
 					self
 						assert: (self summaryFrom: result)
-						equals: ('Exported repository {1}: nothing to write, its files already hold what the image has.' format: { repositoryName }).
-					self deny: (data includesKey: #written).
-					self deny: (data includesKey: #packages).
-					self assert:
-						((data at: #alsoUncommitted) includes: ('src/{1}/MCPToolRepositoryOperationUnchangedClass.class.st' format: { packageName })).
-					self assert: (data at: #alsoUncommitted) asArray equals: (self filePathsIn: location) ] ]
+						equals:
+							('Exported repository {1}: nothing to write, its files already hold what the image has. The branch has no commit yet, so git counts its {2} files as uncommitted.'
+								 format: {
+										 repositoryName.
+										 uncommittedCount }).
+					self assertCollection: data keys hasSameElements: #( alsoUncommittedCount ).
+					self assert: (data at: #alsoUncommittedCount) equals: uncommittedCount ] ]
 ]
 
 { #category : 'tests' }
@@ -2548,6 +2593,30 @@ MCPToolRepositoryOperationTest >> testExportWarnsOfARegisteredPackageNotInTheIma
 							'src/.properties'.
 							('src/{1}/' format: { packageName }) }.
 					self assert: (data at: #packages) asArray equals: { packageName } ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportWarnsWhenGitMadeTheFirstCommit [
+	"An agent may export before the first commit, then make that commit with git. The image still refers to no commit, and the warning says so rather than naming a commit with no id."
+
+	| location packageName repositoryName result warning |
+	repositoryName := 'MCP Export First Commit By Git Test'.
+	packageName := 'MCPToolRepositoryOperationFirstCommitByGitPackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestExportFirstCommitByGit'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationFirstCommitByGitClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self
+						createRepositoryNamed: repositoryName
+						location: location
+						subdirectory: 'src'
+						packages: { packageName }.
+					self exportRepositoryNamed: repositoryName.
+					self commitAllIn: location message: 'Write the package with git'.
+					result := self exportRepositoryNamed: repositoryName.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					warning := (self warningsFrom: result) detect: [ :each | each includesSubstring: 'git moved the checkout outside the image' ].
+					self assert:
+						(warning beginsWith: ('The image refers to no commit of repository {1}, but HEAD is ' format: { repositoryName })) ] ]
 ]
 
 { #category : 'tests' }
