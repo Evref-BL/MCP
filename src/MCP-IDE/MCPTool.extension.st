@@ -116,6 +116,12 @@ MCPTool >> lineNumberAt: aPosition in: aString [
 ]
 
 { #category : '*MCP-IDE' }
+MCPTool >> loadedPackageNames [
+
+	^ self packageOrganizer packages collect: [ :each | each name asString ] as: Set
+]
+
+{ #category : '*MCP-IDE' }
 MCPTool >> methodSearchScopeSchemaProperties [
 	"What a scope selects when the entities are methods: the classes to look in, and which of their sides. side lives here rather than beside scope, so one object answers what this operates on."
 
@@ -130,6 +136,15 @@ MCPTool >> methodSearchScopeSchemaProperties [
 MCPTool >> methodSearchScopeSchemaProperty [
 
 	^ self searchScopeSchemaPropertyWith: self methodSearchScopeSchemaProperties
+]
+
+{ #category : '*MCP-IDE' }
+MCPTool >> packageNamesRegisteredIn: aRepository [
+	"A registration whose working copy cannot be read registers nothing this can name."
+
+	^ [ aRepository workingCopy packageNames collect: [ :each | each asString ] ]
+		  on: Error
+		  do: [ #(  ) ]
 ]
 
 { #category : '*MCP-IDE' }
@@ -154,6 +169,29 @@ MCPTool >> readOnlyAssignmentNodesFrom: anError [
 	ast ifNil: [ ^ #(  ) ].
 	^ ast assignmentNodes select: [ :each |
 		  each variable variable ifNil: [ false ] ifNotNil: [ :variable | variable isWritable not ] ]
+]
+
+{ #category : '*MCP-IDE' }
+MCPTool >> result: aResult addingWarnings: someWarnings [
+	"aResult, saying after its own warnings what someWarnings say."
+
+	| structuredContent |
+	someWarnings ifEmpty: [ ^ aResult ].
+	structuredContent := aResult structuredContent copy.
+	structuredContent at: #warnings put: (structuredContent at: #warnings ifAbsent: [ #(  ) ]) , someWarnings asArray.
+	^ aResult
+		  content: { (self textContent: (self contentTextForStructuredContent: structuredContent)) };
+		  structuredContent: structuredContent;
+		  yourself
+]
+
+{ #category : '*MCP-IDE' }
+MCPTool >> resultNamingNewPackagesOf: aBlock [
+	"The result aBlock answers, success or error, with a warning for each package it created that no registered repository registers. Export writes only the packages a repository registers, and Iceberg never registers a package the image creates."
+
+	| packageNamesBefore |
+	packageNamesBefore := self loadedPackageNames.
+	^ self result: aBlock value addingWarnings: (self warningsForPackagesCreatedSince: packageNamesBefore)
 ]
 
 { #category : '*MCP-IDE' }
@@ -278,4 +316,18 @@ MCPTool >> unimplementedSendRuleNames [
 
 	^ #( #ReSentNotImplementedRule #ReSelfSentNotImplementedRule #ReSendsUnknownMessageToGlobalRule
 	     #ReSentButNotUnderstoodBySuperRule )
+]
+
+{ #category : '*MCP-IDE' }
+MCPTool >> warningsForPackagesCreatedSince: packageNamesBefore [
+	"One warning for each package the image holds now and did not hold before, that no registered repository registers."
+
+	| created registered |
+	created := self loadedPackageNames reject: [ :each | packageNamesBefore includes: each ].
+	created ifEmpty: [ ^ #(  ) ].
+	registered := Set new.
+	IceRepository repositories do: [ :each | registered addAll: (self packageNamesRegisteredIn: each) ].
+	^ (created reject: [ :each | registered includes: each ]) asArray sort collect: [ :each |
+			  'Package {1} is new and in no repository, so no export writes it. repository_update addPackages adds it to a repository.'
+				  format: { each } ]
 ]

@@ -112,6 +112,13 @@ MCPToolRestoreLostChanges >> elementNamesOf: request [
 	^ names
 ]
 
+{ #category : 'executing' }
+MCPToolRestoreLostChanges >> executeWithRequest: request [
+	"A restored change can add code to a package the image lost with it, which Pharo creates again. The history does not record what a repository registers, so the package is in no repository, and the answer says so."
+
+	^ self resultNamingNewPackagesOf: [ super executeWithRequest: request ]
+]
+
 { #category : 'private - results' }
 MCPToolRestoreLostChanges >> forceableConflictReason [
 

@@ -45,7 +45,10 @@ commits or exports, so the checkout stays clean while the image holds changes.
    anything.
 3. `repository_export` writes the repository's packages from the image, in
    the checkout's format, and names the files that changed and anything
-   else left uncommitted. It stages and commits nothing.
+   else left uncommitted. It stages and commits nothing. It writes only the
+   packages the repository registers. Add a package you created to the
+   repository with `repository_update addPackages`, then declare it in the
+   baseline.
 4. Read what it wrote with `git diff`. Export writes what the image holds,
    which includes anything loaded into it that you did not put there.
 5. Commit with `repository_commit`, or with git and then

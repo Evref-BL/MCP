@@ -114,6 +114,14 @@ MCPToolAPITestCase >> inputPropertyNamesFor: aTool [
 	^ aTool inputSchema properties collect: [ :each | each name ]
 ]
 
+{ #category : 'private' }
+MCPToolAPITestCase >> newPackageWarningFor: aPackageName [
+	"What a mutating tool says of a package it created that no repository registers."
+
+	^ 'Package {1} is new and in no repository, so no export writes it. repository_update addPackages adds it to a repository.'
+		  format: { aPackageName }
+]
+
 { #category : 'private - fixtures' }
 MCPToolAPITestCase >> packageSearchFixtureEntries [
 	"What package_search's project filter keeps of the fixture project's packages."
