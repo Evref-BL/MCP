@@ -1,5 +1,5 @@
 "
-A user's choice of tools, which changes MCP's defaults: the tools it removes, which servers that discover their tools leave out of the catalog, the tools it advertises, which servers show in tools/list though their default is to be discovered, and those it unadvertises, which servers leave to discovery though their default is to be listed. It changes the defaults only, so a server keeps the tools its code chose: those it adds or names by their class, and what it advertises.
+A user's choice of tools, which changes MCP's defaults: the tools it removes, which servers that discover their tools leave out of the catalog, the tools it advertises, which servers show in tools/list though their default is to be discovered, and those it unadvertises, which servers leave to discovery though their default is to be listed. It changes the defaults only, so a server keeps what its code chose: the tools it adds or gives as a class or an instance, and the advertising it sets.
 
 Read from tools.json in MCP's folder of the user's configuration (MCPUserSettings), as
 { ""remove"": [ ""evaluate"" ], ""advertise"": [ ""test_coverage_run"" ], ""unadvertise"": [ ""critique_run"" ] }

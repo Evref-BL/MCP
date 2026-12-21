@@ -185,7 +185,9 @@ MCPRegistry >> rediscoverClassesIfChanged [
 	appeared := discovered difference: discoveredClasses.
 	entries keys
 		select: [ :each | (vanished includes: (entries at: each) class) and: [ (self isKeptByHand: each) not ] ]
-		thenDo: [ :each | entries removeKey: each ].
+		thenDo: [ :each |
+			entries removeKey: each.
+			self keysChosenByHand remove: each ifAbsent: [  ] ].
 	(self entriesFrom: appeared) do: [ :entry |
 			| key |
 			key := self keyFor: entry.
@@ -225,9 +227,9 @@ MCPRegistry >> removeKey: aKey [
 MCPRegistry >> reset [
 
 	discoversClasses := true.
+	keysChosenByHand := Set new.
 	discoveredClasses := self classesToRegister.
 	entries := OrderedDictionary new.
-	keysChosenByHand := Set new.
 	(self entriesFrom: discoveredClasses) do: [ :each | entries at: (self keyFor: each) put: each ].
 	self noteChanged
 ]

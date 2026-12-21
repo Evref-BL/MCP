@@ -104,13 +104,20 @@ MCPToolRegistryTest >> testARediscoveryThatFailedPartwayIsTriedAgain [
 
 { #category : 'tests' }
 MCPToolRegistryTest >> testAToolChosenByHandGoesWithItsClass [
-	"Discovery keeps a tool the code chose though it no longer takes its class in, but not once the class is gone."
+	"Discovery keeps a tool the code chose though it no longer takes its class in, or though the user's choice removes it, but not once the class is gone."
 
 	| registry |
 	self createProbeToolClass.
 	registry := MCPToolRegistry default.
 	registry removeTool: self probeToolName.
 	registry addTool: (self class environment at: self probeToolClassName) new.
+	self assert: (registry includesToolNamed: self probeToolName).
+	self removeProbeToolClass.
+	self deny: (registry includesToolNamed: self probeToolName).
+	self createProbeToolClass.
+	registry := MCPToolRegistry default.
+	registry advertiseTool: (self class environment at: self probeToolClassName).
+	registry toolChoice: (MCPToolChoice advertise: #(  ) unadvertise: #(  ) remove: #( '*' )).
 	self assert: (registry includesToolNamed: self probeToolName).
 	self removeProbeToolClass.
 	self deny: (registry includesToolNamed: self probeToolName)

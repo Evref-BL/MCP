@@ -124,11 +124,13 @@ MCPToolRegistry >> advertisedToolsDictionary [
 
 { #category : 'discovery' }
 MCPToolRegistry >> classesToRegister [
-	"Every tool that registers itself, but those the user's choice removes. A tool the code chose stays all the same (isKeptByHand:)."
+	"Every tool that registers itself, but those the user's choice removes and the code did not choose. A tool the code chose stays discovered, so that it goes when its class does."
 
-	| choice |
+	| choice chosen |
 	choice := self toolChoice.
-	^ super classesToRegister reject: [ :each | choice removesToolNamed: each toolName ]
+	chosen := self keysChosenByHand.
+	^ super classesToRegister reject: [ :each |
+		  (choice removesToolNamed: each toolName) and: [ (chosen includes: each toolName) not ] ]
 ]
 
 { #category : 'tools' }
