@@ -1,18 +1,17 @@
 "
 Instance-scoped catalog of MCP tools.
 
-Two words, consistently. A *registered* tool is in the catalog and reachable through tool_search, tool_get and tool_call. An *advertised* tool is also in tools/list. advertisedToolNames carries that choice in three states: nil leaves it to the defaults, #all advertises everything, and a set of names advertises exactly those. The defaults are each tool's own default exposure, as the user's toolChoice moves them, except for a client that searches its tools itself, which is shown every tool but the catalog's own (searchesToolsItself:).
+Two words, consistently. A *registered* tool is in the catalog and reachable through tool_search, tool_get and tool_call. An *advertised* tool is also in tools/list. advertisedToolNames carries that choice in three states: nil leaves it to the defaults, #all advertises everything, and a set of names advertises exactly those. The defaults are each tool's own default exposure, as the user's choice (an MCPToolChoice) moves them, except for a client that searches its tools itself, which is shown every tool but the catalog's own (searchesToolsItself:).
 
 The defaults therefore depend on who asks. MCP keeps no session, so the client is the one a modern request's _meta names, else the last to initialize, which the server notes here as initializedClient.
 
-Holding, discovery and rediscovery come from MCPRegistry. What lives here is the advertising split, which the other registries have no equivalent of, the tools the user's toolChoice removes from discovery (classesToRegister), and the ranking tool_search uses.
+Holding, discovery and rediscovery come from MCPRegistry, and so does the tools the user's choice removes from discovery. What lives here is the advertising split, which the other registries have no equivalent of, and the ranking tool_search uses.
 "
 Class {
 	#name : 'MCPToolRegistry',
 	#superclass : 'MCPRegistry',
 	#instVars : [
 		'advertisedToolNames',
-		'toolChoice',
 		'initializedClient'
 	],
 	#category : 'MCP-Registries',
@@ -122,17 +121,6 @@ MCPToolRegistry >> advertisedToolsDictionary [
 	^ dictionary
 ]
 
-{ #category : 'discovery' }
-MCPToolRegistry >> classesToRegister [
-	"Every tool that registers itself, but those the user's choice removes and the code did not choose. A tool the code chose stays discovered, so that it goes when its class does."
-
-	| choice chosen |
-	choice := self toolChoice.
-	chosen := self keysChosenByHand.
-	^ super classesToRegister reject: [ :each |
-		  (choice removesToolNamed: each toolName) and: [ (chosen includes: each toolName) not ] ]
-]
-
 { #category : 'tools' }
 MCPToolRegistry >> contractForTool: aTool [
 
@@ -239,8 +227,7 @@ MCPToolRegistry >> isTool: aTool rankedBefore: anotherTool [
 { #category : 'advertising' }
 MCPToolRegistry >> isToolAdvertised: aTool [
 
-	advertisedToolNames ifNil: [
-		^ self toolChoice advertisesToolNamed: aTool name byDefault: (self isToolAdvertisedByDefault: aTool) ].
+	advertisedToolNames ifNil: [ ^ self choice advertisesToolNamed: aTool name byDefault: (self isToolAdvertisedByDefault: aTool) ].
 	advertisedToolNames = #all ifTrue: [ ^ true ].
 	^ advertisedToolNames includes: aTool name
 ]
@@ -266,6 +253,12 @@ MCPToolRegistry >> keyFor: aTool [
 	^ aTool name
 ]
 
+{ #category : 'discovery' }
+MCPToolRegistry >> keyForClass: aClass [
+
+	^ aClass toolName
+]
+
 { #category : 'tools' }
 MCPToolRegistry >> listingsOf: someTools [
 	"What tools/list says of each of someTools. A tool that cannot say what it takes is left out, so that the list still names every other tool."
@@ -273,6 +266,12 @@ MCPToolRegistry >> listingsOf: someTools [
 	^ someTools
 		  collect: [ :each | self read: [ :tool | tool asJRPCJSON ] of: each ifUnreadable: [ nil ] ]
 		  thenReject: [ :each | each isNil ]
+]
+
+{ #category : 'user choice' }
+MCPToolRegistry >> noChoice [
+
+	^ MCPToolChoice none
 ]
 
 { #category : 'tools' }
@@ -394,20 +393,6 @@ MCPToolRegistry >> singularSearchTermFor: aTerm [
 	(term endsWith: 'ses') ifTrue: [ ^ term allButLast: 2 ].
 	((term endsWith: 's') and: [ (term endsWith: 'ss') not ]) ifTrue: [ ^ term allButLast ].
 	^ term
-]
-
-{ #category : 'advertising' }
-MCPToolRegistry >> toolChoice [
-	"The user's choice of tools: those discovery leaves out of the catalog, and those it moves across their default exposure while advertising is left to the defaults."
-
-	^ toolChoice ifNil: [ MCPToolChoice none ]
-]
-
-{ #category : 'advertising' }
-MCPToolRegistry >> toolChoice: aToolChoice [
-
-	toolChoice := aToolChoice.
-	self noteChanged
 ]
 
 { #category : 'tools' }

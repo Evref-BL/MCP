@@ -117,7 +117,7 @@ MCPToolRegistryTest >> testAToolChosenByHandGoesWithItsClass [
 	self createProbeToolClass.
 	registry := MCPToolRegistry default.
 	registry advertiseTool: (self class environment at: self probeToolClassName).
-	registry toolChoice: (MCPToolChoice advertise: #(  ) unadvertise: #(  ) remove: #( '*' )).
+	registry choice: (MCPToolChoice advertise: #(  ) unadvertise: #(  ) remove: #( '*' )).
 	self assert: (registry includesToolNamed: self probeToolName).
 	self removeProbeToolClass.
 	self deny: (registry includesToolNamed: self probeToolName)

@@ -109,9 +109,10 @@ method_get
 ```
 
 The specialized tools are found with the host's tool search, or `tool_search`.
-Which tools `tools/list` shows, and which tools a server has at all, can be
-changed for every image you run, in `~/.config/pharo-mcp/tools.json`: see
-[Shaping the server's surface](building-on-mcp.md#shaping-the-servers-surface).
+Which tools `tools/list` shows, and which tools, prompts and resources a
+server has at all, can be changed for every image you run, in
+`~/.config/pharo-mcp/config.json`: see
+[Configuring every server](configuration.md).
 
 Before mutation, inspect the target and use a copied or disposable image.
 Prefer dedicated tools such as `class_create`, `method_compile`, refactoring

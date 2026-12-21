@@ -9,6 +9,52 @@ Class {
 }
 
 { #category : 'tests' }
+MCPResourceTest >> testAFileResourceReadsItsFileAtEachRead [
+	"So that an edit shows at once. A file that is missing is a resource not found, though the resource is listed: the file may come later."
+
+	| directory file resource server |
+	directory := FileLocator temp asFileReference / ('mcp-file-resource-' , UUID new asString).
+	directory ensureCreateDirectory.
+	file := directory / 'conventions.md'.
+	[
+		resource := (MCPFileResource uri: file asZnUrl printString)
+			            mimeType: 'text/markdown';
+			            yourself.
+		server := self mcpWithoutObservabilityExport.
+		server onlyResources: { resource }.
+		self
+			assert: ((server rpcResourcesList at: #resources) collect: [ :each | each at: #name ] as: Array)
+			equals: #( 'conventions.md' ).
+		self should: [ server rpcResourceRead: resource uri ] raise: MCPResourceNotFound.
+		file writeStreamDo: [ :stream | stream nextPutAll: 'First.' ].
+		self assert: (((server rpcResourceRead: resource uri) at: #contents) first at: #text) equals: 'First.'.
+		file ensureDelete.
+		file writeStreamDo: [ :stream | stream nextPutAll: 'Second.' ].
+		self assert: (((server rpcResourceRead: resource uri) at: #contents) first at: #text) equals: 'Second.'.
+		self assert: (((server rpcResourceRead: resource uri) at: #contents) first at: #mimeType) equals: 'text/markdown' ] ensure: [
+		directory ensureDeleteAll ]
+]
+
+{ #category : 'tests' }
+MCPResourceTest >> testATextResourceAnswersItsText [
+	"Its name is its URI unless it is given one, and nothing it was not given is sent."
+
+	| resource |
+	resource := MCPTextResource uri: 'notes://team' text: 'Agreed.'.
+	self assert: resource asJRPCJSON equals: {
+			(#uri -> 'notes://team').
+			(#name -> 'notes://team') } asDictionary.
+	self assert: (resource readContents collect: [ :each | each asJRPCJSON ]) equals: { {
+			(#uri -> 'notes://team').
+			(#text -> 'Agreed.') } asDictionary }.
+	resource
+		name: 'team';
+		mimeType: 'text/plain'.
+	self assert: (resource asJRPCJSON at: #name) equals: 'team'.
+	self assert: (resource readContents first asJRPCJSON at: #mimeType) equals: 'text/plain'
+]
+
+{ #category : 'tests' }
 MCPResourceTest >> testCapabilitiesLeaveOutResourcesWhenThereAreNone [
 	"A capability for an empty catalog promises methods that would answer nothing."
 

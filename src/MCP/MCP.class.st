@@ -10,8 +10,10 @@ Two words govern the tool surface. A *registered* tool is in the catalog, callab
 - `mcp onlyTools: { A. B }` replaces the catalog with exactly those;
 - `mcp advertiseTools: { A. 'class_search' }` chooses what tools/list shows, registering anything not yet in the catalog;
 - `mcp advertiseAllTools` and `mcp advertiseToolDefaults` are the other two advertising states;
-- the defaults are each tool's own default exposure, as the user's tools.json moves them, which `start` reads (MCPToolChoice); a client that searches its tools itself is shown every tool but tool_search, tool_get and tool_call;
-- a tool class is in the catalog because its package was loaded, wherever it was defined; `MyToolClass class >> shouldAutoRegister` answering `false` keeps one out, and so does the user's tools.json naming it under remove.
+- the defaults are each tool's own default exposure, as the user's config.json moves them, which `start` reads (MCPUserConfiguration); a client that searches its tools itself is shown every tool but tool_search, tool_get and tool_call;
+- a tool class is in the catalog because its package was loaded, wherever it was defined; `MyToolClass class >> shouldAutoRegister` answering `false` keeps one out, and so does the user's config.json naming it under remove.
+
+Prompts and resources follow the same rules, through addPrompt:, addResource:, onlyPrompts: and onlyResources:; the user's config.json also removes them, and adds prompts and resources it defines.
 "
 Class {
 	#name : 'MCP',
@@ -285,10 +287,14 @@ MCP >> addTools: toolsOrToolClasses [
 ]
 
 { #category : 'configuration' }
-MCP >> adoptUsersToolChoice [
-	"Take the user's choice of tools from their tools.json: the tools it removes from what this server discovers, and those it moves across the advertising defaults. Tools this server's code chose stay as they are."
+MCP >> adoptUsersConfiguration [
+	"Take the user's configuration from their config.json: for tools, prompts and resources, what it removes from what this server discovers and what it adds, and the tools it moves across the advertising defaults. What this server's code chose stays as it is."
 
-	self toolRegistry toolChoice: (MCPToolChoice of: self userSettings)
+	| configuration |
+	configuration := MCPUserConfiguration of: self userSettings.
+	self toolRegistry choice: configuration tools.
+	self promptRegistry choice: configuration prompts.
+	self resourceRegistry choice: configuration resources
 ]
 
 { #category : 'configuration' }
@@ -1143,7 +1149,7 @@ MCP >> serverInfrastructureMetadata [
 { #category : 'start' }
 MCP >> start [
 
-	self adoptUsersToolChoice.
+	self adoptUsersConfiguration.
 	self refreshToolsList.
 	server addHandlersFromPragmasIn: self.
 	server start.

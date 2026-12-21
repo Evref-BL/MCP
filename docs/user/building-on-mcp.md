@@ -458,48 +458,12 @@ second one behind its own. The server knows such a client by the name its
 every other client is shown the defaults.
 
 A user changes those defaults for every server they run, whatever started its
-image, in `tools.json` in MCP's folder of their configuration:
-`$XDG_CONFIG_HOME/pharo-mcp/tools.json` when `XDG_CONFIG_HOME` is an absolute
-path, else `%APPDATA%\pharo-mcp\tools.json` on Windows and
-`~/.config/pharo-mcp/tools.json` elsewhere, the folder of
-[`otel.env`](observability.md).
+image, in `config.json`: [Configuring every server](configuration.md) says how.
+The same file removes tools, prompts and resources from the catalog, and adds
+prompts and resources it defines. It changes the defaults only: a server
+configured as below keeps what its code chose.
 
-```json
-{
-  "remove": ["evaluate"],
-  "advertise": ["test_coverage_run"],
-  "unadvertise": ["critique_run"]
-}
-```
-
-`remove` takes tools out of the catalog: the server does not register them,
-so no client can find or call them, whatever the other two lists say.
-`advertise` and `unadvertise` move registered tools across the advertising
-defaults.
-
-A server reads the file when it starts, and it changes the defaults only: a
-server configured as below keeps the tools its code chose. `remove` leaves
-out only what the server discovers, so a tool its code adds, or gives as a
-class or an instance to advertise it, stays. A name no tool in the image has
-changes nothing, since the tool may come from a project the image does not
-load, and a name in both advertising lists keeps its default. A file that
-cannot be read, or holds no list of names, changes nothing and stops no
-server.
-
-`"*"` names every tool, those loaded after the server started too. In the
-advertising lists a name written out wins over it. For a host that lets a
-model call only what `tools/list` shows, this lists every tool but one:
-
-```json
-{
-  "advertise": "*",
-  "unadvertise": ["critique_run"]
-}
-```
-
-`"remove": "*"` leaves a server only the tools its code chose.
-
-Against that default, a server is configured directly:
+Against those defaults, a server is configured directly:
 
 ```smalltalk
 mcp := MCP new.
@@ -540,6 +504,20 @@ when you want a surface a model can explore, or build up from `MCP new` with
 An `MCP` instance takes prompts and resources the same way: `mcp addPrompt:`
 and `mcp addResource:` add one to what it discovered, and `mcp onlyPrompts:`
 and `mcp onlyResources:` replace its catalog of them with exactly those.
+
+A prompt or a resource can also be data rather than a class.
+`MCPTextPrompt`, `MCPTextResource` and `MCPFileResource` are what a user's
+`config.json` defines, and code adds them like any other entry:
+
+```smalltalk
+mcp addPrompt: ((MCPTextPrompt named: 'review')
+	arguments: { MCPStructurePromptArgument name: 'class' description: nil required: true };
+	messages: { 'user' -> 'Review {{class}} and say what you would change.' };
+	yourself).
+mcp addResource: ((MCPFileResource uri: 'file:///Users/me/conventions.md')
+	mimeType: 'text/markdown';
+	yourself)
+```
 
 ## Testing what you serve
 

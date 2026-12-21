@@ -130,14 +130,17 @@ MCPServerLifecycleTest >> testARunningServerTellsTheMachineToReadItsSockets [
 ]
 
 { #category : 'tests' }
-MCPServerLifecycleTest >> testAServerTakesItsUsersChoiceOfToolsWhenItStarts [
-	"Whatever started the image, as PLexus does with MCP new, port: 0 and start."
+MCPServerLifecycleTest >> testAServerTakesItsUsersConfigurationWhenItStarts [
+	"Whatever started the image, even with nothing but MCP new, port: 0 and start."
 
 	| directory server |
-	directory := FileLocator temp asFileReference / ('mcp-tool-choice-' , UUID new asString).
+	directory := FileLocator temp asFileReference / ('mcp-user-configuration-' , UUID new asString).
 	(directory / 'pharo-mcp') ensureCreateDirectory.
-	directory / 'pharo-mcp' / 'tools.json' writeStreamDo: [ :stream |
-		stream nextPutAll: '{ "advertise": ["repository_search"], "unadvertise": ["tool_search"], "remove": ["class_get"] }' ].
+	directory / 'pharo-mcp' / 'config.json' writeStreamDo: [ :stream |
+			stream nextPutAll:
+				'{ "tools": { "advertise": ["repository_search"], "unadvertise": ["tool_search"], "remove": ["class_get"] },
+			"prompts": { "add": [ { "name": "review", "messages": "Review it." } ] },
+			"resources": { "remove": "*" } }' ].
 	server := nil.
 	[
 		server := MCP new.
@@ -149,7 +152,9 @@ MCPServerLifecycleTest >> testAServerTakesItsUsersChoiceOfToolsWhenItStarts [
 		self assert: (server advertisedToolNames includes: 'repository_search').
 		self deny: (server advertisedToolNames includes: 'tool_search').
 		self deny: (server toolNames includes: 'class_get').
-		self assert: ((server rpcToolsList at: #tools) anySatisfy: [ :each | (each at: #name) = 'repository_search' ]) ] ensure: [
+		self assert: ((server rpcToolsList at: #tools) anySatisfy: [ :each | (each at: #name) = 'repository_search' ]).
+		self assert: ((server rpcPromptsList at: #prompts) anySatisfy: [ :each | (each at: #name) = 'review' ]).
+		self assertEmpty: (server rpcResourcesList at: #resources) ] ensure: [
 			self stopAndForget: server.
 			directory ensureDeleteAll ]
 ]

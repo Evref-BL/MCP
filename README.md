@@ -70,6 +70,7 @@ and first calls.
 - [Documentation index](docs/README.md)
 - [Getting started](docs/user/getting-started.md)
 - [Building on MCP](docs/user/building-on-mcp.md)
+- [Configuring every server](docs/user/configuration.md)
 - [Observability and UI](docs/user/observability.md)
 - [Tool reference](docs/user/tool-reference.md)
 - [Agent hosts](docs/user/agent-hosts.md)
