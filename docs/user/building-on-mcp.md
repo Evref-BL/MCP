@@ -147,7 +147,8 @@ MyProjectToolListWidgets >> executeWithRequest: request
 
 A tool is served because its package was loaded, and naming itself is how a
 class says it is a tool. Nothing else is needed: load `MyProject-MCP` and
-every server in the image has `widget_list`.
+every server in the image has `widget_list`, unless its user removes it
+([Configuring every server](configuration.md)).
 
 It is the tool's **own** name that serves it, not an inherited one. A
 subclass of a tool is a variation of that tool, so specialising one does not

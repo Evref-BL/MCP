@@ -57,6 +57,23 @@ MCPCatalogChoiceTest >> testANewChoiceDropsWhatThePreviousOneAdded [
 ]
 
 { #category : 'tests' }
+MCPCatalogChoiceTest >> testARegistryFromAnEarlierMCPTakesAChoice [
+	"A server that kept running while MCP was loaded again holds a registry whose newer slots are nil."
+
+	| registry |
+	registry := MCPPromptRegistry default.
+	#( #choice #keysChosenByHand #keysTheUserAdded ) do: [ :each | registry instVarNamed: each put: nil ].
+	self deny: (registry choice removes: 'review').
+	registry choice: (MCPCatalogChoice remove: #(  ) add: { (self prompt: 'review') }).
+	self assert: (registry promptNames includes: 'review').
+	#( #keysChosenByHand #keysTheUserAdded ) do: [ :each | registry instVarNamed: each put: nil ].
+	registry addPrompt: (self prompt: 'explain').
+	registry removeKey: 'explain'.
+	registry choice: MCPCatalogChoice none.
+	self assert: (registry promptNames includes: 'review')
+]
+
+{ #category : 'tests' }
 MCPCatalogChoiceTest >> testARemovedResourceIsNotRegistered [
 
 	| registry |
@@ -79,13 +96,34 @@ MCPCatalogChoiceTest >> testAStarRemovesEveryDiscoveredEntry [
 ]
 
 { #category : 'tests' }
+MCPCatalogChoiceTest >> testATemplateIsNamedByItsURITemplate [
+
+	| registry |
+	registry := MCPResourceRegistry empty.
+	self assert: (registry keyForClass: MCPResourceTemplateTestFixture) equals: 'pharo://greeting/{name}'.
+	self assert: (registry keyFor: MCPResourceTemplateTestFixture new) equals: 'pharo://greeting/{name}'
+]
+
+{ #category : 'tests' }
+MCPCatalogChoiceTest >> testAToolRegistryTakesAChoiceForAnyCatalog [
+	"Only a choice of tools moves the advertising defaults; any other leaves them."
+
+	| registry |
+	registry := MCPToolRegistry default.
+	registry choice: (MCPCatalogChoice remove: #( 'evaluate' ) add: #(  )).
+	self deny: (registry includesToolNamed: 'evaluate').
+	self assert: (registry isToolAdvertisedNamed: 'class_get').
+	self deny: (registry isToolAdvertisedNamed: 'repository_search')
+]
+
+{ #category : 'tests' }
 MCPCatalogChoiceTest >> testAnAddedEntryIsServed [
 
 	| mcp |
 	mcp := self mcpWithoutObservabilityExport.
 	mcp promptRegistry choice: (MCPCatalogChoice remove: #(  ) add: { (self prompt: 'review') }).
 	mcp resourceRegistry choice: (MCPCatalogChoice remove: #(  ) add: { (MCPTextResource uri: 'notes://team' text: 'Agreed.') }).
-	self assert: ((mcp rpcPromptsList at: #prompts) collect: [ :each | each at: #name ] as: Array) equals: #( 'review' ).
+	self assert: ((mcp rpcPromptsList at: #prompts) anySatisfy: [ :each | (each at: #name) = 'review' ]).
 	self assert: ((((mcp rpcPromptGet: 'review' arguments: nil) at: #messages) first at: #content) at: #text) equals: 'Do it.'.
 	self assert: ((mcp rpcResourcesList at: #resources) anySatisfy: [ :each | (each at: #uri) = 'notes://team' ]).
 	self assert: (((mcp rpcResourceRead: 'notes://team') at: #contents) first at: #text) equals: 'Agreed.'.

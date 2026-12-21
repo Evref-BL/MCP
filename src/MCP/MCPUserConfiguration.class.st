@@ -1,10 +1,10 @@
 "
-A user's configuration of every MCP server they run, read from config.json in MCP's folder of their configuration (MCPUserSettings) when a server starts. It gives one choice per catalog: MCPToolChoice for tools, MCPCatalogChoice for prompts and resources.
+A user's configuration of every MCP server they run, read from config.json in MCP's folder of their configuration (MCPUserSettings) when a server starts, and again when an image that holds a server starts again. It gives one choice per catalog: MCPToolChoice for tools, MCPCatalogChoice for prompts and resources.
 
 	{
-		""""tools"""": { """"remove"""": [ """"evaluate"""" ], """"advertise"""": [ """"test_coverage_run"""" ], """"unadvertise"""": [ """"critique_run"""" ] },
-		""""prompts"""": { """"add"""": [ { """"name"""": """"review"""", """"arguments"""": [ { """"name"""": """"class"""", """"required"""": true } ], """"messages"""": [ { """"role"""": """"user"""", """"text"""": """"Review {{class}}."""" } ] } ] },
-		""""resources"""": { """"remove"""": [ """"pharo://image/metadata"""" ], """"add"""": [ { """"uri"""": """"file:///Users/me/conventions.md"""", """"mimeType"""": """"text/markdown"""" }, { """"uri"""": """"notes://team"""", """"text"""": """"..."""" } ] }
+		""tools"": { ""remove"": [ ""evaluate"" ], ""advertise"": [ ""test_coverage_run"" ], ""unadvertise"": [ ""critique_run"" ] },
+		""prompts"": { ""add"": [ { ""name"": ""review"", ""arguments"": [ { ""name"": ""class"", ""required"": true } ], ""messages"": [ { ""role"": ""user"", ""text"": ""Review {{class}}."" } ] } ] },
+		""resources"": { ""remove"": [ ""pharo://image/metadata"" ], ""add"": [ { ""uri"": ""file:///Users/me/conventions.md"", ""mimeType"": ""text/markdown"" }, { ""uri"": ""notes://team"", ""text"": ""..."" } ] }
 	}
 
 remove names entries by name, or resources by URI or URI template, and * names every one. add defines prompts (MCPTextPrompt) and resources (MCPTextResource, MCPFileResource); tools take no add, since loading a package is what adds a tool. advertise and unadvertise move tools across the advertising defaults.

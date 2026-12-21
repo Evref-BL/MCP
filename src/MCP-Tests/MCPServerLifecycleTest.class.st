@@ -223,6 +223,30 @@ MCPServerLifecycleTest >> testAnAnswerOutlivesARestartDuringItsRequest [
 ]
 
 { #category : 'tests' }
+MCPServerLifecycleTest >> testAnImageStartingAgainTakesItsUsersConfigurationAgain [
+	"Zinc starts the listeners of a saved image again without their server's start. The user may have changed their configuration since the image was saved."
+
+	| directory file server |
+	directory := FileLocator temp asFileReference / ('mcp-user-configuration-' , UUID new asString).
+	(directory / 'pharo-mcp') ensureCreateDirectory.
+	file := directory / 'pharo-mcp' / 'config.json'.
+	server := nil.
+	[
+		server := MCP new.
+		server userSettings: (MCPUserSettings withEnvironment: (Dictionary newFrom: { ('XDG_CONFIG_HOME' -> directory fullName) })).
+		server port: 0.
+		server start.
+		self assert: (server toolNames includes: 'class_get').
+		file writeStreamDo: [ :stream | stream nextPutAll: '{ "tools": { "remove": ["class_get"] } }' ].
+		MCP startUp: false.
+		self assert: (server toolNames includes: 'class_get').
+		MCP startUp: true.
+		self deny: (server toolNames includes: 'class_get') ] ensure: [
+			self stopAndForget: server.
+			directory ensureDeleteAll ]
+]
+
+{ #category : 'tests' }
 MCPServerLifecycleTest >> testBindFailureDestroysTheSocketItCreated [
 
 	| occupiedSocket server |

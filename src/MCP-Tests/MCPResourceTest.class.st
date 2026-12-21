@@ -36,6 +36,25 @@ MCPResourceTest >> testAFileResourceReadsItsFileAtEachRead [
 ]
 
 { #category : 'tests' }
+MCPResourceTest >> testAFileResourceTakesAURIWrittenByHand [
+	"A user writes a file's URI as its path reads: an accented letter, a space, a # or a ?, a % that starts no escape, each stands for itself. An escape decodes."
+
+	| directory |
+	directory := FileLocator temp asFileReference / ('mcp-file-resource-' , UUID new asString).
+	directory ensureCreateDirectory.
+	[
+		#( 'conventions-équipe.md' '100%.md' 'a b#c?.md' ) do: [ :each |
+				| resource |
+				directory / each writeStreamDo: [ :stream | stream nextPutAll: each ].
+				resource := MCPFileResource uri: 'file://' , (directory / each) fullName.
+				self assert: resource name equals: each.
+				self assert: resource readContents first text equals: each ].
+		self
+			assert: (MCPFileResource uri: (directory / 'conventions-équipe.md') asZnUrl printString) readContents first text
+			equals: 'conventions-équipe.md' ] ensure: [ directory ensureDeleteAll ]
+]
+
+{ #category : 'tests' }
 MCPResourceTest >> testATextResourceAnswersItsText [
 	"Its name is its URI unless it is given one, and nothing it was not given is sent."
 

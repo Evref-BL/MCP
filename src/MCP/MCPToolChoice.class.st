@@ -27,6 +27,15 @@ MCPToolChoice class >> advertise: someNames unadvertise: otherNames remove: remo
 	^ self new setAdvertised: someNames unadvertised: otherNames removed: removedNames
 ]
 
+{ #category : 'deprecated' }
+MCPToolChoice class >> of: someUserSettings [
+
+	self
+		deprecated: 'The choice of tools is a section of the user''s configuration'
+		transformWith: '`@receiver of: `@settings' -> '(MCPUserConfiguration of: `@settings) tools'.
+	^ (MCPUserConfiguration of: someUserSettings) tools
+]
+
 { #category : 'testing' }
 MCPToolChoice >> advertisesToolNamed: aName byDefault: aBoolean [
 	"Whether a server that leaves advertising to the defaults lists this tool, whose default is aBoolean. A name written out wins over *, which names every tool; a name, or *, in both lists keeps the default."

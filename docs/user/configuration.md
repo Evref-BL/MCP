@@ -41,8 +41,8 @@ resources.
 }
 ```
 
-A server reads the file when it starts. A running server keeps what it has
-until it starts again.
+A server reads the file when it starts, and again when an image saved with a
+running server starts again. A running server keeps what it has until then.
 
 ## Removing
 
@@ -99,13 +99,15 @@ and a `mimeType`.
 
 - With a `text`, the resource answers that text.
 - Without one, its URI is a `file:` URI, and the resource answers the text of
-  that file. The server reads the file each time a client reads the resource,
+  that file. Write the path as it reads: an accented letter or a space needs
+  no escape. The server reads the file each time a client reads the resource,
   so an edit shows at once. While the file is missing, the resource is listed,
   and reading it answers that the resource is not found.
 
 `remove` applies to what the server finds in its image, never to what `add`
 adds. So `"remove": "*"` with an `add` list leaves exactly your entries. An
-entry you add replaces one of the same name or URI.
+entry you add replaces one of the same name or URI. When two entries you add
+have the same name or URI, the first one counts.
 
 Tools take no `add`. Loading a package is what adds a tool: a server serves
 every tool class its image holds. To have your own tools in every image, load
@@ -135,9 +137,9 @@ Nothing in the file stops a server.
   the image does not load.
 - A single value stands for a list of one, and a message may be a plain text,
   which is a user's message.
-- An entry that makes no sense is left out: a prompt with no name, a message
-  with another role or no text, a resource with no URI, or with neither a text
-  nor a `file:` URI.
+- An entry that makes no sense is left out: a prompt with no name, or with a
+  message of another role or with no text; a resource with no URI, or with
+  neither a text nor a `file:` URI.
 
 Earlier releases read the tools' lists from `tools.json` in the same folder.
 Move them into `config.json`, under `tools`. A server reads `tools.json` only

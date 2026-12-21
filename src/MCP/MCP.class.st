@@ -89,9 +89,10 @@ MCP class >> codeChanges [
 
 { #category : 'class initialization' }
 MCP class >> initialize [
-	"The lock exists before any call needs it, so two first calls cannot each make one."
+	"The lock exists before any call needs it, so two first calls cannot each make one. Every server takes its user's configuration again when the image starts again (startUp:)."
 
-	self codeChanges
+	self codeChanges.
+	SessionManager default registerToolClassNamed: self name
 ]
 
 { #category : 'protocol' }
@@ -240,6 +241,19 @@ MCP class >> startOnPort: aPortNumber [
 		  ifNone: [ self startNewOnPort: aPortNumber ]
 ]
 
+{ #category : 'system startup' }
+MCP class >> startUp: resuming [
+	"An image that held servers when it was saved has Zinc start their listeners again, without their start, which is where a server takes its user's configuration. The user may have changed it since: every server takes it again, as its start did. A configuration that cannot be taken leaves that server as it was, rather than stop the image starting."
+
+	resuming ifFalse: [ ^ self ].
+	self allSubInstances do: [ :each |
+			[
+				each adoptUsersConfiguration.
+				each refreshToolsList ]
+				on: Error
+				do: [ :error | error return: nil ] ]
+]
+
 { #category : 'protocol' }
 MCP class >> supportedProtocolVersions [
 
@@ -295,6 +309,15 @@ MCP >> adoptUsersConfiguration [
 	self toolRegistry choice: configuration tools.
 	self promptRegistry choice: configuration prompts.
 	self resourceRegistry choice: configuration resources
+]
+
+{ #category : 'deprecated' }
+MCP >> adoptUsersToolChoice [
+
+	self
+		deprecated: 'The user''s configuration covers prompts and resources too'
+		transformWith: '`@receiver adoptUsersToolChoice' -> '`@receiver adoptUsersConfiguration'.
+	self adoptUsersConfiguration
 ]
 
 { #category : 'configuration' }

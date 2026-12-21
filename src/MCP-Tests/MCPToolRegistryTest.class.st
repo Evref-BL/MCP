@@ -146,6 +146,23 @@ MCPToolRegistryTest >> testAToolClassIsNotDiscoveredUntilItCanNameItself [
 ]
 
 { #category : 'tests' }
+MCPToolRegistryTest >> testAToolLoadedAfterTheChoiceIsRemovedToo [
+	"The user's choice applies to the packages a server's image loads later, by the tool's name and by a star."
+
+	#( #name #star ) do: [ :each |
+			| registry |
+			registry := MCPToolRegistry default.
+			registry choice: (MCPToolChoice advertise: #(  ) unadvertise: #(  ) remove: (each = #name
+						  ifTrue: [ { self probeToolName } ]
+						  ifFalse: [ #( '*' ) ])).
+			self createProbeToolClass.
+			self deny: (registry includesToolNamed: self probeToolName) description: each.
+			registry choice: MCPToolChoice none.
+			self assert: (registry includesToolNamed: self probeToolName) description: each.
+			self removeProbeToolClass ]
+]
+
+{ #category : 'tests' }
 MCPToolRegistryTest >> testCuratedRegistryIgnoresNewToolClasses [
 	"A registry built with #empty holds exactly what was registered into it. Profiles pin a surface that way, so discovery must not widen it."
 

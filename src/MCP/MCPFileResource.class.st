@@ -19,11 +19,33 @@ MCPFileResource class >> uri: aFileUri [
 	^ self uri: aFileUri text: nil
 ]
 
+{ #category : 'private' }
+MCPFileResource >> escapedUri [
+	"The URI with every character a URI escapes escaped: a letter outside ASCII, a space, a # or a ?, which a file's URI has no use for, and a % that starts no escape."
+
+	| encoder |
+	encoder := ZnPercentEncoder new.
+	^ String streamContents: [ :stream |
+			  self uri doWithIndex: [ :each :index |
+					  (self isRaw: each at: index)
+						  ifTrue: [ stream nextPutAll: (encoder encode: each asString) ]
+						  ifFalse: [ stream nextPut: each ] ] ]
+]
+
 { #category : 'accessing' }
 MCPFileResource >> file [
-	"The file the URI names."
+	"The file the URI names. A URI written by hand may hold raw what a URI escapes, such as a letter outside ASCII or a space: each stands for itself."
 
-	^ self uri asZnUrl asFileReference
+	^ (ZnUrl fromString: self escapedUri) asFileReference
+]
+
+{ #category : 'private' }
+MCPFileResource >> isRaw: aCharacter at: anIndex [
+	"Whether the character at anIndex of the URI is one a URI escapes."
+
+	aCharacter = $% ifFalse: [ ^ aCharacter asInteger > 127 or: [ ' #?' includes: aCharacter ] ].
+	^ anIndex + 2 > uri size or: [
+		  ((uri copyFrom: anIndex + 1 to: anIndex + 2) allSatisfy: [ :each | '0123456789ABCDEFabcdef' includes: each ]) not ]
 ]
 
 { #category : 'metadata' }

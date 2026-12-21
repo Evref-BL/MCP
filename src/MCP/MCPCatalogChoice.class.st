@@ -35,6 +35,13 @@ MCPCatalogChoice >> added [
 	^ added ifNil: [ #(  ) ]
 ]
 
+{ #category : 'testing' }
+MCPCatalogChoice >> advertisesToolNamed: aName byDefault: aBoolean [
+	"Whether a server that leaves advertising to the defaults lists this tool, whose default is aBoolean. Only a choice of tools moves the defaults, so a choice for any catalog can be given to a tool registry."
+
+	^ aBoolean
+]
+
 { #category : 'initialization' }
 MCPCatalogChoice >> initialize [
 
