@@ -100,9 +100,10 @@ and a `mimeType`.
 - With a `text`, the resource answers that text.
 - Without one, its URI is a `file:` URI, and the resource answers the text of
   that file. Write the path as it reads: an accented letter or a space needs
-  no escape. The server reads the file each time a client reads the resource,
-  so an edit shows at once. While the file is missing, the resource is listed,
-  and reading it answers that the resource is not found.
+  no escape. The server lists the URI escaped, as clients send it back. It
+  reads the file each time a client reads the resource, so an edit shows at
+  once. While the file is missing, the resource is listed, and reading it
+  answers that the resource is not found.
 
 `remove` applies to what the server finds in its image, never to what `add`
 adds. So `"remove": "*"` with an `add` list leaves exactly your entries. An

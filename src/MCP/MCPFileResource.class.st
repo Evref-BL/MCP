@@ -13,39 +13,41 @@ Class {
 	#tag : 'Resources'
 }
 
-{ #category : 'instance creation' }
-MCPFileResource class >> uri: aFileUri [
-
-	^ self uri: aFileUri text: nil
-]
-
 { #category : 'private' }
-MCPFileResource >> escapedUri [
-	"The URI with every character a URI escapes escaped: a letter outside ASCII, a space, a # or a ?, which a file's URI has no use for, and a % that starts no escape."
+MCPFileResource class >> escaped: aUri [
+	"aUri with every character a URI escapes in a path escaped, such as a letter outside ASCII, a space, a # or a ?, and a % that starts no escape. An escape stays as it is."
 
 	| encoder |
 	encoder := ZnPercentEncoder new.
 	^ String streamContents: [ :stream |
-			  self uri doWithIndex: [ :each :index |
-					  (self isRaw: each at: index)
+			  aUri doWithIndex: [ :each :index |
+					  (self isRaw: each at: index in: aUri)
 						  ifTrue: [ stream nextPutAll: (encoder encode: each asString) ]
 						  ifFalse: [ stream nextPut: each ] ] ]
 ]
 
-{ #category : 'accessing' }
-MCPFileResource >> file [
-	"The file the URI names. A URI written by hand may hold raw what a URI escapes, such as a letter outside ASCII or a space: each stands for itself."
+{ #category : 'private' }
+MCPFileResource class >> isRaw: aCharacter at: anIndex in: aUri [
+	"Whether the character at anIndex of aUri is one a URI escapes in a path."
 
-	^ (ZnUrl fromString: self escapedUri) asFileReference
+	aCharacter = $% ifFalse: [
+		^ ('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~!$&''()*+,;=:@/' includes: aCharacter) not ].
+	^ anIndex + 2 > aUri size or: [
+		  ((aUri copyFrom: anIndex + 1 to: anIndex + 2) allSatisfy: [ :each | '0123456789ABCDEFabcdef' includes: each ]) not ]
 ]
 
-{ #category : 'private' }
-MCPFileResource >> isRaw: aCharacter at: anIndex [
-	"Whether the character at anIndex of the URI is one a URI escapes."
+{ #category : 'instance creation' }
+MCPFileResource class >> uri: aFileUri [
+	"A URI written by hand may hold raw what a URI escapes, such as a letter outside ASCII or a space: each stands for itself. The resource is filed and listed under the escaped URI, since a client may normalize the URI it reads with, and must find the resource under it."
 
-	aCharacter = $% ifFalse: [ ^ aCharacter asInteger > 127 or: [ ' #?' includes: aCharacter ] ].
-	^ anIndex + 2 > uri size or: [
-		  ((uri copyFrom: anIndex + 1 to: anIndex + 2) allSatisfy: [ :each | '0123456789ABCDEFabcdef' includes: each ]) not ]
+	^ self uri: (self escaped: aFileUri) text: nil
+]
+
+{ #category : 'accessing' }
+MCPFileResource >> file [
+	"The file the URI names."
+
+	^ (ZnUrl fromString: self uri) asFileReference
 ]
 
 { #category : 'metadata' }

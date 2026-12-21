@@ -130,6 +130,17 @@ MCPServerLifecycleTest >> testARunningServerTellsTheMachineToReadItsSockets [
 ]
 
 { #category : 'tests' }
+MCPServerLifecycleTest >> testAServerReadsTheSettingsOfTheAccountItRunsUnder [
+	"An image saved under one account may start again under another, with another home: a server that was set no settings reads them again each time it takes its configuration."
+
+	| server |
+	server := MCP new.
+	[
+		self deny: server userSettings identicalTo: server userSettings.
+		self assert: server userSettings folder equals: MCPUserSettings current folder ] ensure: [ self stopAndForget: server ]
+]
+
+{ #category : 'tests' }
 MCPServerLifecycleTest >> testAServerTakesItsUsersConfigurationWhenItStarts [
 	"Whatever started the image, even with nothing but MCP new, port: 0 and start."
 
@@ -238,10 +249,10 @@ MCPServerLifecycleTest >> testAnImageStartingAgainTakesItsUsersConfigurationAgai
 		server start.
 		self assert: (server toolNames includes: 'class_get').
 		file writeStreamDo: [ :stream | stream nextPutAll: '{ "tools": { "remove": ["class_get"] } }' ].
-		MCP startUp: false.
-		self assert: (server toolNames includes: 'class_get').
-		MCP startUp: true.
-		self deny: (server toolNames includes: 'class_get') ] ensure: [
+		MCP adoptUsersConfigurationIn: { server }.
+		self deny: (server toolNames includes: 'class_get').
+		self deny: (server rpcToolsList at: #tools) isEmpty.
+		self deny: ((server rpcToolsList at: #tools) anySatisfy: [ :each | (each at: #name) = 'class_get' ]) ] ensure: [
 			self stopAndForget: server.
 			directory ensureDeleteAll ]
 ]

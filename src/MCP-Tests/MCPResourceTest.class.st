@@ -37,21 +37,25 @@ MCPResourceTest >> testAFileResourceReadsItsFileAtEachRead [
 
 { #category : 'tests' }
 MCPResourceTest >> testAFileResourceTakesAURIWrittenByHand [
-	"A user writes a file's URI as its path reads: an accented letter, a space, a # or a ?, a % that starts no escape, each stands for itself. An escape decodes."
+	"A user writes a file's URI as its path reads: an accented letter, a space, a # or a ?, a % that starts no escape, each stands for itself. The resource is listed under the escaped URI, which a client may normalize the URI it reads with to, and an escape decodes."
 
-	| directory |
+	| directory server |
 	directory := FileLocator temp asFileReference / ('mcp-file-resource-' , UUID new asString).
 	directory ensureCreateDirectory.
+	server := self mcpWithoutObservabilityExport.
 	[
-		#( 'conventions-équipe.md' '100%.md' 'a b#c?.md' ) do: [ :each |
+		#( 'conventions-équipe.md' '100%.md' 'a b#c?.md' 'a^b[c].md' ) do: [ :each |
 				| resource |
 				directory / each writeStreamDo: [ :stream | stream nextPutAll: each ].
-				resource := MCPFileResource uri: 'file://' , (directory / each) fullName.
+				resource := MCPFileResource uri: ('file://{1}' format: { (directory / each) fullName }).
+				self assert: resource uri equals: (directory / each) asZnUrl printString.
+				self assert: resource uri isAsciiString.
 				self assert: resource name equals: each.
-				self assert: resource readContents first text equals: each ].
+				server onlyResources: { resource }.
+				self assert: (((server rpcResourceRead: (directory / each) asZnUrl printString) at: #contents) first at: #text) equals: each ].
 		self
-			assert: (MCPFileResource uri: (directory / 'conventions-équipe.md') asZnUrl printString) readContents first text
-			equals: 'conventions-équipe.md' ] ensure: [ directory ensureDeleteAll ]
+			assert: (MCPFileResource uri: (directory / 'conventions-équipe.md') asZnUrl printString) uri
+			equals: (directory / 'conventions-équipe.md') asZnUrl printString ] ensure: [ directory ensureDeleteAll ]
 ]
 
 { #category : 'tests' }

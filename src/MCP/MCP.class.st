@@ -39,6 +39,18 @@ Class {
 	#tag : 'Server'
 }
 
+{ #category : 'system startup' }
+MCP class >> adoptUsersConfigurationIn: someServers [
+	"Every server of someServers takes its user's configuration again, as its start did. A configuration that cannot be taken leaves that server as it was, rather than stop the image starting."
+
+	someServers do: [ :each |
+			[
+				each adoptUsersConfiguration.
+				each refreshToolsList ]
+				on: Error
+				do: [ :error | error return: nil ] ]
+]
+
 { #category : 'servers' }
 MCP class >> allServers [
 	"Answer every MCP server this image still holds, ordered by port.
@@ -243,15 +255,9 @@ MCP class >> startOnPort: aPortNumber [
 
 { #category : 'system startup' }
 MCP class >> startUp: resuming [
-	"An image that held servers when it was saved has Zinc start their listeners again, without their start, which is where a server takes its user's configuration. The user may have changed it since: every server takes it again, as its start did. A configuration that cannot be taken leaves that server as it was, rather than stop the image starting."
+	"An image that held servers when it was saved has Zinc start their listeners again, without their start, which is where a server takes its user's configuration. The user may have changed it since."
 
-	resuming ifFalse: [ ^ self ].
-	self allSubInstances do: [ :each |
-			[
-				each adoptUsersConfiguration.
-				each refreshToolsList ]
-				on: Error
-				do: [ :error | error return: nil ] ]
+	resuming ifTrue: [ self adoptUsersConfigurationIn: self allSubInstances ]
 ]
 
 { #category : 'protocol' }
@@ -1292,9 +1298,9 @@ MCP >> useStructuredContentOnlyToolResponses [
 
 { #category : 'configuration' }
 MCP >> userSettings [
-	"The files the user keeps for every MCP server they run."
+	"The files the user keeps for every MCP server they run. Unless set, those of the account this image runs under now: an image saved under one account may start again under another, with another home."
 
-	^ userSettings ifNil: [ userSettings := MCPUserSettings current ]
+	^ userSettings ifNil: [ MCPUserSettings current ]
 ]
 
 { #category : 'configuration' }
