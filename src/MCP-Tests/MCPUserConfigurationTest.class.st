@@ -66,7 +66,7 @@ MCPUserConfigurationTest >> testAPromptIsReadLeniently [
 
 { #category : 'tests' }
 MCPUserConfigurationTest >> testAResourceIsReadLeniently [
-	"A lone entry for a list, an absolute path for its file's URI, a text that wins over a file. An entry that makes no sense is left out: no URI, a URI that names no file and has no text, a value that is not an object."
+	"A lone entry for a list, an absolute path for its file's URI, a text that wins over a file. An entry that makes no sense is left out: no URI, a URI that names no file and has no text, a URI that cannot be escaped, such as one holding half a surrogate pair, which Python writes for a file name that is not UTF-8, a value that is not an object."
 
 	| file resources |
 	file := directory / 'conventions.md'.
@@ -81,6 +81,7 @@ MCPUserConfigurationTest >> testAResourceIsReadLeniently [
 		{ "text": "No URI." },
 		{ "uri": "notes://team" },
 		{ "uri": "relative/notes.md" },
+		{ "uri": "file:///tmp/caf\udce9.md" },
 		"notes://team" ] } }') resources added.
 	self assert: (resources collect: [ :each | each class ]) equals: { MCPTextResource }.
 	self assert: resources first readContents first text equals: 'Given here.'

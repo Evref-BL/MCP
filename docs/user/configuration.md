@@ -95,15 +95,15 @@ and `messages`.
   them.
 
 A resource needs a `uri`. It may have a `name`, a `title`, a `description`
-and a `mimeType`.
+and a `mimeType`. Write the URI as it reads: an accented letter or a space
+needs no escape. The server lists it in the form clients send back: escaped,
+and for a `file:` URI, without a host or `.` and `..` segments.
 
 - With a `text`, the resource answers that text.
 - Without one, its URI is a `file:` URI, and the resource answers the text of
-  that file. Write the path as it reads: an accented letter or a space needs
-  no escape. The server lists the URI escaped, as clients send it back. It
-  reads the file each time a client reads the resource, so an edit shows at
-  once. While the file is missing, the resource is listed, and reading it
-  answers that the resource is not found.
+  that file. The server reads the file each time a client reads the
+  resource, so an edit shows at once. While the file is missing, the
+  resource is listed, and reading it answers that the resource is not found.
 
 `remove` applies to what the server finds in its image, never to what `add`
 adds. So `"remove": "*"` with an `add` list leaves exactly your entries. An
@@ -139,8 +139,8 @@ Nothing in the file stops a server.
 - A single value stands for a list of one, and a message may be a plain text,
   which is a user's message.
 - An entry that makes no sense is left out: a prompt with no name, or with a
-  message of another role or with no text; a resource with no URI, or with
-  neither a text nor a `file:` URI.
+  message of another role or with no text; a resource with no URI, with a
+  URI that is not valid Unicode, or with neither a text nor a `file:` URI.
 
 Earlier releases read the tools' lists from `tools.json` in the same folder.
 Move them into `config.json`, under `tools`. A server reads `tools.json` only

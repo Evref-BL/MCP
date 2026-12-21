@@ -40,12 +40,15 @@ MCPUserConfiguration class >> argumentIn: aValue [
 
 { #category : 'private - reading' }
 MCPUserConfiguration class >> choiceIn: aSection adding: aBlock [
-	"The choice a section of prompts or resources gives: the names it removes, and the entries aBlock makes from its add list, but those it answers nil for."
+	"The choice a section of prompts or resources gives: the names it removes, and the entries aBlock makes from its add list, but those it answers nil for or cannot make."
 
 	aSection isDictionary ifFalse: [ ^ MCPCatalogChoice none ].
-	^ MCPCatalogChoice
-		  remove: (self namesAt: 'remove' in: aSection)
-		  add: ((self listAt: 'add' in: aSection) collect: aBlock thenReject: [ :each | each isNil ])
+	^ MCPCatalogChoice remove: (self namesAt: 'remove' in: aSection) add: ((self listAt: 'add' in: aSection)
+			   collect: [ :each |
+					   [ aBlock value: each ]
+						   on: Error
+						   do: [ :error | error return: nil ] ]
+			   thenReject: [ :each | each isNil ])
 ]
 
 { #category : 'private - reading' }

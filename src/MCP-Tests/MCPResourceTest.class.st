@@ -59,6 +59,16 @@ MCPResourceTest >> testAFileResourceTakesAURIWrittenByHand [
 ]
 
 { #category : 'tests' }
+MCPResourceTest >> testAResourceIsListedInTheFormAClientSendsBack [
+	"A client may normalize the URI it reads a resource with, as the Python SDK does, and must find the resource under it. A URI is listed escaped; a file: URI also loses its host and its dot segments, and its scheme is lowercase."
+
+	self assert: (MCPTextResource uri: 'notes://conventions-équipe' text: '') uri equals: 'notes://conventions-%C3%A9quipe'.
+	self assert: (MCPTextResource uri: 'notes://100%25' text: '') uri equals: 'notes://100%25'.
+	#( 'file://localhost/data/notes/x.md' 'file:///data/notes/../notes/x.md' 'file:///data/./notes/x.md' 'FILE:///data/notes/x.md' )
+		do: [ :each | self assert: (MCPFileResource uri: each) uri equals: '/data/notes/x.md' asFileReference asZnUrl printString ]
+]
+
+{ #category : 'tests' }
 MCPResourceTest >> testATextResourceAnswersItsText [
 	"Its name is its URI unless it is given one, and nothing it was not given is sent."
 

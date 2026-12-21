@@ -14,33 +14,21 @@ Class {
 }
 
 { #category : 'private' }
-MCPFileResource class >> escaped: aUri [
-	"aUri with every character a URI escapes in a path escaped, such as a letter outside ASCII, a space, a # or a ?, and a % that starts no escape. An escape stays as it is."
+MCPFileResource class >> canonical: aFileUri [
+	"aFileUri as its file's asZnUrl prints it: escaped, with no host, no dot segment and a lowercase scheme, as a client that normalizes URIs sends it back. A URI that names no file stays as written, escaped."
 
-	| encoder |
-	encoder := ZnPercentEncoder new.
-	^ String streamContents: [ :stream |
-			  aUri doWithIndex: [ :each :index |
-					  (self isRaw: each at: index in: aUri)
-						  ifTrue: [ stream nextPutAll: (encoder encode: each asString) ]
-						  ifFalse: [ stream nextPut: each ] ] ]
-]
-
-{ #category : 'private' }
-MCPFileResource class >> isRaw: aCharacter at: anIndex in: aUri [
-	"Whether the character at anIndex of aUri is one a URI escapes in a path."
-
-	aCharacter = $% ifFalse: [
-		^ ('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~!$&''()*+,;=:@/' includes: aCharacter) not ].
-	^ anIndex + 2 > aUri size or: [
-		  ((aUri copyFrom: anIndex + 1 to: anIndex + 2) allSatisfy: [ :each | '0123456789ABCDEFabcdef' includes: each ]) not ]
+	| escaped |
+	escaped := self escaped: aFileUri.
+	^ [ (ZnUrl fromString: escaped) asFileReference asZnUrl printString ]
+		  on: Error
+		  do: [ :error | error return: escaped ]
 ]
 
 { #category : 'instance creation' }
 MCPFileResource class >> uri: aFileUri [
-	"A URI written by hand may hold raw what a URI escapes, such as a letter outside ASCII or a space: each stands for itself. The resource is filed and listed under the escaped URI, since a client may normalize the URI it reads with, and must find the resource under it."
+	"A URI written by hand may hold raw what a URI escapes, such as a letter outside ASCII or a space: each stands for itself. The resource is filed and listed under the URI in the form a client sends back (canonical:)."
 
-	^ self uri: (self escaped: aFileUri) text: nil
+	^ self uri: (self canonical: aFileUri) text: nil
 ]
 
 { #category : 'accessing' }

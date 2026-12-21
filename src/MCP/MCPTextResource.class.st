@@ -23,6 +23,29 @@ Class {
 	#tag : 'Resources'
 }
 
+{ #category : 'private' }
+MCPTextResource class >> escaped: aUri [
+	"aUri with every character a URI escapes in a path escaped, such as a letter outside ASCII, a space, a # or a ?, and a % that starts no escape. An escape stays as it is."
+
+	| encoder |
+	encoder := ZnPercentEncoder new.
+	^ String streamContents: [ :stream |
+			  aUri doWithIndex: [ :each :index |
+					  (self isRaw: each at: index in: aUri)
+						  ifTrue: [ stream nextPutAll: (encoder encode: each asString) ]
+						  ifFalse: [ stream nextPut: each ] ] ]
+]
+
+{ #category : 'private' }
+MCPTextResource class >> isRaw: aCharacter at: anIndex in: aUri [
+	"Whether the character at anIndex of aUri is one a URI escapes in a path."
+
+	aCharacter = $% ifFalse: [
+		^ ('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~!$&''()*+,;=:@/' includes: aCharacter) not ].
+	^ anIndex + 2 > aUri size or: [
+		  ((aUri copyFrom: anIndex + 1 to: anIndex + 2) allSatisfy: [ :each | '0123456789ABCDEFabcdef' includes: each ]) not ]
+]
+
 { #category : 'metadata' }
 MCPTextResource class >> resourceUri [
 	"Each instance is a resource of its own, given its URI when it is made: the class names none."
@@ -39,9 +62,10 @@ MCPTextResource class >> shouldAutoRegister [
 
 { #category : 'instance creation' }
 MCPTextResource class >> uri: aUri text: aString [
+	"aUri may hold raw what a URI escapes, such as a letter outside ASCII or a space: each stands for itself. The resource is filed and listed under the escaped URI, since a client may normalize the URI it reads with, and must find the resource under it."
 
 	^ self new
-		  setUri: aUri text: aString;
+		  setUri: (self escaped: aUri) text: aString;
 		  yourself
 ]
 
