@@ -89,11 +89,14 @@ MCPToolRegistry >> advertiseTools: toolsOrToolClassesOrNames [
 
 { #category : 'private - advertising' }
 MCPToolRegistry >> advertisedNameFor: aToolOrToolClassOrName [
-	"Answer the tool name this stands for, adding it to the catalog when it is a tool we do not have yet."
+	"Answer the tool name this stands for. A tool given as a class or an instance is the code's own choice: it is added to the catalog when it is not there yet, and stays there whatever discovery later leaves out. A name stands for whatever tool the catalog holds."
 
 	| toolName |
 	toolName := self toolNameFor: aToolOrToolClassOrName.
-	(aToolOrToolClassOrName isString or: [ self includesToolNamed: toolName ]) ifFalse: [ self addTool: aToolOrToolClassOrName ].
+	aToolOrToolClassOrName isString ifTrue: [ ^ toolName ].
+	(self includesToolNamed: toolName)
+		ifTrue: [ self keysChosenByHand add: toolName ]
+		ifFalse: [ self addTool: aToolOrToolClassOrName ].
 	^ toolName
 ]
 
@@ -121,9 +124,11 @@ MCPToolRegistry >> advertisedToolsDictionary [
 
 { #category : 'discovery' }
 MCPToolRegistry >> classesToRegister [
-	"Every tool that registers itself, but those the user's choice removes. A tool added by hand is not discovered, so it stays."
+	"Every tool that registers itself, but those the user's choice removes. A tool the code chose stays all the same (isKeptByHand:)."
 
-	^ super classesToRegister reject: [ :each | self toolChoice removesToolNamed: each toolName ]
+	| choice |
+	choice := self toolChoice.
+	^ super classesToRegister reject: [ :each | choice removesToolNamed: each toolName ]
 ]
 
 { #category : 'tools' }

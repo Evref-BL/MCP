@@ -159,22 +159,6 @@ MCPToolChoiceTest >> testAStarRemovesEveryTool [
 ]
 
 { #category : 'tests' }
-MCPToolChoiceTest >> testAToolAddedInCodeStays [
-	"The choice changes what discovery registers. A tool the server's code adds, or a catalog its code builds, is the code's own choice."
-
-	| registry |
-	registry := MCPToolRegistry default.
-	registry toolChoice: (MCPToolChoice advertise: #(  ) unadvertise: #(  ) remove: #( 'tool_search' )).
-	registry addTool: MCPToolSearchTools.
-	registry toolChoice: (MCPToolChoice advertise: #(  ) unadvertise: #(  ) remove: #( '*' )).
-	self assert: registry toolNames asArray equals: #( 'tool_search' ).
-	registry := MCPToolRegistry empty.
-	registry addTool: MCPToolSearchTools.
-	registry toolChoice: (MCPToolChoice advertise: #(  ) unadvertise: #(  ) remove: #( '*' )).
-	self assert: (registry includesToolNamed: 'tool_search')
-]
-
-{ #category : 'tests' }
 MCPToolChoiceTest >> testAToolAdvertisedInCodeKeepsTheChoice [
 	"advertiseTool: adds one tool to what is advertised, the user's choice included."
 
@@ -239,6 +223,29 @@ MCPToolChoiceTest >> testTheFilesAreInMCPsConfigurationFolder [
 				  windows: true;
 				  yourself) fileNamed: 'tools.json')
 		equals: '/roaming/pharo-mcp/tools.json' asFileReference
+]
+
+{ #category : 'tests' }
+MCPToolChoiceTest >> testToolsTheCodeChoseStay [
+	"The choice changes what discovery registers. A tool the server's code adds, or names by its class to advertise it, is the code's own choice, whether the code ran before the choice or after it; so is a catalog the code builds."
+
+	| registry removeAll |
+	removeAll := MCPToolChoice advertise: #(  ) unadvertise: #(  ) remove: #( '*' ).
+	registry := MCPToolRegistry default.
+	registry removeTool: 'tool_search'.
+	registry addTool: MCPToolSearchTools new.
+	registry advertiseTool: MCPToolGetTool.
+	registry toolChoice: removeAll.
+	self assertCollection: registry toolNames hasSameElements: #( 'tool_search' 'tool_get' ).
+	registry := MCPToolRegistry default.
+	registry toolChoice: (MCPToolChoice advertise: #(  ) unadvertise: #(  ) remove: #( 'tool_search' )).
+	registry addTool: MCPToolSearchTools.
+	registry toolChoice: removeAll.
+	self assert: registry toolNames asArray equals: #( 'tool_search' ).
+	registry := MCPToolRegistry empty.
+	registry addTool: MCPToolSearchTools.
+	registry toolChoice: removeAll.
+	self assert: (registry includesToolNamed: 'tool_search')
 ]
 
 { #category : 'tests' }

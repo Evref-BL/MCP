@@ -3,7 +3,7 @@ Abstract instance-scoped catalog of MCP entries: tools, resources or prompts.
 
 A registry owns one reusable instance of each entry, keyed and kept in the order the entries were discovered or added. Subclasses say what they hold, through registeredClass, and what each entry is filed under, through keyFor:.
 
-A registry built with #default discovers its classes and keeps doing so: it outlives the classes it found, so it rediscovers them whenever the set of auto-registering classes changes. Entries added by hand survive that rediscovery as long as their class does. A registry built with #empty is curated rather than discovered, holds exactly what was added to it, and never rediscovers.
+A registry built with #default discovers its classes and keeps doing so: it outlives the classes it found, so it rediscovers them whenever the set of classes it takes in changes (classesToRegister). Entries added by hand survive that rediscovery as long as their class is loaded. A registry built with #empty is curated rather than discovered, holds exactly what was added to it, and never rediscovers.
 "
 Class {
 	#name : 'MCPRegistry',
@@ -12,7 +12,8 @@ Class {
 		'entries',
 		'discoversClasses',
 		'discoveredClasses',
-		'changeListener'
+		'changeListener',
+		'keysChosenByHand'
 	],
 	#category : 'MCP-Registries',
 	#package : 'MCP',
@@ -48,6 +49,7 @@ MCPRegistry >> add: aClassOrEntry [
 	(self includesKey: key) ifTrue: [
 		Error signal: (String streamContents: [ :stream | stream << self registeredClass name << ' already registered: ' << key ]) ].
 	self entriesByKey at: key put: entry.
+	self keysChosenByHand add: key.
 	self noteChanged.
 	^ entry
 ]
@@ -124,6 +126,13 @@ MCPRegistry >> isEntry: anEntry before: anotherEntry [
 	^ (self keyFor: anEntry) <= (self keyFor: anotherEntry)
 ]
 
+{ #category : 'discovery' }
+MCPRegistry >> isKeptByHand: aKey [
+	"Whether an entry stays though discovery no longer takes its class in: one the code chose stays while its class is loaded."
+
+	^ (self keysChosenByHand includes: aKey) and: [ (entries at: aKey) class isObsolete not ]
+]
+
 { #category : 'entries' }
 MCPRegistry >> keyFor: anEntry [
 	"Answer what anEntry is filed under: a tool's name, a resource's URI, a prompt's name."
@@ -135,6 +144,13 @@ MCPRegistry >> keyFor: anEntry [
 MCPRegistry >> keys [
 
 	^ self entriesByKey keys asArray
+]
+
+{ #category : 'private' }
+MCPRegistry >> keysChosenByHand [
+	"The keys of the entries the code chose rather than discovery: those it added, and those a subclass says it named. Lazily, for a registry built by an earlier MCP and kept running while MCP was loaded again."
+
+	^ keysChosenByHand ifNil: [ keysChosenByHand := Set new ]
 ]
 
 { #category : 'private' }
@@ -167,7 +183,9 @@ MCPRegistry >> rediscoverClassesIfChanged [
 	discovered = discoveredClasses ifTrue: [ ^ self ].
 	vanished := discoveredClasses difference: discovered.
 	appeared := discovered difference: discoveredClasses.
-	entries keys select: [ :each | vanished includes: (entries at: each) class ] thenDo: [ :each | entries removeKey: each ].
+	entries keys
+		select: [ :each | (vanished includes: (entries at: each) class) and: [ (self isKeptByHand: each) not ] ]
+		thenDo: [ :each | entries removeKey: each ].
 	(self entriesFrom: appeared) do: [ :entry |
 			| key |
 			key := self keyFor: entry.
@@ -189,6 +207,7 @@ MCPRegistry >> removeAll [
 	discoversClasses := false.
 	discoveredClasses := nil.
 	entries := OrderedDictionary new.
+	keysChosenByHand := Set new.
 	self noteChanged
 ]
 
@@ -198,6 +217,7 @@ MCPRegistry >> removeKey: aKey [
 	self entriesByKey
 		removeKey: aKey asString
 		ifAbsent: [ ^ self ].
+	self keysChosenByHand remove: aKey asString ifAbsent: [  ].
 	self noteChanged
 ]
 
@@ -207,6 +227,7 @@ MCPRegistry >> reset [
 	discoversClasses := true.
 	discoveredClasses := self classesToRegister.
 	entries := OrderedDictionary new.
+	keysChosenByHand := Set new.
 	(self entriesFrom: discoveredClasses) do: [ :each | entries at: (self keyFor: each) put: each ].
 	self noteChanged
 ]

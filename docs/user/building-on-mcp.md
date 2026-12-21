@@ -478,13 +478,14 @@ so no client can find or call them, whatever the other two lists say.
 defaults.
 
 A server reads the file when it starts, and it changes the defaults only: a
-server configured as below keeps the tools its code chose, a tool it adds
-itself included. A name no tool in the image has changes nothing, since the
-tool may come from a project the image does not load, and a name in both
-advertising lists keeps its default. A file that cannot be read, or holds no
-list of names, changes nothing and stops no server.
+server configured as below keeps the tools its code chose. `remove` leaves
+out only what the server discovers, so a tool its code adds, or names by its
+class to advertise it, stays. A name no tool in the image has changes
+nothing, since the tool may come from a project the image does not load, and
+a name in both advertising lists keeps its default. A file that cannot be
+read, or holds no list of names, changes nothing and stops no server.
 
-`"*"` names every tool, those registered after the server started too. In the
+`"*"` names every tool, those loaded after the server started too. In the
 advertising lists a name written out wins over it. For a host that lets a
 model call only what `tools/list` shows, this lists every tool but one:
 
@@ -495,7 +496,7 @@ model call only what `tools/list` shows, this lists every tool but one:
 }
 ```
 
-`"remove": "*"` leaves a server only the tools its code adds itself.
+`"remove": "*"` leaves a server only the tools its code chose.
 
 Against that default, a server is configured directly:
 
