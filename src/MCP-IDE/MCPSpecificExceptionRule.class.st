@@ -29,7 +29,7 @@ MCPSpecificExceptionRule class >> rationale [
 { #category : 'accessing' }
 MCPSpecificExceptionRule class >> ruleName [
 
-	^ 'Expect the exception the code signals'
+	^ 'Expect the exception class the code signals, or check what a plain Error says'
 ]
 
 { #category : 'running' }
