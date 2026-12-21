@@ -10,8 +10,10 @@ Two words govern the tool surface. A *registered* tool is in the catalog, callab
 - `mcp onlyTools: { A. B }` replaces the catalog with exactly those;
 - `mcp advertiseTools: { A. 'class_search' }` chooses what tools/list shows, registering anything not yet in the catalog;
 - `mcp advertiseAllTools` and `mcp advertiseToolDefaults` are the other two advertising states;
-- the defaults are each tool's own default exposure, as the user's tools.json moves them, which `start` reads (MCPToolChoice); a client that searches its tools itself is shown every tool but tool_search, tool_get and tool_call;
-- a tool class is in the catalog because its package was loaded, wherever it was defined; `MyToolClass class >> shouldAutoRegister` answering `false` keeps one out.
+- the defaults are each tool's own default exposure, as the user's config.json moves them, which `start` reads (MCPUserConfiguration); a client that searches its tools itself is shown every tool but tool_search, tool_get and tool_call;
+- a tool class is in the catalog because its package was loaded, wherever it was defined; `MyToolClass class >> shouldAutoRegister` answering `false` keeps one out, and so does the user's config.json naming it under remove.
+
+Prompts and resources follow the same rules, through addPrompt:, addResource:, onlyPrompts: and onlyResources:; the user's config.json also removes them, and adds prompts and resources it defines.
 "
 Class {
 	#name : 'MCP',
@@ -36,6 +38,18 @@ Class {
 	#package : 'MCP',
 	#tag : 'Server'
 }
+
+{ #category : 'system startup' }
+MCP class >> adoptUsersConfigurationIn: someServers [
+	"Every server of someServers takes its user's configuration again, as its start did. A configuration that cannot be taken leaves that server as it was, rather than stop the image starting."
+
+	someServers do: [ :each |
+			[
+				each adoptUsersConfiguration.
+				each refreshToolsList ]
+				on: Error
+				do: [ :error | error return: nil ] ]
+]
 
 { #category : 'servers' }
 MCP class >> allServers [
@@ -87,9 +101,10 @@ MCP class >> codeChanges [
 
 { #category : 'class initialization' }
 MCP class >> initialize [
-	"The lock exists before any call needs it, so two first calls cannot each make one."
+	"The lock exists before any call needs it, so two first calls cannot each make one. Every server takes its user's configuration again when the image starts again (startUp:)."
 
-	self codeChanges
+	self codeChanges.
+	SessionManager default registerToolClassNamed: self name
 ]
 
 { #category : 'protocol' }
@@ -238,6 +253,13 @@ MCP class >> startOnPort: aPortNumber [
 		  ifNone: [ self startNewOnPort: aPortNumber ]
 ]
 
+{ #category : 'system startup' }
+MCP class >> startUp: resuming [
+	"An image that held servers when it was saved has Zinc start their listeners again, without their start, which is where a server takes its user's configuration. The user may have changed it since."
+
+	resuming ifTrue: [ self adoptUsersConfigurationIn: self allSubInstances ]
+]
+
 { #category : 'protocol' }
 MCP class >> supportedProtocolVersions [
 
@@ -285,10 +307,14 @@ MCP >> addTools: toolsOrToolClasses [
 ]
 
 { #category : 'configuration' }
-MCP >> adoptUsersToolChoice [
-	"Take the user's choice of advertised tools from their tools.json. It moves tools across the defaults only, so tools this server's code chose stay as they are."
+MCP >> adoptUsersConfiguration [
+	"Take the user's configuration from their config.json: for tools, prompts and resources, what it removes from what this server discovers and what it adds, and the tools it moves across the advertising defaults. What this server's code chose stays as it is."
 
-	self toolRegistry toolChoice: (MCPToolChoice of: self userSettings)
+	| configuration |
+	configuration := MCPUserConfiguration of: self userSettings.
+	self toolRegistry choice: configuration tools.
+	self promptRegistry choice: configuration prompts.
+	self resourceRegistry choice: configuration resources
 ]
 
 { #category : 'configuration' }
@@ -1143,7 +1169,7 @@ MCP >> serverInfrastructureMetadata [
 { #category : 'start' }
 MCP >> start [
 
-	self adoptUsersToolChoice.
+	self adoptUsersConfiguration.
 	self refreshToolsList.
 	server addHandlersFromPragmasIn: self.
 	server start.
@@ -1263,9 +1289,9 @@ MCP >> useStructuredContentOnlyToolResponses [
 
 { #category : 'configuration' }
 MCP >> userSettings [
-	"The files the user keeps for every MCP server they run."
+	"The files the user keeps for every MCP server they run. Unless set, those of the account this image runs under now: an image saved under one account may start again under another, with another home."
 
-	^ userSettings ifNil: [ userSettings := MCPUserSettings current ]
+	^ userSettings ifNil: [ MCPUserSettings current ]
 ]
 
 { #category : 'configuration' }

@@ -94,7 +94,7 @@ BaselineOfMCP >> defineDependencies: spec [
 BaselineOfMCP >> defineGroups: spec [
 
 	spec
-		group: 'Core' with: #( 'MCP' );
+		group: 'Core' with: #( 'MCP' 'MCP-Deprecated4' );
 		group: 'IDE' with: #( 'MCP-IDE' );
 		group: 'UI' with: #( 'MCP-UI' );
 		group: 'Telemetry' with: #( 'MCP-OpenTelemetry' );
@@ -110,6 +110,7 @@ BaselineOfMCP >> definePackages: spec [
 	"Each package requires the group of the layer under it, which brings that layer's compatibility packages too."
 
 	spec package: 'MCP' with: [ spec requires: #( 'PharoBackwardCompatibility' 'JRPC' ) ].
+	spec package: 'MCP-Deprecated4' with: [ spec requires: #( 'MCP' ) ].
 	spec package: 'MCP-IDE' with: [ spec requires: #( 'Core' 'PCRE2' ) ].
 	spec package: 'MCP-UI' with: [ spec requires: #( 'Core' ) ].
 	spec package: 'MCP-OpenTelemetry' with: [ spec requires: #( 'Core' 'OpenTelemetry' ) ].

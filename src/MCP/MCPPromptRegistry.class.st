@@ -29,6 +29,12 @@ MCPPromptRegistry >> keyFor: aPrompt [
 	^ aPrompt name
 ]
 
+{ #category : 'discovery' }
+MCPPromptRegistry >> keyForClass: aClass [
+
+	^ aClass promptName
+]
+
 { #category : 'prompts' }
 MCPPromptRegistry >> promptNamed: aName ifAbsent: absentBlock [
 

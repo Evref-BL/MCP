@@ -157,7 +157,7 @@ MCPSearchingClientTest >> testTheUsersChoiceStillMovesTheDefaults [
 
 	| registry |
 	registry := MCPToolRegistry default.
-	registry toolChoice: (MCPToolChoice advertise: #( 'tool_search' ) unadvertise: #( 'critique_run' )).
+	registry choice: (MCPToolChoice advertise: #( 'tool_search' ) unadvertise: #( 'critique_run' )).
 	self as: 'claude-code' version: '2.1.334' do: [
 			self assert: (registry isToolAdvertisedNamed: 'tool_search').
 			self deny: (registry isToolAdvertisedNamed: 'critique_run').

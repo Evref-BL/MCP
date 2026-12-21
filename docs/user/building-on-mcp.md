@@ -147,7 +147,8 @@ MyProjectToolListWidgets >> executeWithRequest: request
 
 A tool is served because its package was loaded, and naming itself is how a
 class says it is a tool. Nothing else is needed: load `MyProject-MCP` and
-every server in the image has `widget_list`.
+every server in the image has `widget_list`, unless its user removes it
+([Configuring every server](configuration.md)).
 
 It is the tool's **own** name that serves it, not an inherited one. A
 subclass of a tool is a variation of that tool, so specialising one does not
@@ -457,38 +458,13 @@ second one behind its own. The server knows such a client by the name its
 `clientInfo` gives, in a request's `_meta` or else in the last `initialize`;
 every other client is shown the defaults.
 
-A user moves tools across those defaults for every server they run, whatever
-started its image, in `tools.json` in MCP's folder of their configuration:
-`$XDG_CONFIG_HOME/pharo-mcp/tools.json` when `XDG_CONFIG_HOME` is an absolute
-path, else `%APPDATA%\pharo-mcp\tools.json` on Windows and
-`~/.config/pharo-mcp/tools.json` elsewhere, the folder of
-[`otel.env`](observability.md).
+A user changes those defaults for every server they run, whatever started its
+image, in `config.json`: [Configuring every server](configuration.md) says how.
+The same file removes tools, prompts and resources from the catalog, and adds
+prompts and resources it defines. It changes the defaults only: a server
+configured as below keeps what its code chose.
 
-```json
-{
-  "advertise": ["test_coverage_run"],
-  "unadvertise": ["critique_run"]
-}
-```
-
-A server reads it when it starts, and it changes the defaults only: a server
-configured as below keeps the tools its code chose. A name no tool in the
-image has changes nothing, since the tool may come from a project the image
-does not load, and a name in both lists keeps its default. A file that cannot
-be read, or holds no list of names, changes nothing and stops no server.
-
-`"*"` names every tool, those registered after the server started too, and a
-name written out wins over it. For a host that lets a model call only what
-`tools/list` shows, this lists every tool but one:
-
-```json
-{
-  "advertise": "*",
-  "unadvertise": ["critique_run"]
-}
-```
-
-Against that default, a server is configured directly:
+Against those defaults, a server is configured directly:
 
 ```smalltalk
 mcp := MCP new.
@@ -529,6 +505,20 @@ when you want a surface a model can explore, or build up from `MCP new` with
 An `MCP` instance takes prompts and resources the same way: `mcp addPrompt:`
 and `mcp addResource:` add one to what it discovered, and `mcp onlyPrompts:`
 and `mcp onlyResources:` replace its catalog of them with exactly those.
+
+A prompt or a resource can also be data rather than a class.
+`MCPTextPrompt`, `MCPTextResource` and `MCPFileResource` are what a user's
+`config.json` defines, and code adds them like any other entry:
+
+```smalltalk
+mcp addPrompt: ((MCPTextPrompt named: 'review')
+	arguments: { MCPStructurePromptArgument name: 'class' description: nil required: true };
+	messages: { 'user' -> 'Review {{class}} and say what you would change.' };
+	yourself).
+mcp addResource: ((MCPFileResource uri: 'file:///Users/me/conventions.md')
+	mimeType: 'text/markdown';
+	yourself)
+```
 
 ## Testing what you serve
 

@@ -36,6 +36,17 @@ MCPUserSettings class >> homeDirectory [
 		  do: [ :error | error return: nil ]
 ]
 
+{ #category : 'reading' }
+MCPUserSettings class >> textOf: aFile [
+	"The text of a file the user wrote: UTF-8, or else its bytes as Latin-1, so that a byte an editor wrote in another encoding, as in a comment, does not cost the whole file."
+
+	| bytes |
+	bytes := aFile binaryReadStreamDo: [ :stream | stream upToEnd ].
+	^ [ ZnCharacterEncoder utf8 decodeBytes: bytes ]
+		  on: Error
+		  do: [ :error | error return: bytes asString ]
+]
+
 { #category : 'instance creation' }
 MCPUserSettings class >> withEnvironment: aDictionary [
 	"Settings read from aDictionary instead of the process's environment, on a Unix-like system."
@@ -92,13 +103,8 @@ MCPUserSettings >> isAbsolutePath: aString [
 
 { #category : 'private' }
 MCPUserSettings >> textOf: aFile [
-	"The file's text: UTF-8, or else its bytes as Latin-1, so that a byte an editor wrote in another encoding, as in a comment, does not cost the whole file."
 
-	| bytes |
-	bytes := aFile binaryReadStreamDo: [ :stream | stream upToEnd ].
-	^ [ ZnCharacterEncoder utf8 decodeBytes: bytes ]
-		  on: Error
-		  do: [ :error | error return: bytes asString ]
+	^ self class textOf: aFile
 ]
 
 { #category : 'accessing' }

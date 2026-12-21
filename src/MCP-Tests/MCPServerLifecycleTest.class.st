@@ -130,24 +130,42 @@ MCPServerLifecycleTest >> testARunningServerTellsTheMachineToReadItsSockets [
 ]
 
 { #category : 'tests' }
-MCPServerLifecycleTest >> testAServerTakesItsUsersChoiceOfToolsWhenItStarts [
-	"Whatever started the image, as PLexus does with MCP new, port: 0 and start."
+MCPServerLifecycleTest >> testAServerReadsTheSettingsOfTheAccountItRunsUnder [
+	"An image saved under one account may start again under another, with another home: a server that was set no settings reads them again each time it takes its configuration."
+
+	| server |
+	server := MCP new.
+	[
+		self deny: server userSettings identicalTo: server userSettings.
+		self assert: server userSettings folder equals: MCPUserSettings current folder ] ensure: [ self stopAndForget: server ]
+]
+
+{ #category : 'tests' }
+MCPServerLifecycleTest >> testAServerTakesItsUsersConfigurationWhenItStarts [
+	"Whatever started the image, even with nothing but MCP new, port: 0 and start."
 
 	| directory server |
-	directory := FileLocator temp asFileReference / ('mcp-tool-choice-' , UUID new asString).
+	directory := FileLocator temp asFileReference / ('mcp-user-configuration-' , UUID new asString).
 	(directory / 'pharo-mcp') ensureCreateDirectory.
-	directory / 'pharo-mcp' / 'tools.json' writeStreamDo: [ :stream |
-		stream nextPutAll: '{ "advertise": ["repository_search"], "unadvertise": ["tool_search"] }' ].
+	directory / 'pharo-mcp' / 'config.json' writeStreamDo: [ :stream |
+			stream nextPutAll:
+				'{ "tools": { "advertise": ["repository_search"], "unadvertise": ["tool_search"], "remove": ["class_get"] },
+			"prompts": { "add": [ { "name": "review", "messages": "Review it." } ] },
+			"resources": { "remove": "*" } }' ].
 	server := nil.
 	[
 		server := MCP new.
 		server userSettings: (MCPUserSettings withEnvironment: (Dictionary newFrom: { ('XDG_CONFIG_HOME' -> directory fullName) })).
 		server port: 0.
 		self assert: (server advertisedToolNames includes: 'tool_search').
+		self assert: (server toolNames includes: 'class_get').
 		server start.
 		self assert: (server advertisedToolNames includes: 'repository_search').
 		self deny: (server advertisedToolNames includes: 'tool_search').
-		self assert: ((server rpcToolsList at: #tools) anySatisfy: [ :each | (each at: #name) = 'repository_search' ]) ] ensure: [
+		self deny: (server toolNames includes: 'class_get').
+		self assert: ((server rpcToolsList at: #tools) anySatisfy: [ :each | (each at: #name) = 'repository_search' ]).
+		self assert: ((server rpcPromptsList at: #prompts) anySatisfy: [ :each | (each at: #name) = 'review' ]).
+		self assertEmpty: (server rpcResourcesList at: #resources) ] ensure: [
 			self stopAndForget: server.
 			directory ensureDeleteAll ]
 ]
@@ -213,6 +231,30 @@ MCPServerLifecycleTest >> testAnAnswerOutlivesARestartDuringItsRequest [
 			          get.
 		self assert: answer equals: 'answered'.
 		self assert: (self waitUntil: [ server isListening ] forMilliseconds: 3000) ] ensure: [ server stop ]
+]
+
+{ #category : 'tests' }
+MCPServerLifecycleTest >> testAnImageStartingAgainTakesItsUsersConfigurationAgain [
+	"Zinc starts the listeners of a saved image again without their server's start. The user may have changed their configuration since the image was saved."
+
+	| directory file server |
+	directory := FileLocator temp asFileReference / ('mcp-user-configuration-' , UUID new asString).
+	(directory / 'pharo-mcp') ensureCreateDirectory.
+	file := directory / 'pharo-mcp' / 'config.json'.
+	server := nil.
+	[
+		server := MCP new.
+		server userSettings: (MCPUserSettings withEnvironment: (Dictionary newFrom: { ('XDG_CONFIG_HOME' -> directory fullName) })).
+		server port: 0.
+		server start.
+		self assert: (server toolNames includes: 'class_get').
+		file writeStreamDo: [ :stream | stream nextPutAll: '{ "tools": { "remove": ["class_get"] } }' ].
+		MCP adoptUsersConfigurationIn: { server }.
+		self deny: (server toolNames includes: 'class_get').
+		self deny: (server rpcToolsList at: #tools) isEmpty.
+		self deny: ((server rpcToolsList at: #tools) anySatisfy: [ :each | (each at: #name) = 'class_get' ]) ] ensure: [
+			self stopAndForget: server.
+			directory ensureDeleteAll ]
 ]
 
 { #category : 'tests' }
