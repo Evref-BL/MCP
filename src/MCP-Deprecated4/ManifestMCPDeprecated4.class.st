@@ -1,5 +1,5 @@
 "
-The selectors MCP 4 released and then deprecated, as extensions of the classes that held them. Each says what replaces it, and rewrites its sender where a rewrite can. MCP 5 deletes this package.
+The public selectors MCP 4 released and then deprecated, as extensions of the classes that held them. Each says what replaces it, and rewrites its sender where a rewrite can. MCP 5 deletes this package.
 "
 Class {
 	#name : 'ManifestMCPDeprecated4',
