@@ -62,6 +62,11 @@ Rules:
   registry source of truth and MCP's cached `tools/list` surface explicit.
 - Keep UI changes separate from core MCP tool behavior unless the task
   needs both.
+- A selector a release shipped is deprecated, not removed. Move the method to
+  the package `MCP-Deprecated` followed by the current major version, such as
+  `MCP-Deprecated4`, as an extension of its class. It sends
+  `deprecated:transformWith:` where a rewrite can update its senders, else
+  `deprecated:`. The next major release deletes that package.
 
 ## Verification
 

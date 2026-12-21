@@ -317,15 +317,6 @@ MCP >> adoptUsersConfiguration [
 	self resourceRegistry choice: configuration resources
 ]
 
-{ #category : 'deprecated' }
-MCP >> adoptUsersToolChoice [
-
-	self
-		deprecated: 'The user''s configuration covers prompts and resources too'
-		transformWith: '`@receiver adoptUsersToolChoice' -> '`@receiver adoptUsersConfiguration'.
-	self adoptUsersConfiguration
-]
-
 { #category : 'configuration' }
 MCP >> advertiseAllTools [
 

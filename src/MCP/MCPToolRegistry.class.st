@@ -395,22 +395,6 @@ MCPToolRegistry >> singularSearchTermFor: aTerm [
 	^ term
 ]
 
-{ #category : 'deprecated' }
-MCPToolRegistry >> toolChoice [
-
-	self deprecated: 'Every registry takes the user''s choice now' transformWith: '`@receiver toolChoice' -> '`@receiver choice'.
-	^ self choice
-]
-
-{ #category : 'deprecated' }
-MCPToolRegistry >> toolChoice: aToolChoice [
-
-	self
-		deprecated: 'Every registry takes the user''s choice now'
-		transformWith: '`@receiver toolChoice: `@choice' -> '`@receiver choice: `@choice'.
-	self choice: aToolChoice
-]
-
 { #category : 'tools' }
 MCPToolRegistry >> toolGroups [
 
