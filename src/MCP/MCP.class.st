@@ -11,7 +11,7 @@ Two words govern the tool surface. A *registered* tool is in the catalog, callab
 - `mcp advertiseTools: { A. 'class_search' }` chooses what tools/list shows, registering anything not yet in the catalog;
 - `mcp advertiseAllTools` and `mcp advertiseToolDefaults` are the other two advertising states;
 - the defaults are each tool's own default exposure, as the user's tools.json moves them, which `start` reads (MCPToolChoice); a client that searches its tools itself is shown every tool but tool_search, tool_get and tool_call;
-- a tool class is in the catalog because its package was loaded, wherever it was defined; `MyToolClass class >> shouldAutoRegister` answering `false` keeps one out.
+- a tool class is in the catalog because its package was loaded, wherever it was defined; `MyToolClass class >> shouldAutoRegister` answering `false` keeps one out, and so does the user's tools.json naming it under remove.
 "
 Class {
 	#name : 'MCP',
@@ -286,7 +286,7 @@ MCP >> addTools: toolsOrToolClasses [
 
 { #category : 'configuration' }
 MCP >> adoptUsersToolChoice [
-	"Take the user's choice of advertised tools from their tools.json. It moves tools across the defaults only, so tools this server's code chose stay as they are."
+	"Take the user's choice of tools from their tools.json: the tools it removes from what this server discovers, and those it moves across the advertising defaults. Tools this server's code chose stay as they are."
 
 	self toolRegistry toolChoice: (MCPToolChoice of: self userSettings)
 ]

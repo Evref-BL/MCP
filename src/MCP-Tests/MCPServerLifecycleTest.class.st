@@ -137,16 +137,18 @@ MCPServerLifecycleTest >> testAServerTakesItsUsersChoiceOfToolsWhenItStarts [
 	directory := FileLocator temp asFileReference / ('mcp-tool-choice-' , UUID new asString).
 	(directory / 'pharo-mcp') ensureCreateDirectory.
 	directory / 'pharo-mcp' / 'tools.json' writeStreamDo: [ :stream |
-		stream nextPutAll: '{ "advertise": ["repository_search"], "unadvertise": ["tool_search"] }' ].
+		stream nextPutAll: '{ "advertise": ["repository_search"], "unadvertise": ["tool_search"], "remove": ["class_get"] }' ].
 	server := nil.
 	[
 		server := MCP new.
 		server userSettings: (MCPUserSettings withEnvironment: (Dictionary newFrom: { ('XDG_CONFIG_HOME' -> directory fullName) })).
 		server port: 0.
 		self assert: (server advertisedToolNames includes: 'tool_search').
+		self assert: (server toolNames includes: 'class_get').
 		server start.
 		self assert: (server advertisedToolNames includes: 'repository_search').
 		self deny: (server advertisedToolNames includes: 'tool_search').
+		self deny: (server toolNames includes: 'class_get').
 		self assert: ((server rpcToolsList at: #tools) anySatisfy: [ :each | (each at: #name) = 'repository_search' ]) ] ensure: [
 			self stopAndForget: server.
 			directory ensureDeleteAll ]

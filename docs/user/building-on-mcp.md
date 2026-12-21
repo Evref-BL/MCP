@@ -457,8 +457,8 @@ second one behind its own. The server knows such a client by the name its
 `clientInfo` gives, in a request's `_meta` or else in the last `initialize`;
 every other client is shown the defaults.
 
-A user moves tools across those defaults for every server they run, whatever
-started its image, in `tools.json` in MCP's folder of their configuration:
+A user changes those defaults for every server they run, whatever started its
+image, in `tools.json` in MCP's folder of their configuration:
 `$XDG_CONFIG_HOME/pharo-mcp/tools.json` when `XDG_CONFIG_HOME` is an absolute
 path, else `%APPDATA%\pharo-mcp\tools.json` on Windows and
 `~/.config/pharo-mcp/tools.json` elsewhere, the folder of
@@ -466,20 +466,27 @@ path, else `%APPDATA%\pharo-mcp\tools.json` on Windows and
 
 ```json
 {
+  "remove": ["evaluate"],
   "advertise": ["test_coverage_run"],
   "unadvertise": ["critique_run"]
 }
 ```
 
-A server reads it when it starts, and it changes the defaults only: a server
-configured as below keeps the tools its code chose. A name no tool in the
-image has changes nothing, since the tool may come from a project the image
-does not load, and a name in both lists keeps its default. A file that cannot
-be read, or holds no list of names, changes nothing and stops no server.
+`remove` takes tools out of the catalog: the server does not register them,
+so no client can find or call them, whatever the other two lists say.
+`advertise` and `unadvertise` move registered tools across the advertising
+defaults.
 
-`"*"` names every tool, those registered after the server started too, and a
-name written out wins over it. For a host that lets a model call only what
-`tools/list` shows, this lists every tool but one:
+A server reads the file when it starts, and it changes the defaults only: a
+server configured as below keeps the tools its code chose, a tool it adds
+itself included. A name no tool in the image has changes nothing, since the
+tool may come from a project the image does not load, and a name in both
+advertising lists keeps its default. A file that cannot be read, or holds no
+list of names, changes nothing and stops no server.
+
+`"*"` names every tool, those registered after the server started too. In the
+advertising lists a name written out wins over it. For a host that lets a
+model call only what `tools/list` shows, this lists every tool but one:
 
 ```json
 {
@@ -487,6 +494,8 @@ name written out wins over it. For a host that lets a model call only what
   "unadvertise": ["critique_run"]
 }
 ```
+
+`"remove": "*"` leaves a server only the tools its code adds itself.
 
 Against that default, a server is configured directly:
 

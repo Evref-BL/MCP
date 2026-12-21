@@ -1,5 +1,5 @@
 "
-A user's choice of advertised tools, read from tools.json in MCP's folder of their configuration: the tools it moves across a server's defaults, and what a server configured in code keeps.
+A user's choice of tools, read from tools.json in MCP's folder of their configuration: the tools it removes from what a server discovers, those it moves across a server's advertising defaults, and what a server configured in code keeps.
 "
 Class {
 	#name : 'MCPToolChoiceTest',
@@ -37,6 +37,13 @@ MCPToolChoiceTest >> tearDown [
 ]
 
 { #category : 'tests' }
+MCPToolChoiceTest >> testAChoiceFromAnEarlierMCPRemovesNothing [
+	"A server that kept running while MCP was loaded again holds a choice made before choices could remove tools."
+
+	self deny: (MCPToolChoice basicNew removesToolNamed: 'class_get')
+]
+
+{ #category : 'tests' }
 MCPToolChoiceTest >> testAChoiceMovesToolsAcrossTheDefaults [
 
 	| registry |
@@ -46,6 +53,17 @@ MCPToolChoiceTest >> testAChoiceMovesToolsAcrossTheDefaults [
 	self deny: (registry isToolAdvertisedNamed: 'tool_search').
 	self assert: (registry isToolAdvertisedNamed: 'class_get').
 	self deny: (registry isToolAdvertisedNamed: 'method_update')
+]
+
+{ #category : 'tests' }
+MCPToolChoiceTest >> testAChoiceThatNoLongerRemovesAToolBringsItBack [
+
+	| registry |
+	registry := MCPToolRegistry default.
+	registry toolChoice: (MCPToolChoice advertise: #(  ) unadvertise: #(  ) remove: #( 'class_get' )).
+	self deny: (registry includesToolNamed: 'class_get').
+	registry toolChoice: MCPToolChoice none.
+	self assert: (registry includesToolNamed: 'class_get')
 ]
 
 { #category : 'tests' }
@@ -63,9 +81,13 @@ MCPToolChoiceTest >> testANameNoToolHasIsSkipped [
 
 	| registry |
 	registry := MCPToolRegistry default.
-	registry toolChoice: (MCPToolChoice advertise: #( 'no_such_tool' 'repository_search' ) unadvertise: #( 'another_missing_tool' )).
+	registry toolChoice: (MCPToolChoice
+			 advertise: #( 'no_such_tool' 'repository_search' )
+			 unadvertise: #( 'another_missing_tool' )
+			 remove: #( 'a_third_missing_tool' )).
 	self assert: (registry isToolAdvertisedNamed: 'repository_search').
-	self deny: (registry advertisedToolNames includes: 'no_such_tool')
+	self deny: (registry advertisedToolNames includes: 'no_such_tool').
+	self assertCollection: registry toolNames hasSameElements: MCPToolRegistry default toolNames
 ]
 
 { #category : 'tests' }
@@ -80,6 +102,21 @@ MCPToolChoiceTest >> testANameWrittenOutWinsOverAStar [
 	self deny: (choice advertisesToolNamed: 'tool_search' byDefault: true).
 	self assert: (choice advertisesToolNamed: 'class_get' byDefault: true).
 	self deny: (choice advertisesToolNamed: 'repository_search' byDefault: false)
+]
+
+{ #category : 'tests' }
+MCPToolChoiceTest >> testARemovedToolIsNotRegistered [
+	"It cannot be called or found, and advertising it does not bring it back."
+
+	| registry |
+	registry := MCPToolRegistry default.
+	registry toolChoice:
+		(MCPToolChoice advertise: #( 'repository_search' ) unadvertise: #(  ) remove: #( 'repository_search' 'tool_call' )).
+	self deny: (registry includesToolNamed: 'repository_search').
+	self deny: (registry includesToolNamed: 'tool_call').
+	self deny: (registry isToolAdvertisedNamed: 'repository_search').
+	(registry toolsMatchingQuery: 'repository_search') do: [ :each | self deny: each name = 'repository_search' ].
+	self assert: (registry includesToolNamed: 'class_get')
 ]
 
 { #category : 'tests' }
@@ -113,6 +150,31 @@ MCPToolChoiceTest >> testAStarNamesEveryTool [
 ]
 
 { #category : 'tests' }
+MCPToolChoiceTest >> testAStarRemovesEveryTool [
+
+	| registry |
+	registry := MCPToolRegistry default.
+	registry toolChoice: (MCPToolChoice advertise: #(  ) unadvertise: #(  ) remove: #( '*' )).
+	self assertEmpty: registry tools
+]
+
+{ #category : 'tests' }
+MCPToolChoiceTest >> testAToolAddedInCodeStays [
+	"The choice changes what discovery registers. A tool the server's code adds, or a catalog its code builds, is the code's own choice."
+
+	| registry |
+	registry := MCPToolRegistry default.
+	registry toolChoice: (MCPToolChoice advertise: #(  ) unadvertise: #(  ) remove: #( 'tool_search' )).
+	registry addTool: MCPToolSearchTools.
+	registry toolChoice: (MCPToolChoice advertise: #(  ) unadvertise: #(  ) remove: #( '*' )).
+	self assert: registry toolNames asArray equals: #( 'tool_search' ).
+	registry := MCPToolRegistry empty.
+	registry addTool: MCPToolSearchTools.
+	registry toolChoice: (MCPToolChoice advertise: #(  ) unadvertise: #(  ) remove: #( '*' )).
+	self assert: (registry includesToolNamed: 'tool_search')
+]
+
+{ #category : 'tests' }
 MCPToolChoiceTest >> testAToolAdvertisedInCodeKeepsTheChoice [
 	"advertiseTool: adds one tool to what is advertised, the user's choice included."
 
@@ -129,10 +191,14 @@ MCPToolChoiceTest >> testAToolAdvertisedInCodeKeepsTheChoice [
 MCPToolChoiceTest >> testTheFileGivesTheChoice [
 
 	| choice |
-	choice := MCPToolChoice of: (self settingsWithFile: '{ "advertise": ["test_coverage_run"], "unadvertise": ["critique_run"] }').
+	choice := MCPToolChoice of:
+		          (self settingsWithFile:
+			           '{ "advertise": ["test_coverage_run"], "unadvertise": ["critique_run"], "remove": ["evaluate"] }').
 	self assert: (choice advertisesToolNamed: 'test_coverage_run' byDefault: false).
 	self deny: (choice advertisesToolNamed: 'critique_run' byDefault: true).
-	self assert: (choice advertisesToolNamed: 'class_get' byDefault: true)
+	self assert: (choice advertisesToolNamed: 'class_get' byDefault: true).
+	self assert: (choice removesToolNamed: 'evaluate').
+	self deny: (choice removesToolNamed: 'class_get')
 ]
 
 { #category : 'tests' }
@@ -140,12 +206,12 @@ MCPToolChoiceTest >> testTheFileIsReadLeniently [
 	"A single name for a list, blanks around a name, entries that are not names, and keys it does not know."
 
 	| choice |
-	choice := MCPToolChoice of:
-		          (self settingsWithFile:
-			           '{ "advertise": " test_coverage_run ", "unadvertise": ["critique_run", 3, null, ""], "comment": "mine" }').
+	choice := MCPToolChoice of: (self settingsWithFile:
+			           '{ "advertise": " test_coverage_run ", "unadvertise": ["critique_run", 3, null, ""], "remove": " evaluate ", "comment": "mine" }').
 	self assert: (choice advertisesToolNamed: 'test_coverage_run' byDefault: false).
 	self deny: (choice advertisesToolNamed: 'critique_run' byDefault: true).
-	self assert: (choice advertisesToolNamed: 'class_get' byDefault: true)
+	self assert: (choice advertisesToolNamed: 'class_get' byDefault: true).
+	self assert: (choice removesToolNamed: 'evaluate')
 ]
 
 { #category : 'tests' }
@@ -191,9 +257,11 @@ MCPToolChoiceTest >> testWithoutAHomeNothingIsRead [
 MCPToolChoiceTest >> testWithoutAUsableFileNothingChanges [
 	"No file, an empty one, one that is not JSON, and JSON that holds no lists of names."
 
-	#( nil '' 'not json' '[ "class_get" ]' '{ "advertise": { "repository_search": true } }' ) do: [ :text |
+	#( nil '' 'not json' '[ "class_get" ]' '{ "advertise": { "repository_search": true } }'
+	   '{ "remove": { "class_get": true } }' ) do: [ :text |
 			| choice |
 			choice := MCPToolChoice of: (self settingsWithFile: text).
 			self assert: (choice advertisesToolNamed: 'class_get' byDefault: true) description: text printString.
-			self deny: (choice advertisesToolNamed: 'repository_search' byDefault: false) description: text printString ]
+			self deny: (choice advertisesToolNamed: 'repository_search' byDefault: false) description: text printString.
+			self deny: (choice removesToolNamed: 'class_get') description: text printString ]
 ]

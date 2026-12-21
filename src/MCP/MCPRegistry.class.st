@@ -77,6 +77,13 @@ MCPRegistry >> changeListener: aBlock [
 	changeListener := aBlock
 ]
 
+{ #category : 'discovery' }
+MCPRegistry >> classesToRegister [
+	"The auto-registering classes this registry takes in when it discovers: all of them, unless a subclass leaves some out."
+
+	^ self autoRegisteringClasses
+]
+
 { #category : 'entries' }
 MCPRegistry >> entries [
 
@@ -156,7 +163,7 @@ MCPRegistry >> rediscoverClassesIfChanged [
 
 	| discovered appeared vanished |
 	discoversClasses ifFalse: [ ^ self ].
-	discovered := self autoRegisteringClasses.
+	discovered := self classesToRegister.
 	discovered = discoveredClasses ifTrue: [ ^ self ].
 	vanished := discoveredClasses difference: discovered.
 	appeared := discovered difference: discoveredClasses.
@@ -198,7 +205,7 @@ MCPRegistry >> removeKey: aKey [
 MCPRegistry >> reset [
 
 	discoversClasses := true.
-	discoveredClasses := self autoRegisteringClasses.
+	discoveredClasses := self classesToRegister.
 	entries := OrderedDictionary new.
 	(self entriesFrom: discoveredClasses) do: [ :each | entries at: (self keyFor: each) put: each ].
 	self noteChanged

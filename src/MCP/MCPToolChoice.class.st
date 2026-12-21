@@ -1,16 +1,17 @@
 "
-A user's choice of advertised tools, which moves tools across MCP's defaults: those it advertises, which servers show in tools/list though their default is to be discovered, and those it unadvertises, which servers leave to discovery though their default is to be listed. It changes the defaults only, so a server whose code chose its tools keeps them.
+A user's choice of tools, which changes MCP's defaults: the tools it removes, which servers that discover their tools leave out of the catalog, the tools it advertises, which servers show in tools/list though their default is to be discovered, and those it unadvertises, which servers leave to discovery though their default is to be listed. It changes the defaults only, so a server whose code chose its tools keeps them.
 
 Read from tools.json in MCP's folder of the user's configuration (MCPUserSettings), as
-{ ""advertise"": [ ""test_coverage_run"" ], ""unadvertise"": [ ""critique_run"" ] }
-A name no tool has changes nothing, and a name in both lists keeps its default. * names every tool, those registered later too; a name written out wins over it, so { ""advertise"": ""*"", ""unadvertise"": [ ""critique_run"" ] } lists every tool but one.
+{ ""remove"": [ ""evaluate"" ], ""advertise"": [ ""test_coverage_run"" ], ""unadvertise"": [ ""critique_run"" ] }
+A name no tool has changes nothing, and a name in both advertising lists keeps its default. * names every tool, those registered later too. In the advertising lists a name written out wins over it, so { ""advertise"": ""*"", ""unadvertise"": [ ""critique_run"" ] } lists every tool but one; { ""remove"": ""*"" } leaves a discovering server no tool.
 "
 Class {
 	#name : 'MCPToolChoice',
 	#superclass : 'Object',
 	#instVars : [
 		'advertised',
-		'unadvertised'
+		'unadvertised',
+		'removed'
 	],
 	#category : 'MCP-Registries',
 	#package : 'MCP',
@@ -20,7 +21,13 @@ Class {
 { #category : 'instance creation' }
 MCPToolChoice class >> advertise: someNames unadvertise: otherNames [
 
-	^ self new setAdvertised: someNames unadvertised: otherNames
+	^ self advertise: someNames unadvertise: otherNames remove: #(  )
+]
+
+{ #category : 'instance creation' }
+MCPToolChoice class >> advertise: someNames unadvertise: otherNames remove: removedNames [
+
+	^ self new setAdvertised: someNames unadvertised: otherNames removed: removedNames
 ]
 
 { #category : 'private' }
@@ -56,6 +63,7 @@ MCPToolChoice class >> of: someUserSettings [
 	^ self
 		  advertise: (self namesIn: (json at: 'advertise' ifAbsent: [ nil ]))
 		  unadvertise: (self namesIn: (json at: 'unadvertise' ifAbsent: [ nil ]))
+		  remove: (self namesIn: (json at: 'remove' ifAbsent: [ nil ]))
 ]
 
 { #category : 'testing' }
@@ -73,9 +81,18 @@ MCPToolChoice >> advertisesToolNamed: aName byDefault: aBoolean [
 	^ up
 ]
 
+{ #category : 'testing' }
+MCPToolChoice >> removesToolNamed: aName [
+	"Whether a server that discovers its tools leaves this one out of its catalog. * names every tool. A choice made by an earlier MCP, held by a server that kept running while MCP was loaded again, removes none."
+
+	removed ifNil: [ ^ false ].
+	^ (removed includes: aName asString) or: [ removed includes: '*' ]
+]
+
 { #category : 'initialization' }
-MCPToolChoice >> setAdvertised: someNames unadvertised: otherNames [
+MCPToolChoice >> setAdvertised: someNames unadvertised: otherNames removed: removedNames [
 
 	advertised := someNames collect: [ :each | each asString ] as: Set.
-	unadvertised := otherNames collect: [ :each | each asString ] as: Set
+	unadvertised := otherNames collect: [ :each | each asString ] as: Set.
+	removed := removedNames collect: [ :each | each asString ] as: Set
 ]

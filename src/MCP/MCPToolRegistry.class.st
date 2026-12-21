@@ -5,7 +5,7 @@ Two words, consistently. A *registered* tool is in the catalog and reachable thr
 
 The defaults therefore depend on who asks. MCP keeps no session, so the client is the one a modern request's _meta names, else the last to initialize, which the server notes here as initializedClient.
 
-Holding, discovery and rediscovery come from MCPRegistry. What lives here is the advertising split, which the other registries have no equivalent of, and the ranking tool_search uses.
+Holding, discovery and rediscovery come from MCPRegistry. What lives here is the advertising split, which the other registries have no equivalent of, the tools the user's toolChoice removes from discovery (classesToRegister), and the ranking tool_search uses.
 "
 Class {
 	#name : 'MCPToolRegistry',
@@ -117,6 +117,13 @@ MCPToolRegistry >> advertisedToolsDictionary [
 	dictionary := OrderedDictionary new.
 	self advertisedTools do: [ :tool | dictionary at: tool name put: tool ].
 	^ dictionary
+]
+
+{ #category : 'discovery' }
+MCPToolRegistry >> classesToRegister [
+	"Every tool that registers itself, but those the user's choice removes. A tool added by hand is not discovered, so it stays."
+
+	^ super classesToRegister reject: [ :each | self toolChoice removesToolNamed: each toolName ]
 ]
 
 { #category : 'tools' }
@@ -384,7 +391,7 @@ MCPToolRegistry >> singularSearchTermFor: aTerm [
 
 { #category : 'advertising' }
 MCPToolRegistry >> toolChoice [
-	"The user's choice of advertised tools, which moves tools across their default exposure while advertising is left to the defaults."
+	"The user's choice of tools: those discovery leaves out of the catalog, and those it moves across their default exposure while advertising is left to the defaults."
 
 	^ toolChoice ifNil: [ MCPToolChoice none ]
 ]
