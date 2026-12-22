@@ -54,10 +54,14 @@ const mcpJson = json(".mcp.json", "mcpServers", {
 });
 
 /**
- * Codex gives a server 10 seconds to start and a call 60: a first start may
- * download the server, and running tests or loading code takes longer.
+ * Codex gives a server 30 seconds to start and a call 5 minutes: a first
+ * start may download the server, and running tests or loading code can take
+ * longer.
  */
 const codexCallWait = { tool_timeout_sec: 1800 };
+
+/** Antigravity gives a call 3 minutes; running tests or loading code takes longer. */
+const antigravityCallWait = { timeoutSeconds: 1800 };
 
 function frozen(value) {
   if (typeof value === "object" && value !== null) {
@@ -162,6 +166,18 @@ export const hosts = frozen({
     http: httpUrl,
     local: commandAndArgs,
   },
+  antigravity: {
+    name: "Antigravity",
+    skills: [".agents/skills"],
+    instructions: "AGENTS.md",
+    servers: json(".agents/mcp_config.json", "mcpServers", {
+      local: commonTransports.local,
+      // url, or serverUrl in its older entries.
+      http: [...commonTransports.http, "serverUrl", "oauth"],
+    }),
+    http: (url) => ({ url, ...antigravityCallWait }),
+    local: (command) => ({ ...commandAndArgs(command), ...antigravityCallWait }),
+  },
   junie: {
     name: "Junie",
     skills: [".agents/skills"],
@@ -206,6 +222,19 @@ export const hosts = frozen({
     local: commandAndArgs,
     // Its source starts a server in the worktree, and sends no roots.
     startsInProject: true,
+  },
+  juggler: {
+    name: "Juggler",
+    skills: [".agents/skills", ".juggler/skills"],
+    instructions: "AGENTS.md",
+    servers: json(".juggler/mcp.json", "mcpServers", {
+      local: ["command", "args", "env"],
+      http: ["url", "headers", "oauth"],
+    }),
+    // Both say their transport, so that an entry replacing another's changes it.
+    http: (url) => ({ transport: "http", url }),
+    local: (command) => ({ transport: "stdio", ...commandAndArgs(command) }),
+    notice: "Juggler starts a project's server once trusted: trust it in Settings, MCP servers.",
   },
 });
 

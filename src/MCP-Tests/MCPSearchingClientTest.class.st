@@ -103,6 +103,16 @@ MCPSearchingClientTest >> testAServerConfiguredInCodeKeepsItsTools [
 ]
 
 { #category : 'tests' }
+MCPSearchingClientTest >> testAntigravitySearchesItsTools [
+	"Antigravity gives its model the tools' names and keeps each schema in a file the model reads when it needs it. The version it gives is not its release's, so any will do."
+
+	#( 'v1.0.0' nil ) do: [ :each |
+			self
+				assert: (MCPToolRegistry searchesToolsItself: (self clientNamed: 'antigravity-client' version: each))
+				description: each printString ]
+]
+
+{ #category : 'tests' }
 MCPSearchingClientTest >> testCodexSearchesFromTheReleaseThatPutToolsBehindItsSearch [
 
 	#( '0.142.2' '0.155.0' '1.0.0' '0.143.0-alpha.1' ) do: [ :each |
@@ -147,7 +157,7 @@ MCPSearchingClientTest >> testTheUsersChoiceStillMovesTheDefaults [
 
 	| registry |
 	registry := MCPToolRegistry default.
-	registry toolChoice: (MCPToolChoice advertise: #( 'tool_search' ) unadvertise: #( 'critique_run' )).
+	registry choice: (MCPToolChoice advertise: #( 'tool_search' ) unadvertise: #( 'critique_run' )).
 	self as: 'claude-code' version: '2.1.334' do: [
 			self assert: (registry isToolAdvertisedNamed: 'tool_search').
 			self deny: (registry isToolAdvertisedNamed: 'critique_run').

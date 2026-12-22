@@ -117,6 +117,20 @@ MCPDashboardPresenterTest >> testEnablingAToolPutsItBack [
 ]
 
 { #category : 'tests' }
+MCPDashboardPresenterTest >> testEnablingAToolPutsItBackOnItsRegistry [
+	"tool_search searches the catalog that holds it. Put back from the table, it must search the server's, not one of its own."
+
+	| mcp presenter |
+	mcp := self mcpWithoutObservabilityExport.
+	presenter := MCPDashboardPresenter on: mcp.
+	mcp removeTool: 'tool_search'.
+
+	presenter enableTool: (presenter toolRows detect: [ :each | each name = 'tool_search' ]).
+
+	self assert: (mcp toolRegistry toolNamed: 'tool_search' ifAbsent: [ nil ]) toolRegistry identicalTo: mcp toolRegistry
+]
+
+{ #category : 'tests' }
 MCPDashboardPresenterTest >> testHeaderLayoutUsesStatusAndEndpointRows [
 
 	| headerLayout presenter statusRow |

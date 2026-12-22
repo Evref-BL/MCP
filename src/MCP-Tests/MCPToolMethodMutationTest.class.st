@@ -176,12 +176,10 @@ MCPToolMethodMutationTest >> createProbeClassNamed: aClassName with: someArgumen
 { #category : 'private' }
 MCPToolMethodMutationTest >> createRenameScopeFixtureClassNamed: aClassName packageName: aPackageName [
 
-	self withoutEpiceaDuring: [
-			| builder |
-			self packageOrganizer ensurePackage: aPackageName.
-			builder := Object << aClassName asSymbol.
-			builder package: aPackageName.
-			builder install ]
+	self buildClassWith: ((self classCreationNamed: aClassName superclassName: 'Object')
+			 packageName: aPackageName;
+			 tag: nil;
+			 yourself)
 ]
 
 { #category : 'private - calling' }
@@ -237,7 +235,10 @@ MCPToolMethodMutationTest >> inferenceOutcomeSelectors [
 		  ('probeMerge:' , 'and:') asSymbol.
 		  ('probeCombine:and:' , 'extra:') asSymbol.
 		  'probeCombine:' asSymbol.
-		  ('probeCombine:with:' , 'extra:more:') asSymbol }
+		  ('probeCombine:with:' , 'extra:more:') asSymbol.
+		  ('probe' , 'Only:') asSymbol.
+		  ('probe' , 'Answer') asSymbol.
+		  ('your' , 'self:') asSymbol }
 ]
 
 { #category : 'private' }
@@ -1658,6 +1659,24 @@ MCPToolMethodMutationTest >> testCompileIntoAnExtensionOfAnUnloadedPackageSaysWh
 ]
 
 { #category : 'tests' }
+MCPToolMethodMutationTest >> testCompileIntoAnExtensionThatCreatesItsPackageSaysItIsInNoRepository [
+	"An extension protocol naming no loaded package, nor one its name begins with, makes Pharo create that package. The package is in no repository, so the answer says so, as class_create's does."
+
+	| packageName result selector |
+	packageName := 'MCPToolMethodMutationTestNewPackage'.
+	selector := #newPackageProbe.
+	[
+		result := self callToolNamed: 'method_compile' withArguments: {
+				          (#class -> MCPToolMethodMutationTestTarget name).
+				          (#protocol -> ('*' , packageName)).
+				          (#source -> 'newPackageProbe ^ 3') } asDictionary.
+		self assert: (MCPToolMethodMutationTestTarget >> selector) package name asString equals: packageName.
+		self assert: (self warningsFrom: result) asArray equals: { (self newPackageWarningFor: packageName) } ] ensure: [
+			self removeSelector: selector from: MCPToolMethodMutationTestTarget.
+			self removePackageNamed: packageName ]
+]
+
+{ #category : 'tests' }
 MCPToolMethodMutationTest >> testCompileMethodAnswersItsSummaryAsText [
 
 	[
@@ -2061,8 +2080,12 @@ MCPToolMethodMutationTest >> testCompileReturnsAllowlistedUnaryAccessingWithoutR
 
 { #category : 'tests' }
 MCPToolMethodMutationTest >> testCompileReturnsAllowlistedUseIsEmptyNotSizeCritique [
+	"The critique names the rule's class, which Pharo 9 calls ReConsistencyCheckRule."
 
-	| selector |
+	| selector ruleName |
+	ruleName := (self class environment includesKey: #ReUseIsEmptyNotSizeRule)
+		            ifTrue: [ #ReUseIsEmptyNotSizeRule ]
+		            ifFalse: [ #ReConsistencyCheckRule ].
 	selector := #sizeIsZero:.
 	self removeSelector: selector from: MCPToolGetMethodTestTarget.
 	[
@@ -2070,7 +2093,7 @@ MCPToolMethodMutationTest >> testCompileReturnsAllowlistedUseIsEmptyNotSizeCriti
 			assertCompileForClass: MCPToolGetMethodTestTarget
 			methodSource: 'sizeIsZero: aCollection ^ aCollection size = 0'
 			protocol: 'tests'
-			returnsSingleCritiqueRuleClass: 'ReUseIsEmptyNotSizeRule'
+			returnsSingleCritiqueRuleClass: ruleName
 			titledLike: '#isEmpty' ] ensure: [ self removeSelector: selector from: MCPToolGetMethodTestTarget ]
 ]
 
@@ -3234,6 +3257,27 @@ MCPToolMethodMutationTest >> testRemoveArgumentsUpdatesSendersAndReportsAction [
 ]
 
 { #category : 'tests' }
+MCPToolMethodMutationTest >> testRemovingAnArgumentCanRenameTheKeywordKept [
+	"The removal ends at the selector the call names, not at the old one without the argument's keyword."
+
+	| narrowed result |
+	narrowed := self inferenceOutcomeSelectors fifth.
+	self
+		ensureMethodSource: 'probeCombine: first with: second
+	^ first'
+		protocol: 'tests'
+		on: MCPToolMethodMutationTestTarget.
+	result := self callToolNamed: 'method_update' withArguments: {
+			          (#class -> MCPToolMethodMutationTestTarget name).
+			          (#selector -> self inferenceSelector asString).
+			          (#newSelector -> narrowed asString).
+			          self fixturePackageScope } asDictionary.
+	self deny: (result at: #isError ifAbsent: [ false ]) description: [ self textFrom: result ].
+	self deny: (MCPToolMethodMutationTestTarget includesSelector: self inferenceSelector).
+	self assert: (MCPToolMethodMutationTestTarget new perform: narrowed with: 'a') equals: 'a'
+]
+
+{ #category : 'tests' }
 MCPToolMethodMutationTest >> testRemovingArgumentsRenamesTheKeptOnes [
 
 	| narrowed result |
@@ -3252,6 +3296,28 @@ MCPToolMethodMutationTest >> testRemovingArgumentsRenamesTheKeptOnes [
 	self deny: (result at: #isError ifAbsent: [ false ]) description: [ self textFrom: result ].
 	self assert: (MCPToolMethodMutationTestTarget >> narrowed) ast argumentNames asArray equals: #( 'only' ).
 	self assert: (MCPToolMethodMutationTestTarget new perform: narrowed with: 'a') equals: 'a'
+]
+
+{ #category : 'tests' }
+MCPToolMethodMutationTest >> testRemovingTheOnlyArgumentEndsAtTheUnarySelectorNamed [
+	"Without its keyword, yourself: would be yourself, which every object understands. The removal goes to the selector the call names and does not pass through it."
+
+	| answer result source |
+	source := self inferenceOutcomeSelectors seventh.
+	answer := self inferenceOutcomeSelectors sixth.
+	self
+		ensureMethodSource: source , ' anObject
+	^ 42'
+		protocol: 'tests'
+		on: MCPToolMethodMutationTestTarget.
+	result := self callToolNamed: 'method_update' withArguments: {
+			          (#class -> MCPToolMethodMutationTestTarget name).
+			          (#selector -> source asString).
+			          (#newSelector -> answer asString).
+			          self fixturePackageScope } asDictionary.
+	self deny: (result at: #isError ifAbsent: [ false ]) description: [ self textFrom: result ].
+	self deny: (MCPToolMethodMutationTestTarget includesSelector: source).
+	self assert: (MCPToolMethodMutationTestTarget new perform: answer) equals: 42
 ]
 
 { #category : 'tests' }
@@ -3651,6 +3717,28 @@ MCPToolMethodMutationTest >> testUpdateChangesProtocolAndSelectorInOneCall [
 	self assert: (MCPToolMethodMutationTestTarget includesSelector: renamed).
 	self assert: (MCPToolMethodMutationTestTarget >> renamed) protocolName asString equals: 'accessing'.
 	self assert: ((data at: #updates) collect: [ :each | each at: #action ] as: Array) equals: #( 'changeProtocol' 'rename' )
+]
+
+{ #category : 'tests' }
+MCPToolMethodMutationTest >> testUpdateThatStopsAfterCreatingAPackageSaysItIsInNoRepository [
+	"An update applies its parts in order. When a later part stops, the package an earlier part created stays, so the answer says it is in no repository: a later call would not, as the package is no longer new."
+
+	| packageName result |
+	packageName := 'MCPToolMethodMutationTestPartialPackage'.
+	[
+		MCPToolMethodMutationTestTarget compile: 'partialPackageProbe ^ 1' classified: 'probing'.
+		MCPToolMethodMutationTestTarget compile: 'partialPackageTaken ^ 2' classified: 'probing'.
+		result := self callToolNamed: 'method_update' withArguments: {
+				          (#class -> MCPToolMethodMutationTestTarget name).
+				          (#selector -> 'partialPackageProbe').
+				          (#protocol -> ('*' , packageName)).
+				          (#newSelector -> 'partialPackageTaken').
+				          (#scope -> { (#classes -> { MCPToolMethodMutationTestTarget name }) } asDictionary) } asDictionary.
+		self assert: (self resultIndicatesError: result).
+		self assert: (self packageOrganizer hasPackage: packageName).
+		self assert: (self warningsFrom: result) asArray equals: { (self newPackageWarningFor: packageName) } ] ensure: [
+			#( #partialPackageProbe #partialPackageTaken ) do: [ :each | self removeSelector: each from: MCPToolMethodMutationTestTarget ].
+			self removePackageNamed: packageName ]
 ]
 
 { #category : 'tests' }

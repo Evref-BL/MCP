@@ -2,7 +2,9 @@ Extension { #name : 'MCPTranscriptRecorder' }
 
 { #category : '*MCP-IDE-Compatibility-From13' }
 MCPTranscriptRecorder >> forwardNewLine [
-	"Since Pharo 13, the Transcript I replace is a NonInteractiveTranscript, which ends a line with newLine: Pharo 15 deprecates its cr."
+	"Before Pharo 15, the Transcript of an image with a window does not understand newLine. Pharo 15 deprecates cr."
 
-	replaced newLine
+	SystemVersion current major < 15
+		ifTrue: [ replaced cr ]
+		ifFalse: [ replaced newLine ]
 ]

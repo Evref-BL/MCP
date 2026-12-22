@@ -1,5 +1,5 @@
 "
-What MCP does the way Pharo 12 and later let it, under the selectors MCP-Compatibility-Before12 answers for Pharo 10 and 11. The baseline loads this package from Pharo 12 on.
+What MCP does the way Pharo 12 and later let it, under the selectors MCP-Compatibility-Before12 answers for Pharo 9, 10 and 11. The baseline loads this package from Pharo 12 on.
 "
 Class {
 	#name : 'ManifestMCPCompatibilityFrom12',

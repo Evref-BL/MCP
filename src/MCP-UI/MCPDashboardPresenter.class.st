@@ -136,6 +136,7 @@ MCPDashboardPresenter >> headerLayout [
 
 { #category : 'initialization' }
 MCPDashboardPresenter >> initializePresenters [
+	"The layout is set here: Pharo 9's Spec does not ask for defaultLayout."
 
 	statusIcon := self newImage.
 	statusLabel := self newLabel.
@@ -165,7 +166,8 @@ MCPDashboardPresenter >> initializePresenters [
 	restartButton
 		label: 'Restart';
 		icon: (self iconNamed: #restart).
-	self initializeToolsTable
+	self initializeToolsTable.
+	self layout: self defaultLayout
 ]
 
 { #category : 'initialization' }
@@ -305,13 +307,13 @@ MCPDashboardPresenter >> title [
 
 { #category : 'tools' }
 MCPDashboardPresenter >> toolRows [
-	"Every tool the server could run, not only the ones it lists. A tool removed on purpose stays in the table so it can be put back; rediscovery never brings it back on its own."
+	"Every tool the server could run, not only the ones it lists. A tool removed on purpose stays in the table so it can be put back; rediscovery never brings it back on its own. A tool absent from the catalog is made as the registry makes it, since a tool such as tool_search works on the registry that holds it."
 
 	| registry absent |
 	registry := self model toolRegistry.
 	absent := registry autoRegisteringClasses
 		          reject: [ :each | registry includesToolNamed: each toolName ]
-		          thenCollect: [ :each | each new ].
+		          thenCollect: [ :each | each newForRegistry: registry ].
 	^ registry tools asArray , absent asArray sort: [ :left :right | left name <= right name ]
 ]
 

@@ -87,8 +87,8 @@ To install the guide, the skills and the server's entry into a project, see
 ## First Calls
 
 Start with `tools/list`. A host that searches its tools itself, such as
-Claude Code or Codex, is shown every tool. Another host is shown the common
-ones and reaches the rest through the catalog:
+Claude Code, Codex or Antigravity, is shown every tool. Another host is shown
+the common ones and reaches the rest through the catalog:
 
 ```text
 tool_search
@@ -109,9 +109,10 @@ method_get
 ```
 
 The specialized tools are found with the host's tool search, or `tool_search`.
-Which tools `tools/list` shows can be changed for every image you run, in
-`~/.config/pharo-mcp/tools.json`: see
-[Shaping the server's surface](building-on-mcp.md#shaping-the-servers-surface).
+Which tools `tools/list` shows, and which tools, prompts and resources a
+server has at all, can be changed for every image you run, in
+`~/.config/pharo-mcp/config.json`: see
+[Configuring every server](configuration.md).
 
 Before mutation, inspect the target and use a copied or disposable image.
 Prefer dedicated tools such as `class_create`, `method_compile`, refactoring

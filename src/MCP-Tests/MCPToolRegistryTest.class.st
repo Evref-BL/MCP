@@ -103,6 +103,27 @@ MCPToolRegistryTest >> testARediscoveryThatFailedPartwayIsTriedAgain [
 ]
 
 { #category : 'tests' }
+MCPToolRegistryTest >> testAToolChosenByHandGoesWithItsClass [
+	"Discovery keeps a tool the code chose though it no longer takes its class in, or though the user's choice removes it, but not once the class is gone."
+
+	| registry |
+	self createProbeToolClass.
+	registry := MCPToolRegistry default.
+	registry removeTool: self probeToolName.
+	registry addTool: (self class environment at: self probeToolClassName) new.
+	self assert: (registry includesToolNamed: self probeToolName).
+	self removeProbeToolClass.
+	self deny: (registry includesToolNamed: self probeToolName).
+	self createProbeToolClass.
+	registry := MCPToolRegistry default.
+	registry advertiseTool: (self class environment at: self probeToolClassName).
+	registry choice: (MCPToolChoice advertise: #(  ) unadvertise: #(  ) remove: #( '*' )).
+	self assert: (registry includesToolNamed: self probeToolName).
+	self removeProbeToolClass.
+	self deny: (registry includesToolNamed: self probeToolName)
+]
+
+{ #category : 'tests' }
 MCPToolRegistryTest >> testAToolClassIsNotDiscoveredUntilItCanNameItself [
 	"Building a tool in a live image compiles the class before its methods. A catalog that tried to file it in between would raise for every tool, including the ones compiling the rest of it."
 
@@ -122,6 +143,23 @@ MCPToolRegistryTest >> testAToolClassIsNotDiscoveredUntilItCanNameItself [
 		protocol: 'metadata'
 		on: probeClass class.
 	self assert: probeClass shouldAutoRegister
+]
+
+{ #category : 'tests' }
+MCPToolRegistryTest >> testAToolLoadedAfterTheChoiceIsRemovedToo [
+	"The user's choice applies to the packages a server's image loads later, by the tool's name and by a star."
+
+	#( #name #star ) do: [ :each |
+			| registry |
+			registry := MCPToolRegistry default.
+			registry choice: (MCPToolChoice advertise: #(  ) unadvertise: #(  ) remove: (each = #name
+						  ifTrue: [ { self probeToolName } ]
+						  ifFalse: [ #( '*' ) ])).
+			self createProbeToolClass.
+			self deny: (registry includesToolNamed: self probeToolName) description: each.
+			registry choice: MCPToolChoice none.
+			self assert: (registry includesToolNamed: self probeToolName) description: each.
+			self removeProbeToolClass ]
 ]
 
 { #category : 'tests' }

@@ -91,18 +91,32 @@ MCPRepositoryCommand >> directoryOfPackage: anIcePackage in: aRepository writer:
 
 { #category : 'private - export' }
 MCPRepositoryCommand >> exportProjectFileFor: aRepository [
-	"Iceberg writes the project's properties in its own layout. A file that says the same in another keeps its bytes, so a commit carries no change nobody made."
+	"Write the project's properties to .project. An unborn project has none to write."
 
-	| contents project projectFile |
+	| project |
 	project := aRepository workingCopy project.
 	project ifNil: [ ^ self ].
 	project isUnborn ifTrue: [ ^ self ].
-	projectFile := aRepository location asFileReference / '.project'.
-	contents := project contentsString.
-	(self projectFile: projectFile says: contents) ifTrue: [ ^ self ].
-	"A write stream on an existing file starts at its beginning and keeps whatever a shorter contents leaves past its end."
-	projectFile ensureDelete.
-	projectFile binaryWriteStreamDo: [ :stream | stream nextPutAll: contents ]
+	self writeFile: aRepository location asFileReference / '.project' saying: project contentsString
+]
+
+{ #category : 'private - export' }
+MCPRepositoryCommand >> exportPropertiesFileFor: aRepository [
+	"Write the format the image declares to the source directory's .properties. Iceberg writes it only when it commits, and a reader that is not Iceberg, such as smalltalkCI, takes a source directory without one for FileTree. An unborn project keeps its sources at the root, where Iceberg's own commit writes it too."
+
+	self
+		writeFile: (self repositorySourceDirectoryFor: aRepository) / IceRepositoryProperties propertiesFileName
+		saying: aRepository properties contentsString
+]
+
+{ #category : 'private - export' }
+MCPRepositoryCommand >> file: aFileReference says: contents [
+	"Whether the file parses to what contents says, in whatever layout. A file that does not parse says nothing."
+
+	aFileReference exists ifFalse: [ ^ false ].
+	^ [ (STON fromString: aFileReference contents) = (STON fromString: contents asByteArray utf8Decoded) ]
+		  on: Error
+		  do: [ false ]
 ]
 
 { #category : 'private - git' }
@@ -215,16 +229,6 @@ MCPRepositoryCommand >> packageNamesDeclaredInMethod: aSourceString [
 		  thenCollect: [ :node | node arguments first value asString ]
 ]
 
-{ #category : 'private - export' }
-MCPRepositoryCommand >> projectFile: aFileReference says: contents [
-	"Whether the file parses to what contents says, in whatever layout. A file that does not parse says nothing."
-
-	aFileReference exists ifFalse: [ ^ false ].
-	^ [ (STON fromString: aFileReference contents) = (STON fromString: contents asByteArray utf8Decoded) ]
-		  on: Error
-		  do: [ false ]
-]
-
 { #category : 'iceberg state' }
 MCPRepositoryCommand >> referenceCommitFor: aRepository [
 
@@ -243,14 +247,17 @@ MCPRepositoryCommand >> referenceCommitLagsHeadIn: aRepository [
 
 { #category : 'iceberg state' }
 MCPRepositoryCommand >> referenceLagOf: aRepository [
-	"Says that the image refers to a commit HEAD no longer is, and what makes them one again, depending on which holds the other's changes."
+	"Says that the image refers to a commit HEAD no longer is, or to none, when the first commit was made with git, and what makes them one again, depending on which holds the other's changes."
 
 	| headId referenceId |
 	referenceId := MCPIcebergCommitInfo idStringFrom: (self referenceCommitFor: aRepository).
 	headId := MCPIcebergCommitInfo idStringFrom: aRepository headCommit.
 	^ String streamContents: [ :stream |
-			  stream << 'The image refers to commit ' << (referenceId first: (7 min: referenceId size)) << ' of repository '
-			  << aRepository name << ', but HEAD is ' << (headId first: (7 min: headId size))
+			  stream << 'The image refers to '.
+			  referenceId
+				  ifEmpty: [ stream << 'no commit' ]
+				  ifNotEmpty: [ stream << 'commit ' << (referenceId first: (7 min: referenceId size)) ].
+			  stream << ' of repository ' << aRepository name << ', but HEAD is ' << (headId first: (7 min: headId size))
 			  <<
 			  ': git moved the checkout outside the image. When the image already holds what HEAD holds, as after committing its export with git, repository_head_adopt makes HEAD the commit it refers to; when HEAD brought changes the image lacks, as after a pull, repository_reload loads them.' ]
 ]
@@ -488,4 +495,14 @@ MCPRepositoryCommand >> withoutLeavingFiletreeMarkerIn: aDirectory do: aBlock [
 	marker := aDirectory / '.filetree'.
 	existed := marker exists.
 	^ aBlock ensure: [ existed ifFalse: [ marker ensureDelete ] ]
+]
+
+{ #category : 'private - export' }
+MCPRepositoryCommand >> writeFile: aFileReference saying: contents [
+	"Iceberg writes STON in its own layout. A file that says the same in another keeps its bytes, so a commit carries no change nobody made."
+
+	(self file: aFileReference says: contents) ifTrue: [ ^ self ].
+	"A write stream on an existing file starts at its beginning and keeps whatever a shorter contents leaves past its end."
+	aFileReference ensureDelete.
+	aFileReference binaryWriteStreamDo: [ :stream | stream nextPutAll: contents ]
 ]

@@ -3,7 +3,7 @@ Shared base class for mutating MCP tools.
 
 A concrete tool gives its metadata and its contract in toolSpec. It runs each target of a call through one checked flow: checkArguments: refuses what the schema cannot, then mutateWith: makes the change and answers the result. An error raised before the check echoes the arguments as the caller wrote them; one raised after reports them as the tool read them, through requestedContextFor:. mutationActionFor:checked: names the action an error reports.
 
-It also centralizes refactoring warning handling and structured mutation failure reporting.
+It also centralizes refactoring warning handling and structured mutation failure reporting, and warns of a package a change created that no repository registers.
 "
 Class {
 	#name : 'MCPToolMutation',
@@ -199,30 +199,31 @@ MCPToolMutation >> executeMutationAction: action force: forceRequested requested
 
 { #category : 'executing' }
 MCPToolMutation >> executeWithRequest: request [
-	"Each target is checked, then changed. An error raised before its arguments are checked echoes them as the caller wrote them."
+	"Each target is checked, then changed. An error raised before its arguments are checked echoes them as the caller wrote them. A package the change created that no repository registers gets a warning, whether the change then succeeds or not."
 
 	^ self executeBatchedRequest: request do: [ :targetRequest |
 			  | checked |
 			  checked := false.
-			  self
-				  executeRequest: targetRequest
-				  do: [
-						  self checkArguments: targetRequest.
-						  checked := true.
-						  self mutateWith: targetRequest ]
-				  onError: [ :error |
-						  | action requestedContext |
-						  action := self mutationActionFor: targetRequest checked: checked.
-						  requestedContext := self requestedContextFor: targetRequest checked: checked.
-						  error
-							  mcpCommandErrorDo: [ :commandError |
-							  self errorResultForCommandError: commandError action: action requestedContext: requestedContext ]
-							  otherwise: [ :actionError |
-									  self
-										  errorResultForActionFailure: actionError
-										  action: action
-										  requestedContext: requestedContext
-										  summary: actionError mcpMessageText ] ] ]
+			  self resultNamingNewPackagesOf: [
+					  self
+						  executeRequest: targetRequest
+						  do: [
+								  self checkArguments: targetRequest.
+								  checked := true.
+								  self mutateWith: targetRequest ]
+						  onError: [ :error |
+								  | action requestedContext |
+								  action := self mutationActionFor: targetRequest checked: checked.
+								  requestedContext := self requestedContextFor: targetRequest checked: checked.
+								  error
+									  mcpCommandErrorDo: [ :commandError |
+									  self errorResultForCommandError: commandError action: action requestedContext: requestedContext ]
+									  otherwise: [ :actionError |
+											  self
+												  errorResultForActionFailure: actionError
+												  action: action
+												  requestedContext: requestedContext
+												  summary: actionError mcpMessageText ] ] ] ]
 ]
 
 { #category : 'private - errors' }
@@ -506,20 +507,6 @@ MCPToolMutation >> resolvedRefactoringScopeClassesFrom: classNames inScope: aSco
 	"A refactoring scope must be complete: an entry that names no class refuses the call, under its key as the schema spells it."
 
 	^ classNames collect: [ :eachName | MCPImageLookup classNamed: eachName inScope: aScopeKey ]
-]
-
-{ #category : 'private - warnings' }
-MCPToolMutation >> result: aResult addingWarnings: someWarnings [
-	"aResult, saying after its own warnings what someWarnings say."
-
-	| structuredContent |
-	someWarnings ifEmpty: [ ^ aResult ].
-	structuredContent := aResult structuredContent copy.
-	structuredContent at: #warnings put: (structuredContent at: #warnings ifAbsent: [ #(  ) ]) , someWarnings asArray.
-	^ aResult
-		  content: { (self textContent: (self contentTextForStructuredContent: structuredContent)) };
-		  structuredContent: structuredContent;
-		  yourself
 ]
 
 { #category : 'private - warnings' }

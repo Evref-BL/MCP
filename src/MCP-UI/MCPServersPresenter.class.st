@@ -146,6 +146,7 @@ MCPServersPresenter >> hasSelectedServer [
 
 { #category : 'initialization' }
 MCPServersPresenter >> initializePresenters [
+	"The layout is set here: Pharo 9's Spec does not ask for defaultLayout."
 
 	serversTable := self newTable.
 	portLabel := self newLabel.
@@ -169,7 +170,8 @@ MCPServersPresenter >> initializePresenters [
 		label: 'Remove';
 		icon: (self iconNamed: #trash);
 		help: self removeHelpText.
-	self initializeServersTable
+	self initializeServersTable.
+	self layout: self defaultLayout
 ]
 
 { #category : 'initialization' }

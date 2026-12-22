@@ -32,12 +32,10 @@ MCPToolLostChangesTest >> assertNoticeAboutSavedClass [
 MCPToolLostChangesTest >> createLoggedClassNamed: aClassName [
 	"As createClassNamed:superclassName:slots:classSlots: does, but logged, as a lost session adding a class logs it."
 
-	| builder |
-	builder := Object << aClassName asSymbol.
-	builder package: self generatedPackageName.
-	builder tag: self generatedTagName.
-	builder slots: #( #rescued ).
-	^ builder install
+	self packageOrganizer ensurePackage: self generatedPackageName.
+	^ (self classCreationNamed: aClassName superclassName: 'Object')
+		  slots: #( rescued );
+		  buildClass
 ]
 
 { #category : 'private - asserting' }

@@ -20,6 +20,33 @@ MCPServerLifecycleTest >> aFreePort [
 ]
 
 { #category : 'private' }
+MCPServerLifecycleTest >> aServerOnAFreePort [
+
+	^ MCPSocketRecordingTestServer new
+		  bindingAddress: #[ 127 0 0 1 ];
+		  port: self aFreePort;
+		  yourself
+]
+
+{ #category : 'private' }
+MCPServerLifecycleTest >> processesOf: aServer [
+
+	^ Process allSubInstances select: [ :each | each isTerminated not and: [ each name beginsWith: aServer serverProcessName ] ]
+]
+
+{ #category : 'private' }
+MCPServerLifecycleTest >> start: aServer andInTheMiddle: aBlock [
+	"Start aServer, and run aBlock in another process in the middle of the start. The start waits a moment for aBlock to end, and no longer, since aBlock may wait for the start."
+
+	| other |
+	aServer inTheMiddleOfAStart: [
+			other := aBlock fork.
+			self waitUntil: [ other isTerminated ] forMilliseconds: 200 ].
+	aServer start.
+	self assert: (self waitUntil: [ other isTerminated ] forMilliseconds: 5000)
+]
+
+{ #category : 'private' }
 MCPServerLifecycleTest >> stopAndForget: anMCP [
 	"A server made by startOnPort: has the observability export a plain MCP has, so what it wrote goes with it."
 
@@ -32,6 +59,14 @@ MCPServerLifecycleTest >> stopAndForget: anMCP [
 		on: Error
 		do: [ :error | error return ].
 	directory ifNotNil: [ directory asFileReference exists ifTrue: [ directory asFileReference deleteAll ] ]
+]
+
+{ #category : 'private' }
+MCPServerLifecycleTest >> stopEveryProcessOf: aServer [
+	"A process that the server lost would keep its port."
+
+	aServer stop.
+	(self processesOf: aServer) do: [ :each | each terminate ]
 ]
 
 { #category : 'tests' }
@@ -95,24 +130,42 @@ MCPServerLifecycleTest >> testARunningServerTellsTheMachineToReadItsSockets [
 ]
 
 { #category : 'tests' }
-MCPServerLifecycleTest >> testAServerTakesItsUsersChoiceOfToolsWhenItStarts [
-	"Whatever started the image, as PLexus does with MCP new, port: 0 and start."
+MCPServerLifecycleTest >> testAServerReadsTheSettingsOfTheAccountItRunsUnder [
+	"An image saved under one account may start again under another, with another home: a server that was set no settings reads them again each time it takes its configuration."
+
+	| server |
+	server := MCP new.
+	[
+		self deny: server userSettings identicalTo: server userSettings.
+		self assert: server userSettings folder equals: MCPUserSettings current folder ] ensure: [ self stopAndForget: server ]
+]
+
+{ #category : 'tests' }
+MCPServerLifecycleTest >> testAServerTakesItsUsersConfigurationWhenItStarts [
+	"Whatever started the image, even with nothing but MCP new, port: 0 and start."
 
 	| directory server |
-	directory := FileLocator temp asFileReference / ('mcp-tool-choice-' , UUID new asString).
+	directory := FileLocator temp asFileReference / ('mcp-user-configuration-' , UUID new asString).
 	(directory / 'pharo-mcp') ensureCreateDirectory.
-	directory / 'pharo-mcp' / 'tools.json' writeStreamDo: [ :stream |
-		stream nextPutAll: '{ "advertise": ["repository_search"], "unadvertise": ["tool_search"] }' ].
+	directory / 'pharo-mcp' / 'config.json' writeStreamDo: [ :stream |
+			stream nextPutAll:
+				'{ "tools": { "advertise": ["repository_search"], "unadvertise": ["tool_search"], "remove": ["class_get"] },
+			"prompts": { "add": [ { "name": "review", "messages": "Review it." } ] },
+			"resources": { "remove": "*" } }' ].
 	server := nil.
 	[
 		server := MCP new.
 		server userSettings: (MCPUserSettings withEnvironment: (Dictionary newFrom: { ('XDG_CONFIG_HOME' -> directory fullName) })).
 		server port: 0.
 		self assert: (server advertisedToolNames includes: 'tool_search').
+		self assert: (server toolNames includes: 'class_get').
 		server start.
 		self assert: (server advertisedToolNames includes: 'repository_search').
 		self deny: (server advertisedToolNames includes: 'tool_search').
-		self assert: ((server rpcToolsList at: #tools) anySatisfy: [ :each | (each at: #name) = 'repository_search' ]) ] ensure: [
+		self deny: (server toolNames includes: 'class_get').
+		self assert: ((server rpcToolsList at: #tools) anySatisfy: [ :each | (each at: #name) = 'repository_search' ]).
+		self assert: ((server rpcPromptsList at: #prompts) anySatisfy: [ :each | (each at: #name) = 'review' ]).
+		self assertEmpty: (server rpcResourcesList at: #resources) ] ensure: [
 			self stopAndForget: server.
 			directory ensureDeleteAll ]
 ]
@@ -178,6 +231,30 @@ MCPServerLifecycleTest >> testAnAnswerOutlivesARestartDuringItsRequest [
 			          get.
 		self assert: answer equals: 'answered'.
 		self assert: (self waitUntil: [ server isListening ] forMilliseconds: 3000) ] ensure: [ server stop ]
+]
+
+{ #category : 'tests' }
+MCPServerLifecycleTest >> testAnImageStartingAgainTakesItsUsersConfigurationAgain [
+	"Zinc starts the listeners of a saved image again without their server's start. The user may have changed their configuration since the image was saved."
+
+	| directory file server |
+	directory := FileLocator temp asFileReference / ('mcp-user-configuration-' , UUID new asString).
+	(directory / 'pharo-mcp') ensureCreateDirectory.
+	file := directory / 'pharo-mcp' / 'config.json'.
+	server := nil.
+	[
+		server := MCP new.
+		server userSettings: (MCPUserSettings withEnvironment: (Dictionary newFrom: { ('XDG_CONFIG_HOME' -> directory fullName) })).
+		server port: 0.
+		server start.
+		self assert: (server toolNames includes: 'class_get').
+		file writeStreamDo: [ :stream | stream nextPutAll: '{ "tools": { "remove": ["class_get"] } }' ].
+		MCP adoptUsersConfigurationIn: { server }.
+		self deny: (server toolNames includes: 'class_get').
+		self deny: (server rpcToolsList at: #tools) isEmpty.
+		self deny: ((server rpcToolsList at: #tools) anySatisfy: [ :each | (each at: #name) = 'class_get' ]) ] ensure: [
+			self stopAndForget: server.
+			directory ensureDeleteAll ]
 ]
 
 { #category : 'tests' }
@@ -441,6 +518,110 @@ MCPServerLifecycleTest >> testStartRegistersServerForImageStartup [
 		server stop.
 		self deny: (ZnServer managedServers anySatisfy: [ :each | each class = MCPSocketSafeZnServer and: [ each port = port ] ]) ]
 		ensure: [ server stop ]
+]
+
+{ #category : 'tests' }
+MCPServerLifecycleTest >> testStartingAListeningServerKeepsItsListener [
+	"Code that saved the image during a call continues when that image starts again, and has Zinc start every server it manages, even one that was started in the meantime. Stopping that one first would lose a call it was about to accept."
+
+	| listener poller server |
+	server := MCPSocketSafeZnServer new.
+	server
+		bindingAddress: #[ 127 0 0 1 ];
+		port: 0.
+	[
+		server start.
+		self assert: (self waitUntil: [ server isListening ] forMilliseconds: 3000).
+		listener := server serverSocket.
+		poller := server socketPoller.
+		server start.
+		self assert: server serverSocket identicalTo: listener.
+		self assert: server socketPoller identicalTo: poller.
+		self assert: server isListening ] ensure: [ server stop ]
+]
+
+{ #category : 'tests' }
+MCPServerLifecycleTest >> testStartingAServerDuringItsStartKeepsOneListener [
+	"An image that starts again has two processes start the same server: the script that made it, and the code that saved the image. Each would take away the socket of the other, and leave one that nothing accepts from: a call to it waits forever."
+
+	| server |
+	server := self aServerOnAFreePort.
+	[
+		self start: server andInTheMiddle: [ server start ].
+		self assert: (self waitUntil: [ server isListening ] forMilliseconds: 3000).
+		self assert: ((self processesOf: server) collect: [ :each | each name ] as: Array) sorted equals: {
+				server serverProcessName.
+				(server serverProcessName , ' socket poller') } ] ensure: [ self stopEveryProcessOf: server ]
+]
+
+{ #category : 'tests' }
+MCPServerLifecycleTest >> testStartingAServerGivenAnotherAddressListensThere [
+
+	| listener server |
+	server := self aServerOnAFreePort.
+	[
+		server bindingAddress: nil.
+		server start.
+		self assert: (self waitUntil: [ server isListening ] forMilliseconds: 3000).
+		listener := server serverSocket.
+		server bindingAddress: #[ 127 0 0 1 ].
+		server start.
+		self assert: (self waitUntil: [ server isListening ] forMilliseconds: 3000).
+		self deny: server serverSocket identicalTo: listener ] ensure: [ server stop ]
+]
+
+{ #category : 'tests' }
+MCPServerLifecycleTest >> testStartingAServerWhoseProcessEndedListensAgain [
+	"A socket that listens is not enough: nothing accepts what connects to it."
+
+	| listener server |
+	server := MCPSocketSafeZnServer new.
+	server
+		bindingAddress: #[ 127 0 0 1 ];
+		port: 0.
+	[
+		server start.
+		self assert: (self waitUntil: [ server isListening ] forMilliseconds: 3000).
+		server process terminate.
+		"Ending the process closed its socket, so open one that nothing accepts from."
+		server initializeServerSocket.
+		listener := server serverSocket.
+		self assert: server isListening.
+		server start.
+		self assert: (self waitUntil: [ server isListening ] forMilliseconds: 3000).
+		self deny: server process isTerminated.
+		self deny: server serverSocket identicalTo: listener ] ensure: [ server stop ]
+]
+
+{ #category : 'tests' }
+MCPServerLifecycleTest >> testStartingAServerWhoseSocketPollerIsSuspendedReplacesIt [
+	"Without it, the server answers only while the image has nothing else to do."
+
+	| poller server |
+	server := MCPSocketSafeZnServer new.
+	server
+		bindingAddress: #[ 127 0 0 1 ];
+		port: 0.
+	[
+		server start.
+		self assert: (self waitUntil: [ server isListening ] forMilliseconds: 3000).
+		poller := server socketPoller.
+		poller suspend.
+		server start.
+		self assert: (self waitUntil: [ server isListening ] forMilliseconds: 3000).
+		self assert: poller isTerminated.
+		self deny: server socketPoller identicalTo: poller ] ensure: [ server stop ]
+]
+
+{ #category : 'tests' }
+MCPServerLifecycleTest >> testStoppingAServerDuringItsStartStopsIt [
+
+	| server |
+	server := self aServerOnAFreePort.
+	[
+		self start: server andInTheMiddle: [ server stop ].
+		self assertEmpty: (self processesOf: server).
+		self deny: server isListening ] ensure: [ self stopEveryProcessOf: server ]
 ]
 
 { #category : 'tests' }

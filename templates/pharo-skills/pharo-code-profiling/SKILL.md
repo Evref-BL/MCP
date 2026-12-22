@@ -41,7 +41,10 @@ Each method's own share:
 - The frame the summary names is the deepest of those the samples went
   through on their way, such as a test's SUnit frames or a tool's dispatch,
   with the share that did. It and the frames above it pass nearly every sample
-  on, so the lists leave their methods out: the time splits below it.
+  on, so the first list leaves their methods out: the time splits below it.
+- When that frame runs one of Pharo's own methods, the summary first names the
+  nearest caller that did not come with Pharo, yours or a library's: `went
+  through Parser>>parse:, then OrderedCollection>>do:`. Read that caller first.
 - A method's share counts what it calls, its blocks included, once on each
   path. A method called from many places sums what every call costs, which
   no single frame shows. This list says who is responsible.

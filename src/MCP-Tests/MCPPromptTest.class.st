@@ -17,6 +17,50 @@ MCPPromptTest >> serverWithGreeting [
 ]
 
 { #category : 'tests' }
+MCPPromptTest >> testATextPromptFillsInItsArguments [
+	"Each {{argument}} stands for its value, or for nothing when it was not given. Other braces stay as written, and a value is never read for placeholders of its own."
+
+	| prompt |
+	prompt := (MCPTextPrompt named: 'review')
+		          arguments: {
+				          (MCPStructurePromptArgument name: 'class' description: nil required: true).
+				          (MCPStructurePromptArgument name: 'focus' description: nil required: false) };
+		          messages: {
+				          ('user' -> 'Review {{class}}{{ focus }}: { 1. 2 }, {{other}}, {{{class}}}.').
+				          ('assistant' -> 'On {{class}}?') };
+		          yourself.
+	self
+		assert:
+		((prompt messagesFor: { ('class' -> 'Foo {{focus}}') } asDictionary) collect: [ :each | each role -> each content text ])
+		equals: {
+				('user' -> 'Review Foo {{focus}}: { 1. 2 }, {{other}}, {Foo {{focus}}}.').
+				('assistant' -> 'On Foo {{focus}}?') }
+]
+
+{ #category : 'tests' }
+MCPPromptTest >> testATextPromptIsServedLikeAnyPrompt [
+
+	| server result |
+	server := self mcpWithoutObservabilityExport.
+	server onlyPrompts: { ((MCPTextPrompt named: 'review')
+			 description: 'Review one class.';
+			 arguments: { (MCPStructurePromptArgument name: 'class' description: 'The class.' required: true) };
+			 messages: { ('user' -> 'Review {{class}}.') };
+			 yourself) }.
+	self assert: (server rpcPromptsList at: #prompts) first equals: {
+			(#name -> 'review').
+			(#description -> 'Review one class.').
+			(#arguments -> { {
+				 (#name -> 'class').
+				 (#description -> 'The class.').
+				 (#required -> true) } asDictionary }) } asDictionary.
+	result := server rpcPromptGet: 'review' arguments: { ('class' -> 'Foo') } asDictionary.
+	self assert: (result at: #description) equals: 'Review one class.'.
+	self assert: (((result at: #messages) first at: #content) at: #text) equals: 'Review Foo.'.
+	self should: [ server rpcPromptGet: 'review' arguments: Dictionary new ] raise: MCPMissingPromptArgument
+]
+
+{ #category : 'tests' }
 MCPPromptTest >> testCapabilitiesLeaveOutPromptsWhenThereAreNone [
 	"A stock server ships no prompts, so it must not claim the domain."
 

@@ -11,13 +11,10 @@ Class {
 { #category : 'private' }
 MCPToolSearchPackagesTest >> createFixtureClassNamed: aClassName packageName: aPackageName tag: aTag [
 
-	^ self withoutEpiceaDuring: [
-			  | builder |
-			  self packageOrganizer ensurePackage: aPackageName.
-			  builder := Object << aClassName asSymbol.
-			  builder package: aPackageName.
-			  builder tag: aTag.
-			  builder install ]
+	^ self buildClassWith: ((self classCreationNamed: aClassName superclassName: 'Object')
+			   packageName: aPackageName;
+			   tag: aTag;
+			   yourself)
 ]
 
 { #category : 'private' }

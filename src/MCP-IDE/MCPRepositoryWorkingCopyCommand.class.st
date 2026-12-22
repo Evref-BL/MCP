@@ -100,14 +100,17 @@ MCPRepositoryWorkingCopyCommand >> existingLoadedPackageDirectoryPathsFor: aRepo
 
 { #category : 'export' }
 MCPRepositoryWorkingCopyCommand >> exportLoadedPackagesFrom: aRepository [
-	"Write .project and each loaded package. The files of the registered packages the image lacks are left as they are."
+	"Write .project and each loaded package, and the source directory's .properties, which says their format, when there is one. The files of the registered packages the image lacks are left as they are."
 
-	| sourceDirectory writerClass |
+	| loadedPackages sourceDirectory writerClass |
 	writerClass := self sourceWriterClassFor: aRepository.
 	self exportProjectFileFor: aRepository.
 	sourceDirectory := self repositorySourceDirectoryFor: aRepository.
 	sourceDirectory ensureCreateDirectory.
-	aRepository workingCopy loadedPackages do: [ :package | self exportPackage: package in: aRepository through: writerClass ]
+	loadedPackages := aRepository workingCopy loadedPackages.
+	loadedPackages ifEmpty: [ ^ self ].
+	self exportPropertiesFileFor: aRepository.
+	loadedPackages do: [ :package | self exportPackage: package in: aRepository through: writerClass ]
 ]
 
 { #category : 'private - export' }

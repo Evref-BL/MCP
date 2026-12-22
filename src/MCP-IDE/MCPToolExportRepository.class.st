@@ -1,5 +1,5 @@
 "
-It refuses a repository that registers no package, or none the image holds. Otherwise it reads the files export may write, writes each loaded package and .project, puts back the files the writer only reordered, and reads the same files again: what differs is what it wrote or deleted, and the packages those files belong to are the ones it wrote. What git sees besides is named as left uncommitted, and the registered packages the image lacks, whose files it leaves as they are, get a warning.
+It refuses a repository that registers no package, or none the image holds. Otherwise it reads the files export may write, writes each loaded package and .project, puts back the files the writer only reordered, and reads the same files again: what differs is what it wrote or deleted, and the packages those files belong to are the ones it wrote. What git sees besides is named as left uncommitted, or counted before the first commit of the branch, when it is every other file of the checkout. The registered packages the image lacks, whose files it leaves as they are, get a warning.
 "
 Class {
 	#name : 'MCPToolExportRepository',
@@ -16,14 +16,14 @@ MCPToolExportRepository class >> toolName [
 ]
 
 { #category : 'private - results' }
-MCPToolExportRepository >> dataForPackageNames: packageNames writtenPaths: writtenPaths deletedPaths: deletedPaths alsoUncommittedPaths: alsoUncommittedPaths [
-	"What export wrote and nothing else: the packages, the files it created or changed, a package directory that did not exist before as one path ending in a slash, the files it deleted, and what git sees besides in the checkout, every path from the checkout root."
+MCPToolExportRepository >> dataForFiles: files [
+	"What export wrote and nothing else: the packages, the files it created or changed, a package directory that did not exist before as one path ending in a slash, the files it deleted, and what git sees besides in the checkout, every path from the checkout root. Before the first commit of the branch, what git sees besides is every other file, and only their count is given."
 
-	^ self dataKeepingNonEmpty: {
-			  (#packages -> packageNames asArray).
-			  (#written -> writtenPaths asArray).
-			  (#deleted -> deletedPaths asArray).
-			  (#alsoUncommitted -> alsoUncommittedPaths asArray) }
+	| data |
+	data := self dataKeepingNonEmpty:
+		        (#( packages written deleted alsoUncommitted ) collect: [ :key | key -> (files at: key ifAbsent: [ #(  ) ]) asArray ]).
+	files at: #alsoUncommittedCount ifPresent: [ :count | data at: #alsoUncommittedCount put: count ].
+	^ data
 ]
 
 { #category : 'metadata' }
@@ -40,19 +40,21 @@ MCPToolExportRepository >> failureSummaryPrefixFor: request [
 
 { #category : 'private - export' }
 MCPToolExportRepository >> filesExportChangedIn: aRepository since: before directories: directoriesBefore with: steps [
-	"Read the files again. What differs from before is what export wrote or deleted, and the packages they belong to are those it wrote; what git sees besides is left uncommitted."
+	"Read the files again. What differs from before is what export wrote or deleted, and the packages they belong to are those it wrote; what git sees besides is left uncommitted. Before the first commit of the branch, git sees every other file of the checkout, so they are counted rather than named."
 
-	| after deleted newDirectories written |
+	| after alsoUncommitted deleted newDirectories written |
 	newDirectories := (steps existingLoadedPackageDirectoryPathsFor: aRepository) reject: [ :each | directoriesBefore includes: each ].
 	after := steps snapshotFilesFor: aRepository.
 	written := steps writtenPathsFrom: before to: after newDirectories: newDirectories.
 	deleted := steps deletedPathsFrom: before to: after.
+	alsoUncommitted := steps alsoUncommittedFrom: (steps uncommittedPathsIn: aRepository) written: written deleted: deleted.
 	^ {
 		  (#packages -> (steps packageNamesForPaths: written , deleted in: aRepository)).
 		  (#written -> written).
 		  (#deleted -> deleted).
-		  (#alsoUncommitted -> (steps alsoUncommittedFrom: (steps uncommittedPathsIn: aRepository) written: written deleted: deleted)) }
-		  asDictionary
+		  ((alsoUncommitted isNotEmpty and: [ MCPIcebergCommitInfo isNoCommit: aRepository headCommit ])
+			   ifTrue: [ #alsoUncommittedCount -> alsoUncommitted size ]
+			   ifFalse: [ #alsoUncommitted -> alsoUncommitted ]) } asDictionary
 ]
 
 { #category : 'private - results' }
@@ -64,7 +66,7 @@ MCPToolExportRepository >> keyOrder [
 { #category : 'private - results' }
 MCPToolExportRepository >> keysStatedInSummary [
 
-	^ #( packages )
+	^ #( packages alsoUncommittedCount )
 ]
 
 { #category : 'private - execution' }
@@ -93,11 +95,7 @@ MCPToolExportRepository >> mutateWith: request [
 		  successResult: [ :warnings |
 				  self
 					  successResultText: (self summaryForExportOf: repository files: files)
-					  data: (self
-							   dataForPackageNames: (files at: #packages)
-							   writtenPaths: (files at: #written)
-							   deletedPaths: (files at: #deleted)
-							   alsoUncommittedPaths: (files at: #alsoUncommitted))
+					  data: (self dataForFiles: files)
 					  warnings: warnings , lagWarnings , (self warningsForUnloadedPackages: unloadedPackageNames of: repository) ]
 ]
 
@@ -128,7 +126,7 @@ MCPToolExportRepository >> refuseExportWithNothingToWriteFor: aRepository [
 
 { #category : 'private - results' }
 MCPToolExportRepository >> summaryForExportOf: aRepository files: files [
-	"Name the packages export wrote; when it wrote no package file, the files it wrote outside every package, such as .project; and otherwise that there was nothing to write."
+	"Name the packages export wrote; when it wrote no package file, the files it wrote outside every package, such as .project; and otherwise that there was nothing to write. Before the first commit of the branch, say how many other files git counts as uncommitted: all of them are. The branch, not the repository: an orphan branch has no commit either."
 
 	| changedPaths |
 	changedPaths := (files at: #written) , (files at: #deleted).
@@ -137,7 +135,11 @@ MCPToolExportRepository >> summaryForExportOf: aRepository files: files [
 			  (files at: #packages) ifNotEmpty: [ :names | stream << 'wrote ' << (', ' join: names) << ', not committed yet.' ] ifEmpty: [
 					  changedPaths
 						  ifNotEmpty: [ stream << 'wrote ' << (', ' join: changedPaths asArray sort) << ', not committed yet.' ]
-						  ifEmpty: [ stream << 'nothing to write, its files already hold what the image has.' ] ] ]
+						  ifEmpty: [ stream << 'nothing to write, its files already hold what the image has.' ] ].
+			  files at: #alsoUncommittedCount ifPresent: [ :count |
+					  stream << ' The branch has no commit yet, so git counts ' << (changedPaths
+						   ifEmpty: [ 'its ' , (self textForCount: count noun: 'file') ]
+						   ifNotEmpty: [ self textForCount: count noun: 'other file' ]) << ' as uncommitted.' ] ]
 ]
 
 { #category : 'private - specs' }

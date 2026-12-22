@@ -9,6 +9,85 @@ Class {
 }
 
 { #category : 'tests' }
+MCPResourceTest >> testAFileResourceReadsItsFileAtEachRead [
+	"So that an edit shows at once. A file that is missing is a resource not found, though the resource is listed: the file may come later."
+
+	| directory file resource server |
+	directory := FileLocator temp asFileReference / ('mcp-file-resource-' , UUID new asString).
+	directory ensureCreateDirectory.
+	file := directory / 'conventions.md'.
+	[
+		resource := (MCPFileResource uri: file asZnUrl printString)
+			            mimeType: 'text/markdown';
+			            yourself.
+		server := self mcpWithoutObservabilityExport.
+		server onlyResources: { resource }.
+		self
+			assert: ((server rpcResourcesList at: #resources) collect: [ :each | each at: #name ] as: Array)
+			equals: #( 'conventions.md' ).
+		self should: [ server rpcResourceRead: resource uri ] raise: MCPResourceNotFound.
+		file writeStreamDo: [ :stream | stream nextPutAll: 'First.' ].
+		self assert: (((server rpcResourceRead: resource uri) at: #contents) first at: #text) equals: 'First.'.
+		file ensureDelete.
+		file writeStreamDo: [ :stream | stream nextPutAll: 'Second.' ].
+		self assert: (((server rpcResourceRead: resource uri) at: #contents) first at: #text) equals: 'Second.'.
+		self assert: (((server rpcResourceRead: resource uri) at: #contents) first at: #mimeType) equals: 'text/markdown' ] ensure: [
+		directory ensureDeleteAll ]
+]
+
+{ #category : 'tests' }
+MCPResourceTest >> testAFileResourceTakesAURIWrittenByHand [
+	"A user writes a file's URI as its path reads: an accented letter, a space, a # or a ?, a % that starts no escape, each stands for itself. The resource is listed under the escaped URI, which a client may normalize the URI it reads with to, and an escape decodes."
+
+	| directory server |
+	directory := FileLocator temp asFileReference / ('mcp-file-resource-' , UUID new asString).
+	directory ensureCreateDirectory.
+	server := self mcpWithoutObservabilityExport.
+	[
+		#( 'conventions-équipe.md' '100%.md' 'a b#c?.md' 'a^b[c].md' ) do: [ :each |
+				| resource |
+				directory / each writeStreamDo: [ :stream | stream nextPutAll: each ].
+				resource := MCPFileResource uri: ('file://{1}' format: { (directory / each) fullName }).
+				self assert: resource uri equals: (directory / each) asZnUrl printString.
+				self assert: resource uri isAsciiString.
+				self assert: resource name equals: each.
+				server onlyResources: { resource }.
+				self assert: (((server rpcResourceRead: (directory / each) asZnUrl printString) at: #contents) first at: #text) equals: each ].
+		self
+			assert: (MCPFileResource uri: (directory / 'conventions-équipe.md') asZnUrl printString) uri
+			equals: (directory / 'conventions-équipe.md') asZnUrl printString ] ensure: [ directory ensureDeleteAll ]
+]
+
+{ #category : 'tests' }
+MCPResourceTest >> testAResourceIsListedInTheFormAClientSendsBack [
+	"A client may normalize the URI it reads a resource with, as the Python SDK does, and must find the resource under it. A URI is listed escaped; a file: URI also loses its host and its dot segments, and its scheme is lowercase."
+
+	self assert: (MCPTextResource uri: 'notes://conventions-équipe' text: '') uri equals: 'notes://conventions-%C3%A9quipe'.
+	self assert: (MCPTextResource uri: 'notes://100%25' text: '') uri equals: 'notes://100%25'.
+	#( 'file://localhost/data/notes/x.md' 'file:///data/notes/../notes/x.md' 'file:///data/./notes/x.md' 'FILE:///data/notes/x.md' )
+		do: [ :each | self assert: (MCPFileResource uri: each) uri equals: '/data/notes/x.md' asFileReference asZnUrl printString ]
+]
+
+{ #category : 'tests' }
+MCPResourceTest >> testATextResourceAnswersItsText [
+	"Its name is its URI unless it is given one, and nothing it was not given is sent."
+
+	| resource |
+	resource := MCPTextResource uri: 'notes://team' text: 'Agreed.'.
+	self assert: resource asJRPCJSON equals: {
+			(#uri -> 'notes://team').
+			(#name -> 'notes://team') } asDictionary.
+	self assert: (resource readContents collect: [ :each | each asJRPCJSON ]) equals: { {
+			(#uri -> 'notes://team').
+			(#text -> 'Agreed.') } asDictionary }.
+	resource
+		name: 'team';
+		mimeType: 'text/plain'.
+	self assert: (resource asJRPCJSON at: #name) equals: 'team'.
+	self assert: (resource readContents first asJRPCJSON at: #mimeType) equals: 'text/plain'
+]
+
+{ #category : 'tests' }
 MCPResourceTest >> testCapabilitiesLeaveOutResourcesWhenThereAreNone [
 	"A capability for an empty catalog promises methods that would answer nothing."
 

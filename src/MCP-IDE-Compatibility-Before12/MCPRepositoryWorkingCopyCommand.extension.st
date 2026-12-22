@@ -2,7 +2,7 @@ Extension { #name : 'MCPRepositoryWorkingCopyCommand' }
 
 { #category : '*MCP-IDE-Compatibility-Before12' }
 MCPRepositoryWorkingCopyCommand >> fileOut: aVersion in: aRepository through: aWriterClass [
-	"Before Pharo 12 the image writes Tonel 1, and Pharo 10 knows no other version. A Tonel checkout holding Tonel 3, which later versions write, is written in Tonel 3, or every file of the package would change."
+	"Before Pharo 12 the image writes Tonel 1, and Pharo 9 and 10 know no other version. A Tonel checkout holding Tonel 3, which later versions write, is written in Tonel 3, or every file of the package would change."
 
 	(aWriterClass id = #tonel and: [ self holdsTonel3: aRepository ]) ifFalse: [
 		^ aWriterClass forInternalStoreFileOut: aVersion on: aRepository ].

@@ -29,6 +29,12 @@ MCPResourceRegistry >> keyFor: aResource [
 	^ aResource uri
 ]
 
+{ #category : 'discovery' }
+MCPResourceRegistry >> keyForClass: aClass [
+
+	^ aClass resourceUri
+]
+
 { #category : 'entries' }
 MCPResourceRegistry >> registeredClass [
 

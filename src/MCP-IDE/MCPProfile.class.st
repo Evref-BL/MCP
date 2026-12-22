@@ -2,7 +2,7 @@
 Where the time of some code goes, as a sampler sees it: MessageTally spies on the code's process, and this reads its tree and keeps what a profile says, the tree itself left behind.
 
 - the samples taken in the code, over how many runs, how long a run took, and the share of that spent collecting garbage;
-- the deepest frame every sample went through, past what runs the code: a test's SUnit frames, a tool's dispatch;
+- the deepest frame every sample went through, past what runs the code: a test's SUnit frames, a tool's dispatch; and, when its method came with the image, the nearest caller that did not come with it;
 - each method's share of the samples below it, what it calls included, a block counted as its method, and a method once on each path, down to 5%;
 - each method's own share, the samples taken in it, down to 2%.
 
@@ -21,7 +21,8 @@ Class {
 		'ownTimes',
 		'samplingMilliseconds',
 		'throughShare',
-		'allocatedBytes'
+		'allocatedBytes',
+		'throughCaller'
 	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
@@ -89,6 +90,20 @@ MCPProfile >> bytesAllocatedBy: aBlock [
 	start := Smalltalk vm parameterAt: 34.
 	aBlock value.
 	^ (Smalltalk vm parameterAt: 34) - start
+]
+
+{ #category : 'private' }
+MCPProfile >> callerNotShippedWithTheImageIn: aSpine [
+	"The method of the nearest caller compiled since the image shipped, when the deepest frame of aSpine runs a method that came with the image. Nil when the code profiled is nearer: whoever profiles it knows it."
+
+	| caller code |
+	(MCPNotUnderstoodNote isShippedWithTheImage: aSpine last method method) ifFalse: [ ^ nil ].
+	code := aSpine first method method.
+	caller := (aSpine reversed collect: [ :each | each method method ]) detect: [ :each |
+		          each == code or: [ MCPNotUnderstoodNote isCompiledSinceTheImageShipped: each ] ].
+	^ caller == code
+		  ifTrue: [ nil ]
+		  ifFalse: [ caller ]
 ]
 
 { #category : 'private' }
@@ -242,7 +257,8 @@ MCPProfile >> read: aTally entry: aCompiledCode [
 	spine := self spineFrom: code.
 	spine size > 1 ifTrue: [
 			through := spine last method method.
-			throughShare := (spine last tally * 100 / samples) rounded ].
+			throughShare := (spine last tally * 100 / samples) rounded.
+			throughCaller := self callerNotShippedWithTheImageIn: spine ].
 	methods := self
 		           ranked: (self sharesBelow: code on: (spine collect: [ :each | each method method ] as: IdentityBag))
 		           downTo: self sharePercent.
@@ -320,6 +336,13 @@ MCPProfile >> through [
 	"The method of the deepest frame of those that pass nearly all their caller's samples on, below the code, or nil."
 
 	^ through
+]
+
+{ #category : 'accessing' }
+MCPProfile >> throughCaller [
+	"The method of the nearest caller of through that did not come with the image, when through did, or nil. It passes nearly all its caller's samples on too, so methods leaves it out."
+
+	^ throughCaller
 ]
 
 { #category : 'accessing' }

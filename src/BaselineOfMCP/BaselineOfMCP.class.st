@@ -21,6 +21,17 @@ BaselineOfMCP >> defineCompatibilityPackages: spec [
 
 	| major |
 	major := SystemVersion current major.
+	major < 10
+		ifTrue: [
+				spec
+					package: 'MCP-IDE-Compatibility-Before10' with: [ spec requires: #( 'MCP-IDE' ) ];
+					group: 'IDE' with: #( 'MCP-IDE-Compatibility-Before10' ) ]
+		ifFalse: [
+				spec
+					package: 'MCP-Compatibility-From10' with: [ spec requires: #( 'MCP' ) ];
+					group: 'Core' with: #( 'MCP-Compatibility-From10' );
+					package: 'MCP-IDE-Compatibility-From10' with: [ spec requires: #( 'MCP-IDE' ) ];
+					group: 'IDE' with: #( 'MCP-IDE-Compatibility-From10' ) ].
 	major < 12
 		ifTrue: [
 				spec
@@ -71,11 +82,11 @@ BaselineOfMCP >> defineDependencies: spec [
 					loads: #( 'Server-Deployment' 'HTTP-Transport' ) ];
 		baseline: 'PCRE2' with: [
 			spec
-				repository: 'github://Gabriel-Darbord/pharo-pcre2:v2.2.1/src';
+				repository: 'github://Gabriel-Darbord/pharo-pcre2:v2.4.0/src';
 				loads: #( 'PharoMinimal' 'UnicodeProperties' ) ];
 		baseline: 'OpenTelemetry' with: [
 			spec
-				repository: 'github://Gabriel-Darbord/opentelemetry-pharo:v1.5.0/src';
+				repository: 'github://Gabriel-Darbord/opentelemetry-pharo:v1.7.0/src';
 				loads: #( 'traces' 'metrics' 'logs' 'autoconfigure' ) ]
 ]
 
@@ -83,7 +94,7 @@ BaselineOfMCP >> defineDependencies: spec [
 BaselineOfMCP >> defineGroups: spec [
 
 	spec
-		group: 'Core' with: #( 'MCP' );
+		group: 'Core' with: #( 'MCP' 'MCP-Deprecated4' );
 		group: 'IDE' with: #( 'MCP-IDE' );
 		group: 'UI' with: #( 'MCP-UI' );
 		group: 'Telemetry' with: #( 'MCP-OpenTelemetry' );
@@ -99,6 +110,7 @@ BaselineOfMCP >> definePackages: spec [
 	"Each package requires the group of the layer under it, which brings that layer's compatibility packages too."
 
 	spec package: 'MCP' with: [ spec requires: #( 'PharoBackwardCompatibility' 'JRPC' ) ].
+	spec package: 'MCP-Deprecated4' with: [ spec requires: #( 'MCP' ) ].
 	spec package: 'MCP-IDE' with: [ spec requires: #( 'Core' 'PCRE2' ) ].
 	spec package: 'MCP-UI' with: [ spec requires: #( 'Core' ) ].
 	spec package: 'MCP-OpenTelemetry' with: [ spec requires: #( 'Core' 'OpenTelemetry' ) ].

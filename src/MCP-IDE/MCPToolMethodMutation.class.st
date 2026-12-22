@@ -117,7 +117,7 @@ MCPToolMethodMutation >> allowedNonErrorCritiqueRuleClasses [
 		  ReShouldntRaiseErrorRule.
 		  ReTempVarOverridesInstVarRule.
 		  ReUnaryAccessingMethodWithoutReturnRule.
-		  ReUseIsEmptyNotSizeRule } , self notOptimizedIfRuleClasses
+		  self useIsEmptyNotSizeRuleClass } , self notOptimizedIfRuleClasses
 ]
 
 { #category : 'private' }

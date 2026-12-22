@@ -23,7 +23,7 @@ MCPToolEvaluate class >> toolName [
 
 { #category : 'private - results' }
 MCPToolEvaluate >> addTranscriptOf: anEvaluation to: aDictionary [
-	"What the evaluation wrote to the Transcript, which its caller cannot see otherwise, and whether some of it was cut."
+	"What the evaluation wrote to the Transcript, which its caller cannot see otherwise, and whether some of it was left out."
 
 	anEvaluation transcriptText isEmptyOrNil ifTrue: [ ^ aDictionary ].
 	aDictionary at: #transcript put: anEvaluation transcriptText.
@@ -587,14 +587,10 @@ MCPToolEvaluate >> transcriptTextOn: stream for: aDictionary [
 
 { #category : 'private - results' }
 MCPToolEvaluate >> writtenTranscriptOn: stream for: aDictionary [
-	"What the evaluation wrote to the Transcript, under its label, and whether some of it was cut."
+	"What the evaluation wrote to the Transcript, under its label. It says itself what was folded or left out."
 
 	stream
 		nextPutAll: 'Transcript:';
 		nextPut: Character lf;
-		nextPutAll: (aDictionary at: #transcript).
-	(aDictionary includesKey: #transcriptTruncated) ifTrue: [
-			stream
-				nextPut: Character lf;
-				nextPutAll: '[transcript truncated]' ]
+		nextPutAll: (aDictionary at: #transcript)
 ]

@@ -558,6 +558,28 @@ MCPToolChangeHistoryTest >> testRevertEntriesRevertsChanges [
 ]
 
 { #category : 'tests' }
+MCPToolChangeHistoryTest >> testRevertThatCreatesAPackageSaysItIsInNoRepository [
+	"Reverting the removal of an extension method whose package is gone makes Pharo create the package again. The history does not record what a repository registers, so the package is in no repository, and the answer says so."
+
+	| packageName |
+	packageName := 'MCPToolChangeHistoryRevertedPackage'.
+	self withTemporaryRecoveryClassDo: [ :class |
+			[
+				| removalIndex result |
+				class compile: 'rescuedValue ^ 42' classified: '*' , packageName.
+				class removeSelector: #rescuedValue.
+				self removePackageNamed: packageName.
+				EpMonitor current sessionStore flush.
+				removalIndex := self latestRecoverableMethodEntryIndexFor: class.
+				self deny: (self packageOrganizer hasPackage: packageName).
+				result := self callToolNamed: 'history_entry_revert' withArguments: { (#indexes -> { removalIndex }) } asDictionary.
+				self assert: (self packageOrganizer hasPackage: packageName).
+				self assert: (self warningsFrom: result) asArray equals: { (self newPackageWarningFor: packageName) } ] ensure: [
+					self removeSelector: #rescuedValue from: class.
+					self removePackageNamed: packageName ] ]
+]
+
+{ #category : 'tests' }
 MCPToolChangeHistoryTest >> testRevertUndoesTheOldestOfTheChangesToOneMethod [
 	"A revert undoes the newest entry first, so reverting a method's addition and a later change to it comes down to removing the method: the change is the addition's, and the later change is overridden by it."
 

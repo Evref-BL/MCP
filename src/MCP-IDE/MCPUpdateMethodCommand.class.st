@@ -175,13 +175,7 @@ MCPUpdateMethodCommand >> removeArguments [
 	steps := self removalSteps.
 	self refuseSelectorsInUse: ((steps collect: [ :each | each value ]) copyWithout: newSelector).
 	last := steps inject: selector into: [ :current :step |
-			        (RBRemoveParameterRefactoring
-				         model: self refactoringModel
-				         removeParameter: step key
-				         in: behavior
-				         selector: current)
-				        newSelector: step value;
-				        execute.
+			        (self removalOf: step key from: current leaving: step value) execute.
 			        step value ].
 	last = newSelector ifFalse: [
 			(self class

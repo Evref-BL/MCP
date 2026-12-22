@@ -78,6 +78,7 @@ MCPToolRunProfile >> dataFor: aProfile [
 	aProfile through ifNotNil: [ :method |
 			data at: #through put: (self nameOf: method).
 			data at: #throughPercent put: aProfile throughShare ].
+	aProfile throughCaller ifNotNil: [ :method | data at: #throughCaller put: (self nameOf: method) ].
 	data at: #methods put: (self sharesFor: aProfile methods).
 	data at: #ownShares put: (self sharesFor: aProfile ownTimes).
 	^ data
@@ -248,7 +249,7 @@ The file appears when the work ends; read it in a later call.' lines
 
 { #category : 'private - results' }
 MCPToolRunProfile >> summaryFor: aProfile [
-	"How many samples over how many runs, how long a run took and how much of it went in collecting garbage, how many bytes the second, unsampled, run allocated, then the deepest of the frames below the code that pass nearly all their caller's samples on, and the share it holds."
+	"How many samples over how many runs, how long a run took and how much of it went in collecting garbage, how many bytes the second, unsampled, run allocated, then the deepest of the frames below the code that pass nearly all their caller's samples on, and the share it holds. When that method came with the image, the nearest caller that did not is named before it."
 
 	^ String streamContents: [ :stream |
 			  stream << (self textForCount: aProfile samples noun: 'sample') << ' over ' << (self textForCount: aProfile runs noun: 'run')
@@ -263,7 +264,9 @@ MCPToolRunProfile >> summaryFor: aProfile [
 					  aProfile throughShare = 100
 						  ifTrue: [ stream << ' Every sample' ]
 						  ifFalse: [ stream << ' ' << aProfile throughShare printString << '% of the samples' ].
-					  stream << ' went through ' << (self nameOf: method) << '.' ] ]
+					  stream << ' went through '.
+					  aProfile throughCaller ifNotNil: [ :caller | stream << (self nameOf: caller) << ', then ' ].
+					  stream << (self nameOf: method) << '.' ] ]
 ]
 
 { #category : 'private - results' }

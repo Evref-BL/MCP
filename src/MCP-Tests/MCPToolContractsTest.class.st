@@ -255,6 +255,22 @@ MCPToolContractsTest >> missingClassTargetName [
 ]
 
 { #category : 'private' }
+MCPToolContractsTest >> missingToolNamesIn: aString [
+	"The words of aString that read as the name of a tool MCP does not have. MCP's tool names start with a domain and end with an action, so a word does when it has either, joined by underscores. A name of one word reads as English and cannot be told apart. The words telemetry records have that shape too, and name no tool."
+
+	| toolNames |
+	(aString includes: $_) ifFalse: [ ^ #(  ) ].
+	toolNames := self builtInToolClasses collect: [ :each | each toolName ].
+	^ (aString allRegexMatches: '[a-z]+(_[a-z]+)+') reject: [ :word |
+			  | parts |
+			  parts := word substrings: '_'.
+			  (toolNames includes: word) or: [
+					  (#( 'tool_error' 'tool_result' 'via_tool_call' ) includes: word) or: [
+						  ((MCPToolIconSpec domainIconMap includesKey: parts first) or: [ MCPToolIconSpec actionIconMap includesKey: parts last ])
+							  not ] ] ]
+]
+
+{ #category : 'private' }
 MCPToolContractsTest >> scopePropertyNamed: aPropertyName inTool: aTool [
 
 	^ ((self inputPropertyNamed: 'scope' inTool: aTool) extraProperties at: #properties) detect: [ :each |
@@ -348,6 +364,15 @@ MCPToolContractsTest >> testAToolTheServerDoesNotHaveIsAnsweredAsToolCallAnswers
 	   '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"","arguments":{}}}' ) do: [ :request |
 		self assert: ((self handleJSON: request) includesSubstring: '"code":-32602') description: request ].
 	self assert: ((self handleJSON: '{"jsonrpc":"2.0","id":3,"method":"tools/nope"}') includesSubstring: '"code":-32601')
+]
+
+{ #category : 'tests' }
+MCPToolContractsTest >> testAWordThatReadsAsAToolNameIsToldFromTheOthers [
+
+	self
+		assertCollection: (self missingToolNamesIn:
+				 'Read it with method_get, not method_show or source_get. The input_schema, a tool_result and test are no tools.')
+		hasSameElements: #( 'method_show' 'source_get' )
 ]
 
 { #category : 'tests' }
@@ -869,7 +894,7 @@ MCPToolContractsTest >> testInitializeAdvertisesSupportedPharoVersions [
 	self assert: (metadata includesKey: #'io.github.evref-bl/pharo').
 	pharo := metadata at: #'io.github.evref-bl/pharo'.
 	self assertCollection: pharo keys hasSameElements: #( runtimeVersion supportedMajorVersions ).
-	self assert: (pharo at: #supportedMajorVersions) equals: #( 10 11 12 13 14 15 ).
+	self assert: (pharo at: #supportedMajorVersions) equals: #( 9 10 11 12 13 14 15 ).
 	runtimeVersion := pharo at: #runtimeVersion.
 	self assert: runtimeVersion isString.
 	self denyEmpty: runtimeVersion
@@ -884,7 +909,7 @@ MCPToolContractsTest >> testInitializeResponseSerializesSupportedPharoVersions [
 	self assert: (response includesSubstring: '"result"').
 	self assert: (response includesSubstring: '"_meta"').
 	self assert: (response includesSubstring: '"io.github.evref-bl/pharo"').
-	self assert: (response includesSubstring: '"supportedMajorVersions":[10,11,12,13,14,15]').
+	self assert: (response includesSubstring: '"supportedMajorVersions":[9,10,11,12,13,14,15]').
 	self assert: (response includesSubstring: '"runtimeVersion":"')
 ]
 
@@ -1143,6 +1168,25 @@ MCPToolContractsTest >> testNoDescriptionNamesAnArgumentThatDoesNotExist [
 					(self camelCaseWordsIn: text) do: [ :word |
 						(names includes: word) ifFalse: [
 							offenders add: (String streamContents: [ :stream | stream << tool name << ' names ' << word ]) ] ] ] ].
+	self assertEmpty: offenders
+]
+
+{ #category : 'tests' }
+MCPToolContractsTest >> testNoTextNamesAToolThatDoesNotExist [
+	"An agent reads a tool's name in an answer, a description or a comment as a tool to call. A test of the answer compares two texts, so it holds when the tool was renamed or removed. This one asks the tools."
+
+	| check offenders packageNames |
+	offenders := OrderedCollection new.
+	check := [ :text :place |
+		         (self missingToolNamesIn: text) do: [ :word |
+			         offenders add: (String streamContents: [ :stream | stream << place << ' names ' << word ]) ] ].
+	packageNames := self mcpPackageNames reject: [ :each | each includesSubstring: 'Tests' ].
+	self denyEmpty: packageNames.
+	packageNames do: [ :name |
+			| package |
+			package := self packageOrganizer packageNamed: name.
+			package definedClasses do: [ :class | check value: class comment value: class name ].
+			package methods do: [ :method | check value: method sourceCode value: method printString ] ].
 	self assertEmpty: offenders
 ]
 

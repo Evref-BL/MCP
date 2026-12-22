@@ -144,6 +144,15 @@ of the load goes on, and the warning says so. To load over the changes, handle
 itself answers only what it wrote. As in a Playground, a lowercase name the code
 assigns without declaring is a variable of that one call; a name it only reads
 stays undeclared.
+
+A line written to the Transcript many times in a row is shown once, with its
+count. A Transcript too long for an answer shows each different line once, with
+its count, and cuts the longest lines. If that is still too long, it shows the
+first lines and those written last, and says how many are left out; a count may
+then be too low. To read all of it, have the code write to a file. What a
+notification writes there by default, as each step of a load does in an image
+with a window, is not shown.
+
 An evaluation stops at its `timeoutSeconds`; work that takes longer runs in a
 process forked at `Processor userBackgroundPriority` that writes its result to
 a file, which a later call reads. Code run to find where its time goes runs

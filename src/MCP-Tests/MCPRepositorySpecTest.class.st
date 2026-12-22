@@ -182,25 +182,39 @@ MCPRepositorySpecTest >> testDiffDataAndSummaryNameTheChanges [
 ]
 
 { #category : 'tests' }
+MCPRepositorySpecTest >> testExportDataCountsTheOtherFilesBeforeTheFirstCommit [
+	"Before the first commit, git sees every file of the checkout, so the data counts the ones export did not write instead of naming them."
+
+	| data |
+	data := MCPToolExportRepository new dataForFiles: {
+			        (#packages -> #( 'MCP' )).
+			        (#written -> #( 'src/MCP/MCPTool.class.st' )).
+			        (#deleted -> #(  )).
+			        (#alsoUncommittedCount -> 88) } asDictionary.
+	self assertCollection: data keys hasSameElements: #( packages written alsoUncommittedCount ).
+	self assert: (data at: #alsoUncommittedCount) equals: 88
+]
+
+{ #category : 'tests' }
 MCPRepositorySpecTest >> testExportDataNamesWrittenAndDeletedPaths [
 
 	| data tool |
 	tool := MCPToolExportRepository new.
-	data := tool
-		        dataForPackageNames: #( 'MCP' )
-		        writtenPaths: #( 'src/MCP/MCPTool.class.st' )
-		        deletedPaths: #( 'src/MCP/MCPGone.class.st' )
-		        alsoUncommittedPaths: #( 'README.md' ).
+	data := tool dataForFiles: {
+			        (#packages -> #( 'MCP' )).
+			        (#written -> #( 'src/MCP/MCPTool.class.st' )).
+			        (#deleted -> #( 'src/MCP/MCPGone.class.st' )).
+			        (#alsoUncommitted -> #( 'README.md' )) } asDictionary.
 	self assertCollection: data keys hasSameElements: #( packages written deleted alsoUncommitted ).
 	self assert: (data at: #packages) equals: #( 'MCP' ).
 	self assert: (data at: #written) equals: #( 'src/MCP/MCPTool.class.st' ).
 	self assert: (data at: #deleted) equals: #( 'src/MCP/MCPGone.class.st' ).
 	self assert: (data at: #alsoUncommitted) equals: #( 'README.md' ).
-	self assertEmpty: (tool
-			 dataForPackageNames: #(  )
-			 writtenPaths: #(  )
-			 deletedPaths: #(  )
-			 alsoUncommittedPaths: #(  ))
+	self assertEmpty: (tool dataForFiles: {
+				 (#packages -> #(  )).
+				 (#written -> #(  )).
+				 (#deleted -> #(  )).
+				 (#alsoUncommitted -> #(  )) } asDictionary)
 ]
 
 { #category : 'tests' }

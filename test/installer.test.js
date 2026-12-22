@@ -35,11 +35,25 @@ const hosts = {
   devin: { directory: ".agents", guide: "AGENTS.md", file: ".devin/mcp_config.json", key: ["mcpServers"], entry: { url } },
   factory: { directory: ".agents", guide: "AGENTS.md", file: ".factory/mcp.json", key: ["mcpServers"], entry: { type: "http", url } },
   gemini: { directory: ".agents", guide: "GEMINI.md", file: ".gemini/settings.json", key: ["mcpServers"], entry: { httpUrl: url } },
+  antigravity: {
+    directory: ".agents",
+    guide: "AGENTS.md",
+    file: ".agents/mcp_config.json",
+    key: ["mcpServers"],
+    entry: { url, timeoutSeconds: 1800 },
+  },
   junie: { directory: ".agents", guide: "AGENTS.md", file: ".junie/mcp/mcp.json", key: ["mcpServers"], entry: { url } },
   kiro: { directory: ".kiro", guide: "AGENTS.md", file: ".kiro/settings/mcp.json", key: ["mcpServers"], entry: { url } },
   qwen: { directory: ".agents", guide: "AGENTS.md", file: ".qwen/settings.json", key: ["mcpServers"], entry: { httpUrl: url } },
   amp: { directory: ".agents", guide: "AGENTS.md", file: ".amp/settings.json", key: ["amp.mcpServers"], entry: { url } },
   zed: { directory: ".agents", guide: "AGENTS.md", file: ".zed/settings.json", key: ["context_servers"], entry: { url } },
+  juggler: {
+    directory: ".agents",
+    guide: "AGENTS.md",
+    file: ".juggler/mcp.json",
+    key: ["mcpServers"],
+    entry: { transport: "http", url },
+  },
 };
 
 function hostOf(name) {

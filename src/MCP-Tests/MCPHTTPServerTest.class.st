@@ -179,6 +179,7 @@ MCPHTTPServerTest >> testABodyThatIsNotUTF8IsAParseError [
 
 { #category : 'tests' }
 MCPHTTPServerTest >> testABodyTooLargeToReadIsRefusedWith413 [
+	"The refusal names the limit the server refused the body at."
 
 	| body |
 	self timeLimit: 30 seconds.
@@ -191,7 +192,7 @@ MCPHTTPServerTest >> testABodyTooLargeToReadIsRefusedWith413 [
 					         to: ''
 					         on: server)
 				        withStatus: 413.
-			self assert: ((body at: 'error') at: 'message') isString ]
+			self assert: ((body at: 'error') at: 'message') equals: 'Request Entity Too Large: a request body may hold at most 64 bytes.' ]
 ]
 
 { #category : 'tests' }

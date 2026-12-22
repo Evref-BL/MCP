@@ -427,15 +427,22 @@ MCPToolClassMutationTest >> testCreateDefaultsTheSuperclassToObject [
 
 { #category : 'tests - create' }
 MCPToolClassMutationTest >> testCreateEnsuresMissingPackage [
+	"A package class_create makes is in no repository until repository_update addPackages adds it, and export writes only the packages a repository registers, so the call that makes it says so. A later class in the same package is answered without it."
 
-	| createdClass |
-	self callToolNamed: 'class_create' withArguments: (self
-			 createRequestArgumentsForClassName: 'MCPToolClassMutationTestTemporaryPackage'
-			 superclassName: 'Object'
-			 packageName: self generatedPackageName).
+	| createdClass first second |
+	first := self callToolNamed: 'class_create' withArguments: (self
+			          createRequestArgumentsForClassName: 'MCPToolClassMutationTestTemporaryPackage'
+			          superclassName: 'Object'
+			          packageName: self generatedPackageName).
 	createdClass := self classNamed: 'MCPToolClassMutationTestTemporaryPackage'.
 	self assert: (self packageOrganizer hasPackage: self generatedPackageName).
-	self assert: createdClass packageName asString equals: self generatedPackageName
+	self assert: createdClass packageName asString equals: self generatedPackageName.
+	self assert: (self warningsFrom: first) asArray equals: { (self newPackageWarningFor: self generatedPackageName) }.
+	second := self callToolNamed: 'class_create' withArguments: (self
+			           createRequestArgumentsForClassName: 'MCPToolClassMutationTestGenerated'
+			           superclassName: 'Object'
+			           packageName: self generatedPackageName).
+	self assertEmpty: (self warningsFrom: second)
 ]
 
 { #category : 'tests - create' }
@@ -984,13 +991,15 @@ MCPToolClassMutationTest >> testCreateThatFailsLeavesNoPackageItMade [
 
 { #category : 'tests - create' }
 MCPToolClassMutationTest >> testCreateWithoutASuperclassSaysItSubclassesObject [
-	"A class made with no superclass given subclasses Object, which a caller that meant another, as for a test class, would not see in Created class Foo. The answer says so. A class given its superclass is answered as before."
+	"A class made with no superclass given subclasses Object, which a caller that meant another, as for a test class, would not see in Created class Foo. The answer says so, before the warning of the package the call made. A class given its superclass is answered as before."
 
 	self
 		assert: (self textFrom: (self callToolNamed: 'class_create' withArguments: {
 						  (#name -> 'MCPToolClassMutationTestDefaultSuperclass').
 						  (#package -> self generatedPackageName) } asDictionary))
-		equals: 'Created class MCPToolClassMutationTestDefaultSuperclass, a subclass of Object.'.
+		equals: (String lf join: {
+					 'Created class MCPToolClassMutationTestDefaultSuperclass, a subclass of Object.'.
+					 ('Warning: ' , (self newPackageWarningFor: self generatedPackageName)) }).
 	self
 		assert: (self textFrom: (self callToolNamed: 'class_create' withArguments: (self
 						   createRequestArgumentsForClassName: 'MCPToolClassMutationTestGenerated'
@@ -1443,7 +1452,7 @@ MCPToolClassMutationTest >> testUpdateKeepsTheKindOfASlotItMoves [
 	target := self
 		          createClassNamed: 'MCPToolClassMutationTestReparentTarget'
 		          superclassName: 'Object'
-		          slots: { ((self classNamed: 'ObservableSlot') named: #title) }
+		          slots: #( 'title => ObservableSlot' )
 		          classSlots: #(  ).
 	child := self
 		         createClassNamed: 'MCPToolClassMutationTestReparentChild'
@@ -1471,14 +1480,8 @@ MCPToolClassMutationTest >> testUpdateKeepsTheKindOfASlotItRenames [
 	self
 		createClassNamed: 'MCPToolClassMutationTestRenameSlotTarget'
 		superclassName: 'Object'
-		slots: {
-				((self classNamed: 'ObservableSlot') named: #title).
-				((MCPToolClassMutationTestSlot named: #count)
-					 default: 5;
-					 yourself) }
-		classSlots: { ((MCPToolClassMutationTestSlot named: #registry)
-				 default: 7;
-				 yourself) }.
+		slots: #( 'title => ObservableSlot' 'count => MCPToolClassMutationTestSlot default: 5' )
+		classSlots: #( 'registry => MCPToolClassMutationTestSlot default: 7' ).
 	result := self callToolNamed: 'class_update' withArguments: {
 			          (#name -> 'MCPToolClassMutationTestRenameSlotTarget').
 			          (#slots -> (Dictionary with: 'rename' -> (Dictionary with: 'title' -> 'heading' with: 'count' -> 'total'))).
@@ -1531,13 +1534,15 @@ MCPToolClassMutationTest >> testUpdateMapsSlotActionsToUpdateActions [
 
 { #category : 'tests - update' }
 MCPToolClassMutationTest >> testUpdateMoveEnsuresMissingDestinationPackage [
+	"A move into a package the image lacks makes it, in no repository, which the answer says as class_create's does."
 
 	| result |
 	self removeDestinationPackage.
 	result := self callToolNamed: 'class_update' withArguments: self updateRequestArgumentsForMoveToPackage.
 	self dataFrom: result.
 	self assert: (self packageOrganizer hasPackage: self destinationPackageName).
-	self assert: self moveTargetClass packageName asString equals: self destinationPackageName
+	self assert: self moveTargetClass packageName asString equals: self destinationPackageName.
+	self assert: (self warningsFrom: result) asArray equals: { (self newPackageWarningFor: self destinationPackageName) }
 ]
 
 { #category : 'tests - update' }
@@ -1715,19 +1720,11 @@ MCPToolClassMutationTest >> testUpdatePullUpSlotRefusesASlotATraitSupplies [
 	"A slot a trait supplies is the trait's, not the class's, so no superclass would help and the answer names the trait instead."
 
 	| error result |
-	self withoutEpiceaDuring: [
-			| trait |
-			self packageOrganizer ensurePackage: self generatedPackageName.
-			trait := (Trait << #MCPToolClassMutationTestPullUpWeighted)
-				         slots: #( weight );
-				         package: self generatedPackageName;
-				         tag: self generatedTagName;
-				         install.
-			(Object << #MCPToolClassMutationTestPullUpTraitUser)
-				traits: trait;
-				package: self generatedPackageName;
-				tag: self generatedTagName;
-				install ].
+	self createTraitNamed: 'MCPToolClassMutationTestPullUpWeighted' slots: #( weight ).
+	self
+		createClassNamed: 'MCPToolClassMutationTestPullUpTraitUser'
+		superclassName: 'Object'
+		traits: #( 'MCPToolClassMutationTestPullUpWeighted' ).
 	result := self callToolNamed: 'class_update' withArguments: (self
 			           updateRequestArgumentsForSlotAction: 'pullUp'
 			           className: 'MCPToolClassMutationTestPullUpTraitUser'
@@ -1824,14 +1821,11 @@ MCPToolClassMutationTest >> testUpdatePullUpStoppedPartwaySaysWhichValuesAreLost
 		             slots: #( sharedSlot )
 		             classSlots: #(  )) new.
 	instance instVarNamed: 'sharedSlot' put: 41.
-	traitUserInstance := (self withoutEpiceaDuring: [
-			                      (target << #MCPToolClassMutationTestPullUpTraitUser)
-				                      traits: ((Trait << #MCPToolClassMutationTestPullUpWeighted)
-						                       slots: #( sharedSlot );
-						                       package: self generatedPackageName;
-						                       install);
-				                      package: self generatedPackageName;
-				                      install ]) new.
+	self createTraitNamed: 'MCPToolClassMutationTestPullUpWeighted' slots: #( sharedSlot ).
+	traitUserInstance := (self
+		                      createClassNamed: 'MCPToolClassMutationTestPullUpTraitUser'
+		                      superclassName: target name
+		                      traits: #( 'MCPToolClassMutationTestPullUpWeighted' )) new.
 	traitUserInstance instVarNamed: 'sharedSlot' put: 43.
 	result := self callToolNamed: 'class_update' withArguments: (self
 			           updateRequestArgumentsForSlotAction: 'pullUp'
@@ -2187,10 +2181,7 @@ MCPToolClassMutationTest >> testUpdateRemovesInstanceSlot [
 	target := self
 		          createClassNamed: 'MCPToolClassMutationTestRemoveSlotTarget'
 		          superclassName: 'Object'
-		          slots: {
-				          #removableSlot.
-				          #keptSlot.
-				          (#flagSlot => BooleanSlot) }
+		          slots: #( removableSlot keptSlot 'flagSlot => BooleanSlot' )
 		          classSlots: #(  ).
 	instance := target new.
 	instance instVarNamed: 'removableSlot' put: 41.
@@ -3268,7 +3259,7 @@ MCPToolClassMutationTest >> withInstanceOf: aClassName under: aSuperclassName re
 		aBlock value: (self
 				 createClassNamed: aClassName
 				 superclassName: aSuperclassName
-				 slots: { (#migrated => slotClass) }
+				 slots: { ('migrated => {1}' format: { slotClass name }) }
 				 classSlots: #(  )) new ] ensure: [
 			self removeClassNamed: aClassName.
 			self removeClassNamed: slotClass name ]
