@@ -324,6 +324,27 @@ MCPToolEvaluateTest >> testEvaluateEndingOnTheTranscriptAnswersWhatItWrote [
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateEndsALineOnTheTranscriptOfAnImageWithAWindow [
+	"The Transcript of an image with a window is New Tools' one, which before Pharo 15 ends a line with cr and does not understand newLine. Its first write starts a worker, which the test stops."
+
+	| environment previous result transcript |
+	environment := self class environment.
+	transcript := (environment at: #StThreadSafeTranscript ifAbsent: [ ^ self skip: 'The image has no New Tools Transcript.' ])
+		              createTestingInstance.
+	previous := environment at: #Transcript.
+	environment at: #Transcript put: transcript.
+	result := [
+	          self
+		          callToolNamed: 'evaluate'
+		          withArguments: { (#code -> 'Transcript show: ''one''; cr; show: ''two''. 42') } asDictionary ] ensure: [
+			          environment at: #Transcript put: previous.
+			          transcript worker stop ].
+	self assert: ((self dataFrom: result) at: #resultPrintString) equals: '42'.
+	self assertEmpty: (self warningsFrom: result).
+	self assert: transcript contents lines equals: #( 'one' 'two' )
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateFailureFramesPrintAValueThatNeverEndsWithinTheirLimit [
 	"A failing frame's values are printed for the answer, and printing one stops at the limit, so a value whose printing never ends cannot hold the answer back."
 
