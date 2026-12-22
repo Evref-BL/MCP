@@ -303,7 +303,7 @@ MCPToolEvaluateTest >> testEvaluateDoesNotLoadOverUnsavedChanges [
 MCPToolEvaluateTest >> testEvaluateEndingOnTheTranscriptAnswersWhatItWrote [
 	"A cascade of show: answers the recorder that stood in for the Transcript. What it wrote is the answer; the recorder is nobody's business, and a value line reading Transcript would say nothing more."
 
-	| contentText data result truncatedText |
+	| contentText data result |
 	result := self
 		          callToolNamed: 'evaluate'
 		          withArguments: { (#code -> 'Transcript show: ''Balance: 120''; cr; show: ''Largest Deposit: 100''') } asDictionary.
@@ -313,14 +313,7 @@ MCPToolEvaluateTest >> testEvaluateEndingOnTheTranscriptAnswersWhatItWrote [
 	self deny: (contentText includesSubstring: 'MCPTranscriptRecorder').
 	self assert: (data at: #resultPrintString) equals: 'Transcript'.
 	self assert: (data at: #resultClassName) equals: (self class environment at: #Transcript) class name asString.
-	self assert: (data at: #answeredTranscript).
-	truncatedText := MCPToolEvaluate new resultTextFor: (Dictionary new
-			                  at: #resultPrintString put: 'Transcript';
-			                  at: #answeredTranscript put: true;
-			                  at: #transcript put: 'Balance';
-			                  at: #transcriptTruncated put: true;
-			                  yourself).
-	self assert: truncatedText equals: (String lf join: #( 'Transcript:' 'Balance' '[transcript truncated]' ))
+	self assert: (data at: #answeredTranscript)
 ]
 
 { #category : 'tests' }
@@ -371,6 +364,19 @@ MCPToolEvaluateTest >> testEvaluateFailureTextNamesSuggestionsAndFrames [
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateFoldsALineRepeatedInARow [
+	"Two short equal lines take less room than their count would."
+
+	| result |
+	result := self callToolNamed: 'evaluate' withArguments: { (#code
+		           ->
+		           'Transcript show: ''a''; cr; show: ''a''; cr. 50 timesRepeat: [ Transcript show: ''again''; cr ]. Transcript show: ''a''') }
+			          asDictionary.
+	self assert: ((self dataFrom: result) at: #transcript) lines equals: #( 'a' 'a' 'again [50 times in a row]'
+	   'a' )
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateForgetsItsVariablesAfterTheCall [
 
 	| result |
@@ -411,6 +417,20 @@ MCPToolEvaluateTest >> testEvaluateLeavesANameNeverAssignedUndeclared [
 	self compilerReadsUndeclaredNamesAsNil ifTrue: [ ^ self deny: (result at: #isError ifAbsent: [ false ]) ].
 	self assert: (result at: #isError).
 	self assert: ((self errorFrom: result) at: #sourceLine) equals: 'neverAssigned isNil'
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateLeavesOutWhatANotificationTraces [
+	"An image with a window traces each deprecated call on the Transcript, and each step of a Metacello load. The code did not write that, and a headless image traces it elsewhere."
+
+	| result |
+	result := self
+		          callToolNamed: 'evaluate'
+		          withArguments:
+		          { (#code -> 'Transcript show: ''before''; cr. MCPToolTracedNotification signal. Transcript show: ''after''. 42') }
+			          asDictionary.
+	self assert: ((self dataFrom: result) at: #resultPrintString) equals: '42'.
+	self assert: ((self dataFrom: result) at: #transcript) lines equals: #( 'before' 'after' )
 ]
 
 { #category : 'tests' }
@@ -794,6 +814,21 @@ MCPToolEvaluateTest >> testEvaluateRunsAtTheUserCodePriority [
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateSaysThatSomeOfTheTranscriptIsLeftOut [
+
+	| data result |
+	result := self
+		          callToolNamed: 'evaluate'
+		          withArguments:
+		          { (#code -> '1 to: 1000 do: [ :index | Transcript show: ''line '' , index printString; cr ]') } asDictionary.
+	data := self dataFrom: result.
+	self assert: (data at: #transcriptTruncated).
+	self assert: (data at: #transcript) lines first equals: 'line 1'.
+	self assert: (data at: #transcript) lines last equals: 'line 1000'.
+	self assert: ((data at: #transcript) includesSubstring: ' lines left out]')
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateSaysWhenPrintingTheValueFailed [
 	"The code ran and answered a value; what failed is printing it, in its class's own printOn:. The answer says so rather than reading as a failure of the code."
 
@@ -838,6 +873,19 @@ MCPToolEvaluateTest >> testEvaluateSeesAnExceptionSignalledInASave [
 		            arguments: #(  ).
 	self assert: (command isSavingIn: signaler).
 	self deny: (command isSavingIn: thisContext)
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateShowsWhatComesAfterAFloodOfOneLine [
+
+	| data result |
+	result := self
+		          callToolNamed: 'evaluate'
+		          withArguments:
+		          { (#code -> '5000 timesRepeat: [ Transcript show: ''x''; cr ]. Transcript show: ''the end''. 42') } asDictionary.
+	data := self dataFrom: result.
+	self assert: (data at: #transcript) lines equals: #( 'x [5000 times]' 'the end' ).
+	self deny: (data includesKey: #transcriptTruncated)
 ]
 
 { #category : 'tests' }
@@ -1219,6 +1267,18 @@ MCPToolEvaluateTest >> testEvaluateSurvivesADeprecationInAnImageThatRaisesThem [
 	self deny: (result at: #isError ifAbsent: [ false ]).
 	self assert: ((self dataFrom: result) at: #resultPrintString) equals: '7'.
 	self assert: ((self warningsFrom: result) anySatisfy: [ :each | each includesSubstring: 'probe explanation.' ])
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateTakesOnTheTranscriptWhatAStreamTakes [
+
+	| result |
+	result := self
+		          callToolNamed: 'evaluate'
+		          withArguments:
+		          { (#code -> 'Transcript nextPutAll: ''abc'' asText; nextPutAll: ''def'' asArray; nextPutAll: ''ghi'' readStream') }
+			          asDictionary.
+	self assert: ((self dataFrom: result) at: #transcript) equals: 'abcdefghi'
 ]
 
 { #category : 'tests' }

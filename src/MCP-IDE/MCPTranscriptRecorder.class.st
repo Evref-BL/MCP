@@ -1,7 +1,9 @@
 "
 I stand in for Transcript while an evaluation runs, so its caller, who cannot see a Transcript window, gets back what it wrote there. Every write also goes on to the Transcript I replaced, through nextPutAll: and the message that ends a line in its version of Pharo.
 
-I keep at most limit characters, with line ends as line feeds, and say when I dropped some. Afterwards I put the Transcript back only if I am still the one installed. When two evaluations overlap, the one that finishes last may be holding the other's recorder as the Transcript it replaced; a finished recorder is not put back, the Transcript it replaced is.
+The code reads what it wrote through contents, at most limit characters, with line ends as line feeds. The caller gets shownContents, which is short enough for an answer: my digest when the code wrote more than that.
+
+Afterwards I put the Transcript back only if I am still the one installed. When two evaluations overlap, the one that finishes last may be holding the other's recorder as the Transcript it replaced; a finished recorder is not put back, the Transcript it replaced is.
 "
 Class {
 	#name : 'MCPTranscriptRecorder',
@@ -11,7 +13,9 @@ Class {
 		'contents',
 		'limit',
 		'truncated',
-		'finished'
+		'finished',
+		'digest',
+		'unrecorded'
 	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
@@ -34,7 +38,8 @@ MCPTranscriptRecorder >> << anObject [
 MCPTranscriptRecorder >> clear [
 
 	contents := WriteStream on: String new.
-	truncated := false
+	truncated := false.
+	digest := MCPTranscriptDigest new
 ]
 
 { #category : 'accessing' }
@@ -64,6 +69,16 @@ MCPTranscriptRecorder >> critical: aBlock [
 	^ aBlock value
 ]
 
+{ #category : 'accessing' }
+MCPTranscriptRecorder >> digest [
+	"A recorder at work while MCP is upgraded has none yet, so it is made from what I hold."
+
+	^ digest ifNil: [
+			  digest := MCPTranscriptDigest new
+				            add: self contents;
+				            yourself ]
+]
+
 { #category : 'streaming' }
 MCPTranscriptRecorder >> display: anObject [
 
@@ -90,6 +105,18 @@ MCPTranscriptRecorder >> flush [
 	replaced endEntry
 ]
 
+{ #category : 'private' }
+MCPTranscriptRecorder >> foldedContents [
+
+	| lines |
+	lines := OrderedCollection new.
+	self contents lines withIndexDo: [ :each :index |
+			(lines isNotEmpty and: [ lines last text = each ])
+				ifTrue: [ lines last writtenAt: index ]
+				ifFalse: [ lines add: (MCPTranscriptLine text: each writtenAt: index) ] ].
+	^ String lf join: (lines collect: [ :each | each shownTextInARow ])
+]
+
 { #category : 'initialization' }
 MCPTranscriptRecorder >> initialize [
 
@@ -98,10 +125,11 @@ MCPTranscriptRecorder >> initialize [
 	self clear
 ]
 
-{ #category : 'accessing' }
-MCPTranscriptRecorder >> isTruncated [
+{ #category : 'testing' }
+MCPTranscriptRecorder >> isShownCut [
+	"Whether shownContents lacks something written, not even shown once."
 
-	^ truncated
+	^ self needsDigest and: [ self digest isCut ]
 ]
 
 { #category : 'streaming' }
@@ -124,6 +152,12 @@ MCPTranscriptRecorder >> mcpTranscriptToRestore [
 		  ifFalse: [ self ]
 ]
 
+{ #category : 'testing' }
+MCPTranscriptRecorder >> needsDigest [
+
+	^ truncated or: [ contents position > self digest limit ]
+]
+
 { #category : 'streaming' }
 MCPTranscriptRecorder >> newLine [
 
@@ -137,10 +171,15 @@ MCPTranscriptRecorder >> nextPut: aCharacter [
 ]
 
 { #category : 'streaming' }
-MCPTranscriptRecorder >> nextPutAll: aString [
+MCPTranscriptRecorder >> nextPutAll: aCollection [
+	"Any collection of characters, or a stream on them, as a stream takes."
 
-	self record: aString.
-	replaced nextPutAll: aString
+	| string |
+	string := aCollection isString
+		          ifTrue: [ aCollection ]
+		          ifFalse: [ String streamContents: [ :stream | stream nextPutAll: aCollection ] ].
+	self record: string.
+	replaced nextPutAll: string
 ]
 
 { #category : 'streaming' }
@@ -153,6 +192,9 @@ MCPTranscriptRecorder >> print: anObject [
 MCPTranscriptRecorder >> record: aString [
 
 	| room |
+	Processor activeProcess == unrecorded ifTrue: [ ^ self ].
+	self digest add: aString.
+	digest isBehind ifTrue: [ digest := digest settled ].
 	room := limit - contents position.
 	room >= aString size ifTrue: [ ^ contents nextPutAll: aString ].
 	truncated := true.
@@ -173,6 +215,15 @@ MCPTranscriptRecorder >> show: anObject [
 	self nextPutAll: anObject asString
 ]
 
+{ #category : 'accessing' }
+MCPTranscriptRecorder >> shownContents [
+	"What was written, as an answer shows it: as it is while that is short, but for a line repeated in a row, and my digest of it otherwise."
+
+	^ self needsDigest
+		  ifTrue: [ self digest text ]
+		  ifFalse: [ self foldedContents ]
+]
+
 { #category : 'streaming' }
 MCPTranscriptRecorder >> space [
 
@@ -183,4 +234,14 @@ MCPTranscriptRecorder >> space [
 MCPTranscriptRecorder >> tab [
 
 	self nextPut: Character tab
+]
+
+{ #category : 'recording' }
+MCPTranscriptRecorder >> withoutRecordingDuring: aBlock [
+	"What this process writes while aBlock runs goes on to the Transcript I replaced, and nowhere else."
+
+	| previous |
+	previous := unrecorded.
+	unrecorded := Processor activeProcess.
+	^ aBlock ensure: [ unrecorded := previous ]
 ]
