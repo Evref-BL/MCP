@@ -5,7 +5,15 @@ world menu, and on the `Servers` tab of an inspected `MCP` class. From there a
 server can be started, stopped, or opened in its dashboard, and a new one
 created on a port, where 0 asks for a free one. The tool catalog sits beside it
 under `Library → MCP Tool Catalog`, since it describes the image rather than
-any one server. The same list in a script:
+any one server.
+
+The menubar shows the same at a glance, after `Help`: `MCP: 4000` for a server
+on port 4000, the number of servers when several run, and `MCP` alone when none
+does. Its icon is green when every running server listens, red when one does
+not, and grey when none runs. Point at it for each server's port and state, and
+click it to open the list.
+
+The same list in a script:
 
 ```smalltalk
 MCP allServers

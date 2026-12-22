@@ -8,8 +8,8 @@ The list comes from `MCP allServers`, so nothing registers servers and nothing r
 Class {
 	#name : 'MCPServersPresenter',
 	#superclass : 'SpPresenter',
-	#traits : 'TMCPServerStatusDisplay',
-	#classTraits : 'TMCPServerStatusDisplay classTrait',
+	#traits : 'TMCPServerStatusDisplay + TMCPServerControls',
+	#classTraits : 'TMCPServerStatusDisplay classTrait + TMCPServerControls classTrait',
 	#instVars : [
 		'serversTable',
 		'portInput',

@@ -14,22 +14,6 @@ Class {
 	#tag : 'Transport'
 }
 
-{ #category : 'as yet unclassified' }
-MCPHTTPServer class >> menuMcpPortOn: aBuilder [
-	"Show, in the menubar after Help, the port of the running MCP server, or -- when none runs."
-
-	<worldMenu>
-	| port |
-	port := MCPHTTPServer allInstances
-		detect: [ :server | server isRunning ]
-		ifFound: [ :server | server port printString ]
-		ifNone: [ '--' ].
-	(aBuilder item: #MCPPort)
-		label: 'mcp: ' , port;
-		order: 100;
-		help: 'Port of the MCP server running in this image'
-]
-
 { #category : 'event streams' }
 MCPHTTPServer >> acceptedNotificationsFor: aFilter [
 	"The notification methods this server agreed to carry, from the types the client asked for."
@@ -392,13 +376,6 @@ MCPHTTPServer >> postHasJSONContentType: request [
 	^ contentType asLowercase beginsWith: 'application/json'
 ]
 
-{ #category : 'as yet unclassified' }
-MCPHTTPServer >> refreshMenubar [
-	"The menubar shows the port of the running server (see MCPHTTPServer class>>menuMcpPortOn:); rebuild it in the UI process."
-
-	UIManager default defer: [ MenubarMorph reset ]
-]
-
 { #category : 'private - refusals' }
 MCPHTTPServer >> refusalSaying: aMessage [
 	"The JSON-RPC error answering a request refused before its body is read. It names no request, and its code is from the range JSON-RPC leaves to servers."
@@ -427,19 +404,15 @@ MCPHTTPServer >> respondTo: request [
 MCPHTTPServer >> start [
 
 	server register.
-	server start.
-	self refreshMenubar
+	server start
 ]
 
 { #category : 'starting' }
 MCPHTTPServer >> stop [
 	"A listener parked on its queue would otherwise keep its process alive after the server is gone."
 
-	| result |
 	self closeEventStreams.
-	result := super stop.
-	self refreshMenubar.
-	^ result
+	^ super stop
 ]
 
 { #category : 'initialization' }
