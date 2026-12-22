@@ -1,16 +1,32 @@
 ---
 name: pharo-coding
-description: Write, review or refactor Pharo code the way Pharo does it, whichever tool edits it: messages over type checks, nil, fused collection messages, initialization, selectors, extensions and tests. Use when writing or changing Pharo code and the project has no coding guidance of its own.
+description: Write, review or refactor Pharo code the way Pharo does it, in a live image, checked by its tests and critiques. Covers messages over type checks, nil, fused collection messages, initialization, selectors, extensions and tests. Use before writing, changing or reviewing any Pharo code or .st file.
 ---
 
 # Pharo Coding
 
-What is particular to Pharo, for writing, reviewing or refactoring its code
-with whatever tool is at hand: through MCP, through a source projection, or in
-the files themselves.
+What is particular to Pharo, for writing, reviewing or refactoring its code.
+Where the project has coding guidance of its own, that comes first.
 
 General programming practice is not repeated here, and neither are the smells a
 rule recognises: Pharo's own critiques report those.
+
+## In An Image
+
+Write Pharo code in a live image, with its tools or through a source
+projection of it. The image compiles each method, runs its tests, and
+critiques it. A `.st` file written from the shell gets none of that.
+
+- For each part of the work: compile it, run its tests, run the critiques on
+  what you changed with `critique_run`, fix those that are right, then export.
+- Before saying the work is done, run the critiques on every package it
+  touches, and read every page. Of those on your own code, say which you leave
+  and why.
+- Loading the files in a fresh image, as CI does, is a last check of the work,
+  not a way to write it.
+- To review code, load it and run the critiques yourself.
+- When no image can be had, edit the files, and say that nothing compiled or
+  critiqued them. When one tool fails, work around that one step only.
 
 ## Dispatch Over Inspection
 
