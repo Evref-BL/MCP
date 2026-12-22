@@ -54,8 +54,9 @@ const mcpJson = json(".mcp.json", "mcpServers", {
 });
 
 /**
- * Codex gives a server 10 seconds to start and a call 60: a first start may
- * download the server, and running tests or loading code takes longer.
+ * Codex gives a server 30 seconds to start and a call 5 minutes: a first
+ * start may download the server, and running tests or loading code can take
+ * longer.
  */
 const codexCallWait = { tool_timeout_sec: 1800 };
 
