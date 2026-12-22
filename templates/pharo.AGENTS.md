@@ -7,6 +7,8 @@ descriptions before a call, their answers after it.
 
 ## Read First
 
+- Write Pharo code in the image, not in its files: read
+  `skills/pharo-coding/SKILL.md` before the first change.
 - An image takes one writer: it has no branches, so two agents in it share
   every edit.
 - A checkout takes one writer too: when another agent, or an image the user
