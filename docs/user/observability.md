@@ -9,9 +9,8 @@ any one server.
 
 The menubar shows the same at a glance, after `Help`: `MCP: 4000` for a server
 on port 4000, the number of servers when several run, and `MCP` alone when none
-does. Its icon is green when every running server listens, red when one does
-not, and grey when none runs. Point at it for each server's port and state, and
-click it to open the list.
+does. Its icon is green while the servers listen, and grey when none runs.
+Point at it for each server's port and state, and click it to open the list.
 
 The same list in a script:
 

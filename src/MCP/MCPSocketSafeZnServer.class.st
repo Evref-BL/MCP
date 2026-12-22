@@ -96,8 +96,11 @@ MCPSocketSafeZnServer >> isAlive: aProcess [
 
 { #category : 'testing' }
 MCPSocketSafeZnServer >> isListening [
+	"As Zinc answers it, but reading the socket once: the listening process can let go of it between two reads."
 
-	^ [ super isListening ]
+	| socket |
+	socket := serverSocket ifNil: [ ^ false ].
+	^ [ socket isValid and: [ socket localPort = self port ] ]
 		  on: SocketError
 		  do: [ false ]
 ]

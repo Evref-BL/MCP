@@ -1,7 +1,7 @@
 "
 The entry of the menubar that says whether this image runs an MCP server and on which port, and opens the MCP servers window.
 
-The menubar is built once and keeps what it was built with, so I have it built again when a server starts or stops listening. Zinc announces both, and does so too when it starts the servers of a saved image again, which goes through no start of MCP.
+The menubar is built once and keeps what it was built with, so I update its entry when a server starts or stops listening. Zinc announces both, and does so too when it starts the servers of a saved image again, which goes through no start of MCP.
 "
 Class {
 	#name : 'MCPMenubarStatus',
@@ -23,7 +23,7 @@ MCPMenubarStatus class >> initialize [
 
 { #category : 'world menu' }
 MCPMenubarStatus class >> menuCommandOn: aBuilder [
-	"After Help, whose order is 99."
+	"After Help, whose order is 99. The target is what updateItemIn: knows the entry by."
 
 	<worldMenu>
 	| status |
@@ -33,7 +33,8 @@ MCPMenubarStatus class >> menuCommandOn: aBuilder [
 		iconName: status iconName;
 		help: status help;
 		order: 100;
-		action: [ MCPServersPresenter open ]
+		target: self;
+		selector: #openServers
 ]
 
 { #category : 'instance creation' }
@@ -44,11 +45,17 @@ MCPMenubarStatus class >> on: someServers [
 		  yourself
 ]
 
+{ #category : 'world menu' }
+MCPMenubarStatus class >> openServers [
+
+	MCPServersPresenter open
+]
+
 { #category : 'event handling' }
 MCPMenubarStatus class >> refresh [
 	"The socket's process announces, and only the UI process may change the world."
 
-	self currentWorld defer: [ MenubarMorph reset ]
+	self currentWorld defer: [ self updateMenubarsIn: self currentWorld ]
 ]
 
 { #category : 'class initialization' }
@@ -58,6 +65,14 @@ MCPMenubarStatus class >> subscribe [
 	ZnLogEvent announcer weak
 		when: ZnServerSocketBoundEvent send: #refresh to: self;
 		when: ZnServerSocketReleasedEvent send: #refresh to: self
+]
+
+{ #category : 'event handling' }
+MCPMenubarStatus class >> updateMenubarsIn: aWorld [
+
+	aWorld submorphs
+		select: [ :each | each isKindOf: MenubarMorph ]
+		thenDo: [ :each | (self on: MCP runningServers) updateItemIn: each ]
 ]
 
 { #category : 'accessing' }
@@ -96,4 +111,16 @@ MCPMenubarStatus >> label [
 MCPMenubarStatus >> servers: someServers [
 
 	servers := someServers
+]
+
+{ #category : 'updating' }
+MCPMenubarStatus >> updateItemIn: aMenubar [
+	"Building the menubar again would run the menu methods of every package, where an error quits a headless image, and close the menu the user has open. The icon comes after the contents, which clear it."
+
+	aMenubar submorphs select: [ :each | (each isKindOf: MenubarItemMorph) and: [ each target == self class ] ] thenDo: [ :each |
+			each
+				contents: self label;
+				icon: (self iconNamed: self iconName);
+				setBalloonText: self help;
+				updateLayoutInDockingBar ]
 ]

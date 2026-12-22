@@ -77,6 +77,44 @@ MCPMenubarStatusTest >> testSeveralServersShowTheirNumber [
 ]
 
 { #category : 'tests' }
+MCPMenubarStatusTest >> testTheEntryIsSubscribedOnceLoaded [
+
+	self assert: (ZnLogEvent announcer hasSubscriber: MCPMenubarStatus)
+]
+
+{ #category : 'tests' }
+MCPMenubarStatusTest >> testTheEntryIsUpdatedInPlace [
+	"The menubar around it is not built again, which would close the menu the user has open."
+
+	| menubar other item |
+	menubar := MenubarMorph new.
+	menubar
+		add: 'Help'
+		icon: nil
+		help: 'Some help'
+		subMenu: nil
+		action: (MessageSend receiver: self selector: #yourself)
+		keyText: nil;
+		add: 'MCP'
+		icon: nil
+		help: 'None'
+		subMenu: nil
+		action: (MessageSend receiver: MCPMenubarStatus selector: #openServers)
+		keyText: nil.
+	other := menubar submorphs first.
+	item := menubar submorphs last.
+
+	(MCPMenubarStatus on: { (self serverOnPort: 4000 listening: true) }) updateItemIn: menubar.
+
+	self assert: menubar submorphs last identicalTo: item.
+	self assert: item contents equals: 'MCP: 4000'.
+	self assert: item icon isNotNil.
+	self assert: (item balloonText asString includesSubstring: 'Port 4000: running').
+	self assert: item width >= item minWidth.
+	self assert: other contents equals: 'Help'
+]
+
+{ #category : 'tests' }
 MCPMenubarStatusTest >> testTheMenubarIsRefreshedWhenAServerStartsAndStops [
 
 	| server started |
@@ -113,5 +151,6 @@ MCPMenubarStatusTest >> testTheWorldMenuOffersTheStatus [
 	item := registration items detect: [ :each | (each instVarNamed: #item) = #MCPStatus ].
 
 	self assert: (item instVarNamed: #label) equals: (MCPMenubarStatus on: MCP runningServers) label.
+	self assert: item target identicalTo: MCPMenubarStatus.
 	self assert: (MCPMenubarStatus class >> #menuCommandOn: hasPragmaNamed: #worldMenu)
 ]
