@@ -4,8 +4,8 @@ Spec presenter used by the inspector for an MCP server object. It shows the serv
 Class {
 	#name : 'MCPDashboardPresenter',
 	#superclass : 'SpPresenterWithModel',
-	#traits : 'TMCPServerStatusDisplay + TMCPToolTable',
-	#classTraits : 'TMCPServerStatusDisplay classTrait + TMCPToolTable classTrait',
+	#traits : 'TMCPServerStatusDisplay + TMCPServerControls + TMCPToolTable',
+	#classTraits : 'TMCPServerStatusDisplay classTrait + TMCPServerControls classTrait + TMCPToolTable classTrait',
 	#instVars : [
 		'statusIcon',
 		'statusLabel',
