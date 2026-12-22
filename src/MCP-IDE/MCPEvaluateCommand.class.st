@@ -34,7 +34,7 @@ Class {
 
 { #category : 'instance creation' }
 MCPEvaluateCommand class >> code: aString timeLimit: seconds previewLimit: anInteger [
-	"Evaluate aString, stopping it after seconds, and preview its value in at most anInteger characters, as many as are kept of what it writes to the Transcript."
+	"Evaluate aString, stopping it after seconds, and preview its value in at most anInteger characters, as many as it can read back of what it writes to the Transcript."
 
 	^ self new initializeCode: aString timeLimit: seconds previewLimit: anInteger
 ]
@@ -292,8 +292,8 @@ MCPEvaluateCommand >> noteTranscript [
 	"What the code has written to the Transcript by now, read where its answer is decided: what its ensure blocks write while it unwinds is not part of it."
 
 	transcript ifNil: [ ^ self ].
-	transcriptText := transcript contents.
-	transcriptTruncated := transcript isTruncated
+	transcriptText := transcript shownContents.
+	transcriptTruncated := transcript isShownCut
 ]
 
 { #category : 'private' }
@@ -349,10 +349,10 @@ MCPEvaluateCommand >> resultDataFor: anAnswer [
 
 { #category : 'private' }
 MCPEvaluateCommand >> resumeNotification: aNotification collectingWarningInto: warningDescriptions [
-	"A warning is the one notification the caller has to see: the value still arrives, and the warning is what says it is not what it looks like. Pharo's own description names the class first, which is the word that gets read, and the same text is kept once, since a loop over a deprecated method raises one sentence as often as it runs. A warning whose text announces something its resumption does not do says what it did instead."
+	"A warning is the one notification the caller has to see: the value still arrives, and the warning is what says it is not what it looks like. Pharo's own description names the class first, which is the word that gets read, and the same text is kept once, since a loop over a deprecated method raises one sentence as often as it runs. A warning whose text announces something its resumption does not do says what it did instead. An image with a window traces every notification on the Transcript, where the code did not write it."
 
 	(aNotification isKindOf: Warning) ifTrue: [ warningDescriptions addIfNotPresent: aNotification mcpResumedDescription ].
-	^ aNotification mcpResume
+	^ transcript withoutRecordingDuring: [ aNotification mcpResume ]
 ]
 
 { #category : 'private' }
