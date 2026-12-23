@@ -108,6 +108,36 @@ MCPToolUpdateWholeClassTest >> stateWith: someInstances [
 ]
 
 { #category : 'tests - refused as a whole' }
+MCPToolUpdateWholeClassTest >> testANameThatIsNoSlotNameIsNotGivenToASlot [
+	"Pharo takes an empty name and one with a space for no slot and for two, and the value is lost."
+
+	| child instances state target |
+	target := self createTargetWithSlots: #( own ).
+	child := self create: 'MCPWholeUpdateChild' under: 'MCPWholeUpdateTarget' slots: #(  ).
+	instances := {
+		             (self instanceOf: target holding: { ('own' -> 1) }).
+		             (self instanceOf: child holding: { ('own' -> 3) }) }.
+	state := self stateWith: instances.
+	#( 'bad-name' '' 'bad name' ) do: [ :name |
+			self
+				assertRefused: (self update: { (#slots -> {
+							  (#add -> #( 'extra' )).
+							  (#rename -> { ('own' -> name) } asDictionary) } asDictionary) })
+				leaving: state
+				with: instances
+				saying:
+					('Failed to rename slot own to {1} in class MCPWholeUpdateTarget: "{1}" is not a valid instance variable name. Nothing was changed.'
+						 format: { name }).
+			self
+				assertRefused: (self update: { (#slots -> { (#rename -> { ('own' -> name) } asDictionary) } asDictionary) })
+				leaving: state
+				with: instances
+				saying:
+				('Failed to rename slot own to {1} in class MCPWholeUpdateTarget: "{1}" is not a valid instance variable name' format:
+					 { name }) ]
+]
+
+{ #category : 'tests - refused as a whole' }
 MCPToolUpdateWholeClassTest >> testANameThatIsTakenMovesNothing [
 
 	| result state |
@@ -388,6 +418,62 @@ MCPToolUpdateWholeClassTest >> testASubclassSlotTheNewSuperclassHasIsRefused [
 		with: instances
 		saying:
 		'Unable to change the definition of class MCPWholeUpdateTarget: shared is already defined in the subclass MCPWholeUpdateChild. Nothing was changed.'
+]
+
+{ #category : 'tests - refused as a whole' }
+MCPToolUpdateWholeClassTest >> testAnAccessorIsNotRenamedToASelectorTheNewSuperclassOrTraitDefines [
+
+	| state target trait |
+	self
+		ensureMethodSource: 'renamed ^ 1'
+		protocol: 'accessing'
+		on: (self create: 'MCPWholeUpdateParent' under: 'Object' slots: #(  )).
+	trait := self createTraitNamed: 'TMCPWholeUpdateTrait' slots: #(  ).
+	self ensureMethodSource: 'renamed ^ 1' protocol: 'accessing' on: trait.
+	target := self createTargetWithSlots: #( mcpWholeUpdateCount ).
+	self defineAccessorsOf: 'mcpWholeUpdateCount' in: target.
+	state := self stateWith: #(  ).
+	{
+		(#superclass -> 'MCPWholeUpdateParent').
+		(#traits -> #( 'TMCPWholeUpdateTrait' )) } do: [ :each |
+			self
+				assertRefused: (self update: {
+							 each.
+							 (#slots -> { (#rename -> { ('mcpWholeUpdateCount' -> 'renamed') } asDictionary) } asDictionary) })
+				leaving: state
+				with: #(  )
+				saying:
+					('Unable to change the definition of class MCPWholeUpdateTarget: Cannot rename accessor mcpWholeUpdateCount to renamed because {1} already defines renamed. Nothing was changed.'
+						 format: { (each value isString
+								  ifTrue: [ each value ]
+								  ifFalse: [ each value first ]) }) ]
+]
+
+{ #category : 'tests - refused as a whole' }
+MCPToolUpdateWholeClassTest >> testAnAccessorIsNotRenamedToAnInheritedSelector [
+	"Pharo warns at the setter, once the getter is renamed."
+
+	| instances refusal state target |
+	target := self createTargetWithSlots: #( mcpWholeUpdateCount ).
+	self defineAccessorsOf: 'mcpWholeUpdateCount' in: target.
+	instances := { (self instanceOf: target holding: { ('mcpWholeUpdateCount' -> 1) }) }.
+	state := self stateWith: instances.
+	refusal := 'Failed to rename slot mcpWholeUpdateCount to at in class MCPWholeUpdateTarget: Cannot rename accessor mcpWholeUpdateCount: to at: because Object already defines at:.'.
+	self
+		assertRefused: (self update: {
+					 (#comment -> 'Counted.').
+					 (#force -> true).
+					 (#slots -> {
+						  (#add -> #( 'extra' )).
+						  (#rename -> { ('mcpWholeUpdateCount' -> 'at') } asDictionary) } asDictionary) })
+		leaving: state
+		with: instances
+		saying: refusal , ' Nothing was changed.'.
+	self
+		assertRefused: (self update: { (#slots -> { (#rename -> { ('mcpWholeUpdateCount' -> 'at') } asDictionary) } asDictionary) })
+		leaving: state
+		with: instances
+		saying: refusal
 ]
 
 { #category : 'tests - done as a whole' }

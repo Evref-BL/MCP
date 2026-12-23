@@ -48,6 +48,21 @@ MCPChangeClassDefinitionCommand >> builderFor: aClass under: aSuperclass [
 ]
 
 { #category : 'private - checking' }
+MCPChangeClassDefinitionCommand >> checkAccessorsRenamedBy: aSlotDelta in: aBehavior under: aSuperclass [
+	"The methods named after a slot are renamed once the class has its new superclass and traits, and none can take a selector that these give the class."
+
+	| givers |
+	givers := (self newTraitsOf: aBehavior) asOrderedCollection.
+	aSuperclass ifNotNil: [ givers add: aSuperclass ].
+	aSlotDelta renamed keysAndValuesDo: [ :old :new |
+			(MCPRenameSlotCommand
+				 className: self className
+				 slotName: old
+				 newSlotName: new
+				 classSide: aBehavior isMeta) refuseAccessorsGivenBy: givers to: aBehavior ]
+]
+
+{ #category : 'private - checking' }
 MCPChangeClassDefinitionCommand >> checkAddedBy: aSlotDelta to: aBehavior under: aSuperclass [
 	"A slot to add must have a valid name, new to the class as the change leaves it and to its subclasses."
 
@@ -73,7 +88,8 @@ MCPChangeClassDefinitionCommand >> checkPatch: aSlotDelta of: aBehavior under: a
 	self checkAddedBy: aSlotDelta to: aBehavior under: aSuperclass.
 	given := self slotNamesGivenTo: aBehavior under: aSuperclass.
 	aSlotDelta namesMoved do: [ :each | (given includes: each) ifTrue: [ self refuseTakenName: each ] ].
-	self checkSubclassesOf: aBehavior given: given
+	self checkSubclassesOf: aBehavior given: given.
+	self checkAccessorsRenamedBy: aSlotDelta in: aBehavior under: aSuperclass
 ]
 
 { #category : 'private - checking' }
@@ -128,6 +144,16 @@ MCPChangeClassDefinitionCommand >> layoutName: aStringOrNil [
 MCPChangeClassDefinitionCommand >> namesOf: someVariables [
 
 	^ someVariables collect: [ :each | each name asString ] as: Set
+]
+
+{ #category : 'private' }
+MCPChangeClassDefinitionCommand >> newTraitsOf: aBehavior [
+	"The traits the change gives the class, on that side of it: none when it leaves them as they are."
+
+	^ (self resolvedTraitsNamed: (traitNames ifNil: [ #(  ) ])) collect: [ :each |
+			  aBehavior isMeta
+				  ifTrue: [ each classSide ]
+				  ifFalse: [ each ] ]
 ]
 
 { #category : 'private' }
@@ -189,11 +215,9 @@ MCPChangeClassDefinitionCommand >> slotNamesGivenTo: aBehavior under: aSuperclas
 	"The names of the slots that side of the class has after the change without defining them: those it inherits and those its traits give it."
 
 	| traitSlots |
-	traitSlots := traitNames ifNil: [ aBehavior slots reject: [ :each | each isDefinedByOwningClass ] ] ifNotNil: [
-			              (self resolvedTraitsNamed: traitNames) flatCollect: [ :each |
-					              (aBehavior isMeta
-						               ifTrue: [ each classSide ]
-						               ifFalse: [ each ]) slots ] ].
+	traitSlots := traitNames
+		              ifNil: [ aBehavior slots reject: [ :each | each isDefinedByOwningClass ] ]
+		              ifNotNil: [ (self newTraitsOf: aBehavior) flatCollect: [ :each | each slots ] ].
 	^ (self namesOf: traitSlots)
 		  addAll: (self namesOf: (aSuperclass ifNil: [ #(  ) ] ifNotNil: [ aSuperclass allSlots ]));
 		  yourself
