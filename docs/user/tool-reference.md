@@ -160,7 +160,9 @@ tests that had no time to run are listed as arguments for the next call.
 
 An evaluation stops at its `timeoutSeconds`; work that takes longer runs in a
 process forked at `Processor userBackgroundPriority` that writes its result to
-a file, which a later call reads. Code run to find where its time goes runs
+a file, which a later call reads. That process must handle its own errors and
+write them to the file too: a headless image quits on an error no one handles,
+and loses what it had not saved. Code run to find where its time goes runs
 through `profile_run` instead, which runs it as `evaluate` does, under a
 sampler.
 
