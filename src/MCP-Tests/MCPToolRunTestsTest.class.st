@@ -994,12 +994,14 @@ MCPToolRunTestsTest >> testRunTestsDeduplicatesUnrunCasesAcrossSelections [
 { #category : 'tests' }
 MCPToolRunTestsTest >> testRunTestsHasAccurateNameAndSchema [
 
-	| inputPropertyNames tool |
+	| inputPropertyNames timeout tool |
 	tool := MCPToolRunTests new.
 	self assert: tool name equals: 'test_run'.
 	self assertEmpty: (tool inputSchema required ifNil: [ #(  ) ]).
 	inputPropertyNames := tool inputSchema properties collect: [ :each | each name ].
-	self assertCollection: inputPropertyNames hasSameElements: #( 'packages' 'classes' 'methods' 'timeoutSeconds' )
+	self assertCollection: inputPropertyNames hasSameElements: #( 'packages' 'classes' 'methods' 'timeoutSeconds' ).
+	timeout := tool inputSchema properties detect: [ :each | each name = 'timeoutSeconds' ].
+	self assert: (timeout description includesSubstring: 'hundreds for a long run')
 ]
 
 { #category : 'tests' }

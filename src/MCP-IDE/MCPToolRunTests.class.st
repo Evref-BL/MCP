@@ -401,7 +401,8 @@ MCPToolRunTests >> timeoutSecondsProperty [
 	| property |
 	property := self
 		            integerSchemaPropertyNamed: 'timeoutSeconds'
-		            description: 'Give up after this many seconds and report what ran by then. 0 answers at once.'
+		            description:
+		            'Give up after this many seconds, hundreds for a long run, and report what ran by then. 0 answers at once.'
 		            default: self defaultTimeoutSeconds.
 	property minimum: 0.
 	^ property

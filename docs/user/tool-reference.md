@@ -153,6 +153,11 @@ then be too low. To read all of it, have the code write to a file. What a
 notification writes there by default, as each step of a load does in an image
 with a window, is not shown.
 
+`test_run` takes a `timeoutSeconds` as long as the tests need, hundreds of
+seconds for a long suite. A client that reads this argument waits that long for
+the answer; a client with a fixed limit loses the answer past that limit. The
+tests that had no time to run are listed as arguments for the next call.
+
 An evaluation stops at its `timeoutSeconds`; work that takes longer runs in a
 process forked at `Processor userBackgroundPriority` that writes its result to
 a file, which a later call reads. Code run to find where its time goes runs
