@@ -401,7 +401,8 @@ MCPToolRunTests >> timeoutSecondsProperty [
 	| property |
 	property := self
 		            integerSchemaPropertyNamed: 'timeoutSeconds'
-		            description: 'Give up after this many seconds and report what ran by then. 0 answers at once.'
+		            description:
+		            'Give up after this many seconds, hundreds for a long run, and report what ran by then. 0 answers at once.'
 		            default: self defaultTimeoutSeconds.
 	property minimum: 0.
 	^ property
@@ -461,9 +462,9 @@ MCPToolRunTests >> violationForMethodReference: aString [
 
 { #category : 'private - results' }
 MCPToolRunTests >> warningsFor: anOperation [
-	"test_run refuses a selection that names nothing before anything runs, so a call that ran has nothing to warn of."
+	"A selection that names nothing is refused before anything runs, so what is left to warn of went wrong around the tests."
 
-	^ #(  )
+	^ anOperation warnings
 ]
 
 { #category : 'private' }

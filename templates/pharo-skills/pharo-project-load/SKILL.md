@@ -96,6 +96,10 @@ files dropped.
   target Pharo version. Version-specific code belongs in a package the
   baseline loads only where it applies.
 - Metacello conflict: reproduce the project's documented or CI conflict policy.
+  An image that runs MCP holds the libraries MCP loads. A project that is one of
+  them, or that uses another version of one, conflicts there and not in a stock
+  image. To take the project's version, send `onConflictUseIncoming` and
+  `onUpgrade: [ :e | e useIncoming ]` before `load`.
 - Native or CI-only failure: reproduce once, then use `pharo-ci-repro`.
 
 ## Report

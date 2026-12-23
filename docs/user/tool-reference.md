@@ -153,11 +153,22 @@ then be too low. To read all of it, have the code write to a file. What a
 notification writes there by default, as each step of a load does in an image
 with a window, is not shown.
 
+`test_run` takes a `timeoutSeconds` as long as the tests need, hundreds of
+seconds for a long suite. A client that reads this argument waits that long for
+the answer; a client with a fixed limit loses the answer past that limit. The
+tests that had no time to run are listed as arguments for the next call.
+
 An evaluation stops at its `timeoutSeconds`; work that takes longer runs in a
 process forked at `Processor userBackgroundPriority` that writes its result to
-a file, which a later call reads. Code run to find where its time goes runs
+a file, which a later call reads. That process must handle its own errors and
+write them to the file too: a headless image quits on an error no one handles,
+and loses what it had not saved. Code run to find where its time goes runs
 through `profile_run` instead, which runs it as `evaluate` does, under a
 sampler.
+
+Before it answers, `test_run` tears down the test resources its tests set up,
+each within what is left of its `timeoutSeconds`, or a few seconds when less is
+left.
 
 The code can call the tools: `MCP callTool: 'class_get' with: { #name ->
 'Object' }` answers the tool's result, whose `structuredContent` holds its

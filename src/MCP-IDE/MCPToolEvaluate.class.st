@@ -565,9 +565,9 @@ MCPToolEvaluate >> syntaxFailureResultFor: anEvaluation [
 
 { #category : 'metadata' }
 MCPToolEvaluate >> timeoutSecondsDescription [
-	"Through a client that waits less than the limit, the answer is lost while the code goes on, so the way to run longer work is said here too."
+	"Through a client that waits less than the limit, the answer is lost while the code goes on, so the way to run longer work is said here too. An error in a fork no longer has the handlers of the evaluation, and a headless image quits on it with what it had not saved."
 
-	^ 'Stop the code after this many seconds; a limit longer than the client waits loses the answer. Fork longer work so that it writes its result to a file.'
+	^ 'Stop the code after this many seconds; a limit longer than the client waits loses the answer. Fork longer work so that it writes its result, or its error, to a file: an error no one handles quits a headless image.'
 ]
 
 { #category : 'metadata' }

@@ -154,31 +154,31 @@ MCPToolRunCritiques >> critiquesOfRule: aRule on: entities runsOn: runsOnBlock d
 ]
 
 { #category : 'private - rules' }
-MCPToolRunCritiques >> critiquesOfRuleClass: ruleClass in: scopeQuery runsOn: runsOnBlock do: aBlock [
-	"Each critique the rule makes in scopeQuery, with the rule and the entity it was checking, on every kind of entity the rule checks."
+MCPToolRunCritiques >> critiquesOfRuleClass: ruleClass in: aCritiqueScope runsOn: runsOnBlock do: aBlock [
+	"Each critique the rule makes in aCritiqueScope, with the rule and the entity it was checking, on every kind of entity the rule checks."
 
 	ruleClass checksMethod ifTrue: [
 			self
 				critiquesOfRule: ruleClass new
-				on: (self sortedMethodsIn: scopeQuery)
+				on: aCritiqueScope methods
 				runsOn: runsOnBlock
 				do: aBlock ].
 	ruleClass checksNode ifTrue: [
 			self
 				nodeCritiquesOfRuleClass: ruleClass
-				in: scopeQuery
+				in: aCritiqueScope
 				runsOn: runsOnBlock
 				do: aBlock ].
 	ruleClass checksClass ifTrue: [
 			self
 				critiquesOfRule: ruleClass new
-				on: (self sortedBehaviorsIn: scopeQuery)
+				on: aCritiqueScope behaviors
 				runsOn: runsOnBlock
 				do: aBlock ].
 	ruleClass checksPackage ifTrue: [
 			self
 				critiquesOfRule: ruleClass new
-				on: (self sortedPackagesIn: scopeQuery)
+				on: aCritiqueScope packages
 				runsOn: runsOnBlock
 				do: aBlock ]
 ]
@@ -295,38 +295,27 @@ MCPToolRunCritiques >> nextPageTextForOffset: anOffset [
 ]
 
 { #category : 'private - running' }
-MCPToolRunCritiques >> nodeCritiquesOfRule: rule method: aMethod do: aBlock [
-
-	aMethod ast nodesDo: [ :eachNode |
-		rule check: eachNode forCritiquesDo: [ :critique | aBlock value: critique value: rule value: aMethod ] ]
-]
-
-{ #category : 'private - running' }
-MCPToolRunCritiques >> nodeCritiquesOfRuleClass: ruleClass in: scopeQuery runsOn: runsOnBlock do: aBlock [
-	"A node rule is asked whether it wants the method before its nodes are walked, which is what Renraku's own sweeps do. A rule that excludes a method, as ReDoNotSendSuperInitializeInClassSideRule excludes every instance-side initialize, would otherwise be reported here and by no other tool."
+MCPToolRunCritiques >> nodeCritiquesOfRuleClass: ruleClass in: aCritiqueScope runsOn: runsOnBlock do: aBlock [
+	"A node rule is asked whether it wants the method before its nodes are walked, which is what Renraku's own sweeps do. A rule that excludes a method, as ReDoNotSendSuperInitializeInClassSideRule excludes every instance-side initialize, would otherwise be reported here and by no other tool. The tree gets its nodes back after each critique, since the rules that follow walk it too."
 
 	| rule |
 	rule := ruleClass new.
-	(self sortedMethodsIn: scopeQuery) do: [ :eachMethod |
+	aCritiqueScope methods do: [ :eachMethod |
 			((runsOnBlock value: rule value: eachMethod) and: [ rule shouldCheckMethod: eachMethod ]) ifTrue: [
-				self nodeCritiquesOfRule: rule method: eachMethod do: aBlock ] ]
-]
-
-{ #category : 'private - scope' }
-MCPToolRunCritiques >> packagesIn: scopeQuery [
-
-	scopeQuery usesImplicitImageScope ifTrue: [ ^ self packageOrganizer packages asArray ].
-	scopeQuery packageNames ifEmpty: [ ^ #(  ) ].
-	^ scopeQuery packageNames
-		  collect: [ :eachName | scopeQuery packageNamed: eachName inScope: 'scope.packages' ]
-		  thenSelect: [ :eachPackage | eachPackage isNotNil ]
+					| tree |
+					tree := aCritiqueScope treeOf: eachMethod.
+					tree nodesDo: [ :eachNode |
+							rule
+								check: eachNode
+								forCritiquesDo: [ :critique |
+								[ aBlock value: critique value: rule value: eachMethod ] ensure: [ aCritiqueScope giveBackNodesOf: tree ] ] ] ] ]
 ]
 
 { #category : 'private - template' }
 MCPToolRunCritiques >> queryEntriesForRequest: request scopeQuery: scopeQuery [
 	"MCP's own rules answer only an agent, which this is. Collection stops one hit past the page, so whether another page follows is known without running every rule. Rules the caller names run though the image has them off."
 
-	| entries manifestRules maximum namedByCaller ruleClasses runsOn |
+	| critiqueScope entries manifestRules maximum namedByCaller ruleClasses runsOn |
 	ruleClasses := self ruleClassesFromRequest: request.
 	namedByCaller := (request uniqueStringCollectionArgumentNamed: 'ruleClasses') isNotEmpty.
 	manifestRules := IdentityDictionary new.
@@ -338,11 +327,12 @@ MCPToolRunCritiques >> queryEntriesForRequest: request scopeQuery: scopeQuery [
 			          manifestRules: manifestRules ].
 	maximum := (request integerArgumentOrDefaultNamed: 'offset') + self defaultPageLimit + 1.
 	entries := OrderedCollection new.
+	critiqueScope := MCPCritiqueScope on: scopeQuery.
 	MCPAgentCritiquing value: true during: [
 			ruleClasses do: [ :eachRuleClass |
 					self
 						critiquesOfRuleClass: eachRuleClass
-						in: scopeQuery
+						in: critiqueScope
 						runsOn: runsOn
 						do: [ :critique :rule :entity |
 								entries add: (self critiqueEntryFor: critique rule: rule fallbackEntity: entity).
@@ -465,25 +455,6 @@ MCPToolRunCritiques >> searchActivityText [
 MCPToolRunCritiques >> searchedNoun [
 
 	^ 'critique hit'
-]
-
-{ #category : 'private - scope' }
-MCPToolRunCritiques >> sortedBehaviorsIn: scopeQuery [
-
-	^ scopeQuery behaviors asArray sort: [ :left :right | (self targetNameForBehavior: left) <= (self targetNameForBehavior: right) ]
-]
-
-{ #category : 'private - scope' }
-MCPToolRunCritiques >> sortedMethodsIn: scopeQuery [
-
-	^ scopeQuery methods asArray sort: [ :left :right |
-		  (self methodReferenceForCompiledMethod: left) <= (self methodReferenceForCompiledMethod: right) ]
-]
-
-{ #category : 'private - scope' }
-MCPToolRunCritiques >> sortedPackagesIn: scopeQuery [
-
-	^ (self packagesIn: scopeQuery) sort: [ :left :right | left name <= right name ]
 ]
 
 { #category : 'private - entries' }

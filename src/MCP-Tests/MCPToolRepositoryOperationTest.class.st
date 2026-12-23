@@ -8,6 +8,18 @@ Class {
 	#package : 'MCP-Tests'
 }
 
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> attachReadmeOnlyCheckoutNamed: aRepositoryName location: aLocation [
+	"A checkout whose one commit holds a README, as a forge makes a repository, attached before anything says where its sources are."
+
+	| result |
+	self shellCommand: 'git init --initial-branch=main ' , (self shellQuote: aLocation pathString).
+	self write: 'A project' to: aLocation / 'README.md'.
+	self commitAllIn: aLocation message: 'Add a README'.
+	result := self attachRepositoryNamed: aRepositoryName location: aLocation pathString packages: #(  ).
+	self deny: (self resultIndicatesError: result) description: (self summaryFrom: result)
+]
+
 { #category : 'private - calling' }
 MCPToolRepositoryOperationTest >> attachRepositoryNamed: aRepositoryName location: aLocationString packages: packageNames [
 
@@ -756,6 +768,29 @@ MCPToolRepositoryOperationTest >> testAttachRefusesARelativeLocation [
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAttachRefusesASecondSourceDirectoryOfARegisteredCheckout [
+
+	| location otherName repositoryName result |
+	repositoryName := 'MCP Attach Registered Source Directory Test'.
+	otherName := 'MCP Attach Registered Source Directory Other'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAttachRegisteredSourceDirectory'.
+	self withTwoSourceDirectoriesIn: location repositoryNamed: otherName do: [
+			result := self callToolNamed: 'repository_attach' withArguments: {
+					          (#repository -> repositoryName).
+					          (#location -> location pathString).
+					          (#subdirectory -> 'interop/src') } asDictionary.
+			self
+				assert: (self summaryFrom: result)
+				equals:
+					('Cannot attach repository {1}: repository {2} is already registered at {3}, and a repository has one source directory. For interop/src, attach another Git worktree, and leave the .project file that its export writes out of the commit.'
+						 format: {
+								 repositoryName.
+								 otherName.
+								 location pathString }).
+			self deny: (self isRegistered: repositoryName) ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testAttachRegistersACheckoutAndSaysWhereItsHeadIs [
 	"Attach registers a checkout as it is, and names its packages and its head, a branch or a detached commit. A package the checkout holds is no name mistyped, even when the image has yet to load it."
 
@@ -821,6 +856,29 @@ MCPToolRepositoryOperationTest >> testAttachReportsDuplicateRepository [
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAttachTakesAnotherSpellingOfTheRegisteredSourceDirectoryForIt [
+
+	| location otherName repositoryName result |
+	repositoryName := 'MCP Attach Spelled Source Directory Test'.
+	otherName := 'MCP Attach Spelled Source Directory Other'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAttachSpelledSourceDirectory'.
+	self withTwoSourceDirectoriesIn: location repositoryNamed: otherName do: [
+			#( './src' 'src/' ) do: [ :spelling |
+					result := self callToolNamed: 'repository_attach' withArguments: {
+							          (#repository -> repositoryName).
+							          (#location -> location pathString).
+							          (#subdirectory -> spelling) } asDictionary.
+					self
+						assert: (self summaryFrom: result)
+						equals:
+							('Cannot attach repository {1}: repository {2} is already registered at {3}. Use it, or choose another location.' format:
+								 {
+									 repositoryName.
+									 otherName.
+									 location pathString }) ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testAttachTakesOverARegistrationWithoutCheckout [
 	"A load from a remote registers its project with no location. Attaching a clone under that name takes that registration's place, and the repository it leaves lists its changes."
 
@@ -845,6 +903,27 @@ MCPToolRepositoryOperationTest >> testAttachTakesOverARegistrationWithoutCheckou
 					self assert: registered anyOne mcpLocationString equals: location pathString.
 					result := self callToolNamed: 'repository_change_list' withArguments: { (#repository -> repositoryName) } asDictionary.
 					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result) ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAttachTakesThePackagesOfTheSubdirectoryAsked [
+	"The .project at HEAD names src, and the caller asks for the other source directory of the checkout."
+
+	| location repository repositoryName result |
+	repositoryName := 'MCP Attach Second Source Directory Test'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAttachSecondSourceDirectory'.
+	self withTwoSourceDirectoriesIn: location repositoryNamed: repositoryName do: [
+			self removeRegisteredRepositoriesNamed: repositoryName.
+			result := self callToolNamed: 'repository_attach' withArguments: {
+					          (#repository -> repositoryName).
+					          (#location -> location pathString).
+					          (#subdirectory -> 'interop/src') } asDictionary.
+			self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+			repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+			self assert: repository subdirectory equals: 'interop/src'.
+			self assert: (self packageNamesIn: repository) equals: { 'MCPToolRepositoryOperationInterop' }.
+			self callToolNamed: 'repository_export' withArguments: { (#repository -> repositoryName) } asDictionary.
+			self deny: (location / 'interop' / 'src' / 'MCPToolRepositoryOperationCore') exists ]
 ]
 
 { #category : 'tests' }
@@ -2133,6 +2212,25 @@ MCPToolRepositoryOperationTest >> testExportKeepsAnOrderOnlyRewriteOutOfWritten 
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportKeepsTheFiletreeOfACheckoutOlderThanProjectFiles [
+	"A checkout with FileTree packages and no .properties stays in FileTree: its packages say the format no file declares."
+
+	| location packageName repositoryName result |
+	repositoryName := 'MCP Export Legacy Filetree Test'.
+	packageName := 'MCPToolRepositoryOperationExportFiletreePackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestExportLegacyFiletree'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationExportFiletreeClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self attachReadmeOnlyCheckoutNamed: repositoryName location: location.
+					self write: '' to: location / 'repository' / 'Older.package' / '.filetree'.
+					self updateRepositoryNamed: repositoryName subdirectory: 'repository' addPackages: { packageName }.
+					result := self exportRepositoryNamed: repositoryName.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					self assert: (location / 'repository' / (packageName , '.package')) isDirectory.
+					self assert: ((STON fromString: (location / 'repository' / '.properties') contents) at: #format) equals: #filetree ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testExportKeepsTheMarkOfAChangeHeadLacks [
 	"Export writes files and moves neither the image nor the commit it refers to, so what the image holds and HEAD lacks stays marked."
 
@@ -2411,6 +2509,81 @@ MCPToolRepositoryOperationTest >> testExportReadsABaselineTheImageLacksFromTheCh
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportReadsTheFormatAgainAfterACorrection [
+	"The format of a source directory with no commit is read when a call needs it, and the file that says it can be written or corrected after that."
+
+	| location packageName repositoryName result |
+	repositoryName := 'MCP Export Corrected Format Test'.
+	packageName := 'MCPToolRepositoryOperationCorrectedFormatPackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestExportCorrectedFormat'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationCorrectedFormatClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self attachReadmeOnlyCheckoutNamed: repositoryName location: location.
+					self updateRepositoryNamed: repositoryName subdirectory: 'src' addPackages: { packageName }.
+					self callToolNamed: 'repository_change_list' withArguments: { (#repository -> repositoryName) } asDictionary.
+					self write: '{ #format : #Tonel }' to: location / 'src' / '.properties'.
+					result := self exportRepositoryNamed: repositoryName.
+					self assert: (self resultIndicatesError: result).
+					self write: '{ #format : #filetree }' to: location / 'src' / '.properties'.
+					result := self exportRepositoryNamed: repositoryName.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					self assert: (location / 'src' / (packageName , '.package')) isDirectory.
+					self assert: ((STON fromString: (location / 'src' / '.properties') contents) at: #format) equals: #filetree ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportReadsTheFormatDeclaredSinceAttach [
+	"A checkout attached with a README only has nothing that says its format, and Iceberg takes its commit for one older than .project, in FileTree. The .project and .properties written since are not committed yet, and still say the format; a restart of the image changes nothing of that, as Iceberg keeps its guess."
+
+	| location packageName repository repositoryName result |
+	repositoryName := 'MCP Export Declared Since Attach Test'.
+	packageName := 'MCPToolRepositoryOperationDeclaredSinceAttachPackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestExportDeclaredSinceAttach'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationDeclaredSinceAttachClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self attachReadmeOnlyCheckoutNamed: repositoryName location: location.
+					self write: '{ ''srcDirectory'' : ''src'' }' to: location / '.project'.
+					self write: '{ #format : #tonel, #version : ''1.0'' }' to: location / 'src' / '.properties'.
+					self updateRepositoryNamed: repositoryName subdirectory: 'src' addPackages: { packageName }.
+					result := self exportRepositoryNamed: repositoryName.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					self assert: (location / 'src' / packageName / 'package.st') exists.
+					self assert: (STON fromString: (location / 'src' / '.properties') contents) equals: (Dictionary new
+							 at: #format put: #tonel;
+							 at: #version put: '1.0';
+							 yourself).
+					repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+					self assert: repository properties writerClass id asString equals: 'tonel' ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportReadsTheFormatOfTheSourceDirectoryInUse [
+	"HEAD keeps src, which its .project names, in FileTree, and another source directory in Tonel. Each is written in its own format, whichever the repository uses."
+
+	| location packageName repository repositoryName result |
+	repositoryName := 'MCP Export Second Format Test'.
+	packageName := 'MCPToolRepositoryOperationSecondFormatPackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestExportSecondFormat'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationSecondFormatClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self shellCommand: 'git init --initial-branch=main ' , (self shellQuote: location pathString).
+					self write: '{ ''srcDirectory'' : ''src'' }' to: location / '.project'.
+					self write: '{ #format : #filetree }' to: location / 'src' / '.properties'.
+					self write: '{ #format : #tonel }' to: location / 'interop' / 'src' / '.properties'.
+					self commitAllIn: location message: 'Say two formats'.
+					result := self attachRepositoryNamed: repositoryName location: location pathString packages: #(  ).
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					self updateRepositoryNamed: repositoryName subdirectory: 'interop/src' addPackages: { packageName }.
+					result := self exportRepositoryNamed: repositoryName.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					self assert: (location / 'interop' / 'src' / packageName / 'package.st') exists.
+					self assert: ((STON fromString: (location / 'interop' / 'src' / '.properties') contents) at: #format) equals: #tonel.
+					self updateRepositoryNamed: repositoryName subdirectory: './src' addPackages: #(  ).
+					repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+					self assert: (MCPRepositoryCommand new sourceWriterClassFor: repository) id asString equals: 'filetree' ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testExportRefusesARepositoryWithoutPackages [
 	"A repository that registers no package gives export nothing to write. It refuses before writing, so neither the files nor what git sees change."
 
@@ -2469,7 +2642,7 @@ MCPToolRepositoryOperationTest >> testExportRefusesWhenNoRegisteredPackageIsInTh
 
 { #category : 'tests' }
 MCPToolRepositoryOperationTest >> testExportRewritesAPropertiesFileSayingAnotherFormat [
-	"Export writes its packages in the format the image declares, so a .properties naming another would have readers take them for what they are not."
+	"Export writes its packages in the format HEAD declares, so a .properties naming another would have readers take them for what they are not."
 
 	| location packageName repositoryName result |
 	repositoryName := 'MCP Export Other Properties File Test'.
@@ -2482,6 +2655,10 @@ MCPToolRepositoryOperationTest >> testExportRewritesAPropertiesFileSayingAnother
 						location: location
 						subdirectory: 'src'
 						packages: { packageName }.
+					self exportRepositoryNamed: repositoryName.
+					self commitAllIn: location message: 'Export the package'.
+					result := self callToolNamed: 'repository_head_adopt' withArguments: { (#repository -> repositoryName) } asDictionary.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
 					self
 						write: '{ #format : #filetree, #comment : ''a longer file than the one export writes'' }' , String lf
 						to: location / 'src' / '.properties'.
@@ -2558,6 +2735,26 @@ MCPToolRepositoryOperationTest >> testExportSaysNothingOfAPackageItsBaselineDecl
 										 format: {
 												 stalePackageName.
 												 repositoryName }) } ] ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportToACheckoutThatSaysNoFormatWritesTonel [
+	"Nothing in the checkout is in FileTree, so its packages take the format Iceberg gives a new project."
+
+	| location packageName repositoryName result |
+	repositoryName := 'MCP Export No Format Test'.
+	packageName := 'MCPToolRepositoryOperationNoFormatPackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestExportNoFormat'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationNoFormatClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self attachReadmeOnlyCheckoutNamed: repositoryName location: location.
+					self updateRepositoryNamed: repositoryName subdirectory: 'src' addPackages: { packageName }.
+					result := self exportRepositoryNamed: repositoryName.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					self assert: (location / 'src' / packageName / 'package.st') exists.
+					self assert: (STON fromString: (location / 'src' / '.properties') contents) equals: (Dictionary new
+							 at: #format put: #tonel;
+							 yourself) ] ]
 ]
 
 { #category : 'tests' }
@@ -3520,6 +3717,17 @@ MCPToolRepositoryOperationTest >> tonelSource: aString withFirstTwoMethodsSwappe
 			  stream << (aString copyFrom: first to: second - 2) ]
 ]
 
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> updateRepositoryNamed: aRepositoryName subdirectory: aSubdirectory addPackages: packageNames [
+
+	| result |
+	result := self callToolNamed: 'repository_update' withArguments: {
+			          (#repository -> aRepositoryName).
+			          (#subdirectory -> aSubdirectory).
+			          (#addPackages -> packageNames) } asDictionary.
+	self deny: (self resultIndicatesError: result) description: (self summaryFrom: result)
+]
+
 { #category : 'private' }
 MCPToolRepositoryOperationTest >> withCleanRepositoryNamed: aRepositoryName location: aFileReference do: aBlock [
 
@@ -3552,6 +3760,32 @@ MCPToolRepositoryOperationTest >> withRegisteredRepository: aRepository do: aBlo
 	[ aBlock value ] ensure: [
 			registry remove: aRepository ifAbsent: [ ].
 			self deleteTemporaryMetadataRepositoryFor: aRepository ]
+]
+
+{ #category : 'private' }
+MCPToolRepositoryOperationTest >> withTwoSourceDirectoriesIn: aFileReference repositoryNamed: aRepositoryName do: aBlock [
+	"A registered checkout whose commit holds a package in interop/src and another in src, the source directory its .project names."
+
+	| corePackageName interopPackageName |
+	corePackageName := 'MCPToolRepositoryOperationCore'.
+	interopPackageName := 'MCPToolRepositoryOperationInterop'.
+	self withExportPackageNamed: corePackageName className: 'MCPToolRepositoryOperationCoreClass' do: [
+			self withExportPackageNamed: interopPackageName className: 'MCPToolRepositoryOperationInteropClass' do: [
+					self withCleanRepositoryNamed: aRepositoryName location: aFileReference do: [
+							self
+								createRepositoryNamed: aRepositoryName
+								location: aFileReference
+								subdirectory: 'interop/src'
+								packages: { interopPackageName }.
+							self callToolNamed: 'repository_export' withArguments: { (#repository -> aRepositoryName) } asDictionary.
+							self callToolNamed: 'repository_update' withArguments: {
+									(#repository -> aRepositoryName).
+									(#subdirectory -> 'src').
+									(#addPackages -> { corePackageName }).
+									(#removePackages -> { interopPackageName }) } asDictionary.
+							self callToolNamed: 'repository_export' withArguments: { (#repository -> aRepositoryName) } asDictionary.
+							self commitAllIn: aFileReference message: 'Two source directories'.
+							aBlock value ] ] ]
 ]
 
 { #category : 'private' }

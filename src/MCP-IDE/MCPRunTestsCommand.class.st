@@ -8,7 +8,9 @@ Class {
 	#superclass : 'MCPCommand',
 	#instVars : [
 		'selections',
-		'timeoutMilliseconds'
+		'timeoutMilliseconds',
+		'resources',
+		'warnings'
 	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
@@ -76,6 +78,14 @@ MCPRunTestsCommand >> execute [
 MCPRunTestsCommand >> hasTimedOutAt: deadline [
 
 	^ (self millisecondsRemainingUntil: deadline) <= 0
+]
+
+{ #category : 'initialization' }
+MCPRunTestsCommand >> initialize [
+
+	super initialize.
+	resources := OrderedCollection new.
+	warnings := OrderedCollection new
 ]
 
 { #category : 'initialization' }
@@ -190,6 +200,35 @@ MCPRunTestsCommand >> refuseSelectionsThatAreNotTests [
 		details: { (#notTests -> (refusals collect: [ :each | each value ] as: Array)) } asDictionary
 ]
 
+{ #category : 'private' }
+MCPRunTestsCommand >> resetResource: aResource until: deadline [
+	"Tear the resource down in what is left until the deadline, or in resourceTearDownTimeLimit when less is left. The tests ran whatever a tearDown does, so what goes wrong in it, a failed assertion as much as an error, is a warning. SUnit forgets the resource however its tearDown ends, so the next run sets up its own."
+
+	| milliseconds |
+	milliseconds := (self millisecondsRemainingUntil: deadline) max: self resourceTearDownTimeLimit asMilliSeconds.
+	[
+		self resumingEveryNotificationDuring: [
+				[ aResource reset ] valueWithinMilliseconds: milliseconds onTimeout: [
+						warnings add: ('Tearing down test resource {1} was stopped after {2} ms.' format: {
+									 aResource name.
+									 milliseconds }) ] ] ]
+		on: Exception
+		do: [ :exception |
+				warnings add: ('Tearing down test resource {1} failed: {2}.' format: {
+							 aResource name.
+							 exception mcpMessageText }) ]
+]
+
+{ #category : 'private' }
+MCPRunTestsCommand >> resetResourcesUntil: deadline [
+	"Tear down the resources of the tests that ran, as SUnit does at the end of a suite, each before those it needs. Each test runs without its suite here, and SUnit keeps a resource until something resets it. Each is reset by itself, so that one that fails leaves none of the others for the next run."
+
+	| available |
+	available := OrderedCollection new.
+	resources do: [ :each | each resetOrAddResourcesTo: available ].
+	available reverseDo: [ :each | self resetResource: each until: deadline ]
+]
+
 { #category : 'private - validation' }
 MCPRunTestsCommand >> resolve: aSelection [
 	"Looks up what aSelection names, refusing it in the lookup's words when it names nothing. A method is looked up as its class answers it, so a test the class inherits is found."
@@ -199,6 +238,13 @@ MCPRunTestsCommand >> resolve: aSelection [
 	testClass := aSelection testClass.
 	aSelection testMethodName ifNotNil: [ :selector |
 		(testClass lookupSelector: selector asSymbol) ifNil: [ MCPCommandError signalMissingMethod: selector in: testClass ] ]
+]
+
+{ #category : 'private - timeout' }
+MCPRunTestsCommand >> resourceTearDownTimeLimit [
+	"How long a resource has for its tearDown when the deadline leaves it less. A resource can hold what is outside the image, such as a server, so it gets longer than the tearDown of an interrupted test."
+
+	^ 5 seconds
 ]
 
 { #category : 'private' }
@@ -243,9 +289,10 @@ MCPRunTestsCommand >> runEachSelectionUntil: deadline [
 MCPRunTestsCommand >> runSelectionsUntil: deadline [
 	"Runs the selections in order until the deadline, then lists what was not run. The selections that hold no test are said whatever the deadline, since running cannot change that."
 
-	^ (self runEachSelectionUntil: deadline)
-		  withoutTests: (selections select: [ :each | (self testCasesFor: each) isEmpty ]);
-		  yourself
+	^ [
+		  (self runEachSelectionUntil: deadline)
+			  withoutTests: (selections select: [ :each | (self testCasesFor: each) isEmpty ]);
+			  yourself ] ensure: [ self resetResourcesUntil: deadline ]
 ]
 
 { #category : 'private - timeout' }
@@ -277,6 +324,7 @@ MCPRunTestsCommand >> runTestCases: someTestCases until: deadline into: outcomes
 
 	someTestCases do: [ :each |
 			| outcome |
+			each resources do: [ :resource | resources addIfNotPresent: resource ].
 			outcome := self runTestCase: each into: MCPStructuredTestResult new deadline: deadline.
 			outcome isFinished ifFalse: [ ^ outcome ].
 			outcomes add: outcome ].
@@ -499,4 +547,11 @@ MCPRunTestsCommand >> validateSelections [
 
 	selections do: [ :each | self resolve: each ].
 	self refuseSelectionsThatAreNotTests
+]
+
+{ #category : 'accessing' }
+MCPRunTestsCommand >> warnings [
+	"What went wrong around the tests, which their outcomes do not say."
+
+	^ warnings asArray
 ]

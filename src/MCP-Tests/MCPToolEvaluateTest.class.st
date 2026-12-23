@@ -1318,7 +1318,7 @@ MCPToolEvaluateTest >> testEvaluateThatNeverStartedSaysSo [
 
 { #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateTimeoutSecondsIsAnIntegerFromOneToSixHundred [
-	"A limit of 0 would stop the code before it ran, and one above ten minutes would let an evaluation nobody waits for any more cost more. The default leaves a stopped evaluation the seconds it takes to unwind and answer within the minute some clients wait. The description says what a limit longer than the client waits costs."
+	"A limit of 0 would stop the code before it ran, and one above ten minutes would let an evaluation nobody waits for any more cost more. The default leaves a stopped evaluation the seconds it takes to unwind and answer within the minute some clients wait. The description says what a limit longer than the client waits costs, and what an error in a fork does."
 
 	| property tool |
 	tool := MCPToolEvaluate new.
@@ -1328,6 +1328,7 @@ MCPToolEvaluateTest >> testEvaluateTimeoutSecondsIsAnIntegerFromOneToSixHundred 
 	self assert: (property extraProperties at: #minimum) equals: 1.
 	self assert: (property extraProperties at: #maximum) equals: 600.
 	self assert: (property description includesSubstring: 'loses the answer').
+	self assert: (property description includesSubstring: 'quits a headless image').
 	self assert: tool inputSchema required equals: #( 'code' ).
 	self
 		assertResult: (self callToolNamed: 'evaluate' withArguments: {

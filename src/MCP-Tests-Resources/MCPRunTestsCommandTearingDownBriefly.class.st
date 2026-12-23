@@ -1,5 +1,5 @@
 "
-A test-running command that gives the test a timeout interrupts the shortest time SUnit takes for its tearDown, rather than the command's, so that a test of that tearDown answers sooner.
+A test-running command that gives the test a timeout interrupts the shortest time SUnit takes for its tearDown, and a test resource as little, rather than the command's, so that a test of those tearDowns answers sooner.
 "
 Class {
 	#name : 'MCPRunTestsCommandTearingDownBriefly',
@@ -10,6 +10,12 @@ Class {
 
 { #category : 'private - timeout' }
 MCPRunTestsCommandTearingDownBriefly >> interruptedTearDownTimeLimit [
+
+	^ 100 milliSeconds
+]
+
+{ #category : 'private - timeout' }
+MCPRunTestsCommandTearingDownBriefly >> resourceTearDownTimeLimit [
 
 	^ 100 milliSeconds
 ]
