@@ -22,12 +22,12 @@ MCPRecordingObservabilityBackend class >> isAbstract [
 
 { #category : 'private - budgets' }
 MCPRecordingObservabilityBackend >> byteCountOf: anObject [
-	"The size of an object written as JSON, as a client receives it."
+	"The size of an object written as JSON, as a client receives it, counted without encoding it. A call is counted before it runs and before its answer leaves, so what cannot be counted as it is must not stop it."
 
 	anObject ifNil: [ ^ 0 ].
-	^ ([ STONJSON toString: anObject ]
-		   on: Error
-		   do: [ :ignored | anObject asString ]) utf8Encoded size
+	^ ZnUTF8Encoder default encodedByteCountForString: (MCPJSONWriter encodable: ([ STONJSON toString: anObject ]
+				    on: Error
+				    do: [ :ignored | anObject asString ]))
 ]
 
 { #category : 'private - budgets' }

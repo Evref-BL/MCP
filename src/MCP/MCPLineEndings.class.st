@@ -1,5 +1,5 @@
 "
-I convert line endings where text crosses the protocol boundary. Pharo ends a line with a carriage return; a client, like JSON text everywhere, with a line feed. The message processor hands me every message it receives, just parsed, and every answer it sends, just before writing it, and I convert each string they hold, at any depth, so that each side meets the line endings it expects whichever tool or argument carries the text.
+I convert line endings where text crosses the protocol boundary. Pharo ends a line with a carriage return; a client, like JSON text everywhere, with a line feed. The message processor hands me every message it receives, just parsed, and MCPJSONWriter every text it writes for a reader outside the image, just before writing it, and I convert each string they hold, at any depth, so that each side meets the line endings it expects whichever tool or argument carries the text.
 "
 Class {
 	#name : 'MCPLineEndings',

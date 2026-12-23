@@ -36,6 +36,12 @@ MCPToolContractsTest >> addUnimplementedResponsibilitiesOf: aBehavior among: sel
 ]
 
 { #category : 'private' }
+MCPToolContractsTest >> answerWithNoJSONFormForMCPMessageProcessorTest [
+
+	^ { (#value -> Object new) } asDictionary
+]
+
+{ #category : 'private' }
 MCPToolContractsTest >> assertNamesAMissingClassAlike: aCase [
 	"aCase is one row of missingClassCases. The whole answer is read for leaks, structured content included, since a client may show either."
 
@@ -825,6 +831,31 @@ MCPToolContractsTest >> testHandleJSONReturnsInternalErrorForUnhandledHalt [
 	self assert: (response includesSubstring: '"code":-32603').
 	self assert: (response includesSubstring: 'Halt').
 	self assert: (response includesSubstring: 'mcp processor halt test')
+]
+
+{ #category : 'tests' }
+MCPToolContractsTest >> testHandleJSONSaysThatAnAnswerCouldNotBeWritten [
+	"The error answers the same request, and leaves the rest of a batch as it is."
+
+	| batch error processor response |
+	processor := MCPMessageProcessor new.
+	processor addHandlersFromPragmasIn: MCP new.
+	processor addHandler: (MCPMessageSendHandler new
+			 receiver: self;
+			 methodName: 'mcp/test-unwritable';
+			 messageSelector: #answerWithNoJSONFormForMCPMessageProcessorTest;
+			 yourself).
+	response := STONJSON fromString: (processor handleJSON: '{"jsonrpc":"2.0","id":7,"method":"mcp/test-unwritable"}').
+	error := response at: 'error'.
+	self assert: (response at: 'id') equals: 7.
+	self assert: (error at: 'code') equals: -32603.
+	self assert: ((error at: 'message') beginsWith: 'The request was handled, but its answer could not be written: ').
+	batch := STONJSON fromString:
+		         (processor handleJSON:
+			          '[{"jsonrpc":"2.0","id":7,"method":"mcp/test-unwritable"},{"jsonrpc":"2.0","id":8,"method":"ping"}]').
+	self assert: (batch collect: [ :each | each at: 'id' ]) equals: #( 7 8 ).
+	self assert: (batch first at: 'error') equals: error.
+	self assert: (batch second at: 'result') equals: Dictionary new
 ]
 
 { #category : 'tests' }
