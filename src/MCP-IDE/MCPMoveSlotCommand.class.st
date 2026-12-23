@@ -32,6 +32,16 @@ MCPMoveSlotCommand >> applyToBehavior: aBehavior [
 	(self refactoringForBehavior: aBehavior) execute
 ]
 
+{ #category : 'executing' }
+MCPMoveSlotCommand >> check [
+
+	| behavior |
+	behavior := self refactoringBehaviorForClass: self currentClass.
+	self validatePullUpInto: behavior.
+	(self refactoringForBehavior: behavior) checkPreconditions.
+	^ self currentClass
+]
+
 { #category : 'accessing' }
 MCPMoveSlotCommand >> direction [
 

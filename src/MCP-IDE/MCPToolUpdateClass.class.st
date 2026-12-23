@@ -1,7 +1,12 @@
 "
 Tool that changes one class definition: any of its name, superclass, package, tag, comment, slots, traits, shared variables, shared pools and layout, in one call.
 
-Every change asked for is planned as an MCPClassUpdateSpec before the first is made. The plans are then applied in dependency order, stopping at the first that fails.
+Every change asked for is planned as an MCPClassUpdateSpec. When there are several, each is checked before the first is made, so that a refused call leaves the class as it was. The parts of the definition are then installed as one change by MCPChangeClassDefinitionCommand, and the other changes are applied after it, one at a time.
+
+	MCP callTool: 'class_update' with: {
+			(#name -> 'Circle').
+			(#superclass -> 'Shape').
+			(#slots -> { (#remove -> #( 'color' )) } asDictionary) } asDictionary
 "
 Class {
 	#name : 'MCPToolUpdateClass',
@@ -21,10 +26,10 @@ MCPToolUpdateClass class >> toolName [
 
 { #category : 'private - planning' }
 MCPToolUpdateClass >> actionApplicationOrder [
-	"Changes to one class are not independent, so the caller does not choose their order. The superclass goes first because it decides what everything after it validates against; slots are added before anything can refer to them and removed last, after any move that needed them; the name goes last because every other change resolves the class by the name the caller wrote."
+	"The caller does not choose the order. The parts of the definition come first, since Pharo can install them as one change. The changes to a slot that Pharo makes one at a time follow, on the class as it then is, and the name comes last, since every other change finds the class by the name the caller wrote."
 
-	^ #( 'reparent' 'replaceLayout' 'addSlot' 'renameSlot' 'pullUpSlot' 'pushDownSlot' 'removeSlot' 'replaceTraits' 'replaceSharedVariables'
-	     'replaceSharedPools' 'setComment' 'move' 'rename' )
+	^ #( 'reparent' 'replaceLayout' 'removeSlot' 'addSlot' 'replaceTraits' 'replaceSharedVariables' 'replaceSharedPools'
+	     'renameSlot' 'pullUpSlot' 'pushDownSlot' 'setComment' 'move' 'rename' )
 ]
 
 { #category : 'private - planning' }
@@ -69,6 +74,56 @@ MCPToolUpdateClass >> apply: plan force: aBoolean work: workBlock summary: summa
 ]
 
 { #category : 'private - updating' }
+MCPToolUpdateClass >> applyCheckedUpdates: plans of: request [
+	"Check every plan, then install the definition, whose own refusals come before it changes anything, then make the other changes: a refusal leaves the class as it was. The plans the one install carried out are only checked again, each for the line it adds to the answer."
+
+	| installed warnings |
+	plans do: [ :each | each checksOnly: true ].
+	plans do: [ :each |
+			| result |
+			result := self applyUpdate: each of: request.
+			result isError ifTrue: [ ^ self resultForRefusal: result of: each updateAction leaving: (plans copyWithout: each) ] ].
+	warnings := #(  ).
+	installed := self plansInstalledTogetherIn: plans.
+	installed ifNotEmpty: [
+			| result |
+			result := self applyDefinitionOf: request leaving: (plans copyWithoutAll: installed).
+			result isError ifTrue: [ ^ result ].
+			warnings := self warningsOfResult: result ].
+	(plans copyWithoutAll: installed) do: [ :each | each checksOnly: false ].
+	^ self result: (self applyUpdates: plans of: request) addingWarnings: warnings
+]
+
+{ #category : 'private - updating' }
+MCPToolUpdateClass >> applyDefinitionOf: request leaving: otherPlans [
+	"Change every part of the definition the call gives as one change, and answer its tool result. Pharo can abandon an install after it has replaced the class, whose layout is then another one: the error says what Pharo changed."
+
+	| class layout result |
+	class := MCPImageLookup classNamed: (request stringArgumentNamed: 'name').
+	layout := class classLayout.
+	result := self
+		          executeMutationAction: 'changeDefinition'
+		          force: (request booleanArgumentOrDefaultNamed: 'force')
+		          requestedContext: (self requestedContextFor: request)
+		          work: [ (self definitionCommandFor: request) execute ]
+		          successResult: [ :warningMessages |
+			          self
+				          successResultText: 'Changed the definition of class ' , class name
+				          data: Dictionary new
+				          warnings: warningMessages ]
+		          failureSummary: [ :error | self failureMessage: 'Unable to change the definition of class ' , class name error: error ].
+	result isError ifFalse: [ ^ result ].
+	^ class classLayout == layout
+		  ifTrue: [ self resultForRefusal: result of: 'changeDefinition' leaving: otherPlans ]
+		  ifFalse: [
+				  self
+					  resultForFailure: result
+					  of: 'changeDefinition'
+					  applied: #(  )
+					  skipped: (otherPlans collect: [ :each | each updateAction ]) ]
+]
+
+{ #category : 'private - updating' }
 MCPToolUpdateClass >> applyUpdate: plan of: request [
 
 	| actionBlock |
@@ -86,12 +141,10 @@ MCPToolUpdateClass >> applyUpdate: plan of: request [
 
 { #category : 'private - execution' }
 MCPToolUpdateClass >> checkArguments: request [
-	"Foo class is refused before anything is planned: read as Foo, it would change the class instead of its class side. So is a slot definition that defines no slot, since the changes before its own would already be made."
+	"Foo class is refused before anything is planned: read as Foo, it would change the class instead of its class side. So is a slots patch that contradicts itself or defines no slot."
 
 	MCPImageLookup wholeClassName: (request stringArgumentNamed: 'name') for: 'class_update'.
-	#( 'slots' 'classSlots' ) do: [ :each |
-			(MCPSlotDelta fromRequest: request named: each) ifNotNil: [ :delta |
-				delta added do: [ :entry | (MCPSlotSpec from: entry) check ] ] ]
+	{ false. true } do: [ :classSide | (self slotDeltaIn: request side: classSide) ifNotNil: [ :delta | delta check ] ]
 ]
 
 { #category : 'private - errors' }
@@ -113,6 +166,25 @@ MCPToolUpdateClass >> defaultExposure [
 	^ 'static'
 ]
 
+{ #category : 'private - updating' }
+MCPToolUpdateClass >> definitionCommandFor: request [
+	"The command for every part of the definition the call gives, a part left out being nil."
+
+	| namesIn |
+	namesIn := [ :property |
+	           (request hasArgumentNamed: property) ifTrue: [ (request stringCollectionArgumentNamed: property) asArray ] ].
+	^ (MCPChangeClassDefinitionCommand
+		   className: (request stringArgumentNamed: 'name')
+		   superclassName: (request stringArgumentNamed: 'superclass'))
+		  layoutName: (request stringArgumentNamed: 'layout');
+		  slotDelta: (self slotDeltaIn: request side: false);
+		  classSlotDelta: (self slotDeltaIn: request side: true);
+		  traitNames: (namesIn value: 'traits');
+		  sharedVariableNames: (namesIn value: 'sharedVariables');
+		  sharedPoolNames: (namesIn value: 'sharedPools');
+		  yourself
+]
+
 { #category : 'private - execution' }
 MCPToolUpdateClass >> executeAddSlotWithPlan: plan request: request [
 
@@ -121,7 +193,7 @@ MCPToolUpdateClass >> executeAddSlotWithPlan: plan request: request [
 	^ self
 		  apply: plan
 		  force: false
-		  work: [ (MCPAddSlotCommand className: className slotName: plan slotName classSide: plan classSide) execute ]
+		  work: [ plan run: (MCPAddSlotCommand className: className slotName: plan slotName classSide: plan classSide) ]
 		  summary: [ :updatedClass |
 				  String streamContents: [ :stream |
 						  stream << 'Added ' << (self slotDescriptionForClassSide: plan classSide) << ' ' << plan slotName << ' to class '
@@ -170,7 +242,7 @@ MCPToolUpdateClass >> executeMoveSlotWithPlan: plan request: request [
 	^ self
 		  apply: plan
 		  force: (request booleanArgumentOrDefaultNamed: 'force')
-		  work: [ command execute ]
+		  work: [ plan run: command ]
 		  summary: [ :updatedClass | self moveSlotSummaryFor: plan ofClassNamed: className ]
 		  failureSummary: [ :error |
 				  self
@@ -195,7 +267,7 @@ MCPToolUpdateClass >> executeMoveWithPlan: plan request: request [
 	^ self
 		  apply: plan
 		  force: false
-		  work: [ (MCPMoveClassCommand className: className packageName: packageName tag: tag) execute ]
+		  work: [ plan run: (MCPMoveClassCommand className: className packageName: packageName tag: tag) ]
 		  summary: [ :movedClass | self moveSummaryForClassInfo: (MCPClassInfo fromClass: movedClass) ]
 		  failureSummary: [ :error |
 				  self
@@ -214,7 +286,7 @@ MCPToolUpdateClass >> executeRemoveSlotWithPlan: plan request: request [
 	^ self
 		  apply: plan
 		  force: (request booleanArgumentOrDefaultNamed: 'force')
-		  work: [ (MCPRemoveSlotCommand className: className slotName: plan slotName classSide: plan classSide) execute ]
+		  work: [ plan run: (MCPRemoveSlotCommand className: className slotName: plan slotName classSide: plan classSide) ]
 		  summary: [ :updatedClass |
 				  String streamContents: [ :stream |
 						  stream << 'Removed ' << (self slotDescriptionForClassSide: plan classSide) << ' ' << plan slotName << ' from class '
@@ -236,11 +308,11 @@ MCPToolUpdateClass >> executeRenameSlotWithPlan: plan request: request [
 		  apply: plan
 		  force: false
 		  work: [
-				  (MCPRenameSlotCommand
-					   className: className
-					   slotName: plan slotName
-					   newSlotName: plan newSlotName
-					   classSide: plan classSide) execute ]
+				  plan run: (MCPRenameSlotCommand
+						   className: className
+						   slotName: plan slotName
+						   newSlotName: plan newSlotName
+						   classSide: plan classSide) ]
 		  summary: [ :updatedClass |
 				  String streamContents: [ :stream |
 					  stream << 'Renamed slot ' << plan slotName << ' to ' << plan newSlotName << ' in class ' << className << '.' ] ]
@@ -263,7 +335,7 @@ MCPToolUpdateClass >> executeRenameWithPlan: plan request: request [
 	^ self
 		  apply: plan
 		  force: false
-		  work: [ (MCPRenameClassCommand className: className newClassName: newClassName) execute ]
+		  work: [ plan run: (MCPRenameClassCommand className: className newClassName: newClassName) ]
 		  summary: [ :renamedClass |
 		  String streamContents: [ :stream | stream << 'Renamed class ' << className << ' to ' << newClassName << '.' ] ]
 		  failureSummary: [ :error |
@@ -283,7 +355,7 @@ MCPToolUpdateClass >> executeReparentWithPlan: plan request: request [
 	^ self
 		  apply: plan
 		  force: (request booleanArgumentOrDefaultNamed: 'force')
-		  work: [ (MCPReparentClassCommand className: className superclassName: superclassName) execute ]
+		  work: [ plan run: (MCPReparentClassCommand className: className superclassName: superclassName) ]
 		  summary: [ :updatedClass |
 			  String streamContents: [ :stream | stream << 'Reparented class ' << className << ' to superclass ' << superclassName << '.' ] ]
 		  failureSummary: [ :error |
@@ -302,7 +374,7 @@ MCPToolUpdateClass >> executeReplaceLayoutWithPlan: plan request: request [
 	^ self
 		  apply: plan
 		  force: false
-		  work: [ (MCPReplaceClassLayoutCommand className: className layout: (request stringArgumentNamed: 'layout')) execute ]
+		  work: [ plan run: (MCPReplaceClassLayoutCommand className: className layout: (request stringArgumentNamed: 'layout')) ]
 		  summary: [ :updatedClass | String streamContents: [ :stream | stream << 'Replaced layout for class ' << className << '.' ] ]
 		  failureSummary: [ :error | self failureMessage: 'Unable to replace layout for class ' , className error: error ]
 ]
@@ -316,9 +388,10 @@ MCPToolUpdateClass >> executeReplaceSharedPoolsWithPlan: plan request: request [
 		  apply: plan
 		  force: (request booleanArgumentOrDefaultNamed: 'force')
 		  work: [
-				  (MCPReplaceClassSharedPoolsCommand
-					   className: className
-					   sharedPoolNames: (request stringCollectionArgumentNamed: 'sharedPools')) execute ]
+				  plan run:
+					  (MCPReplaceClassSharedPoolsCommand
+						   className: className
+						   sharedPoolNames: (request stringCollectionArgumentNamed: 'sharedPools')) ]
 		  summary: [ :updatedClass |
 		  String streamContents: [ :stream | stream << 'Replaced shared pools for class ' << className << '.' ] ]
 		  failureSummary: [ :error | self failureMessage: 'Unable to replace shared pools for class ' , className error: error ]
@@ -333,9 +406,9 @@ MCPToolUpdateClass >> executeReplaceSharedVariablesWithPlan: plan request: reque
 		  apply: plan
 		  force: (request booleanArgumentOrDefaultNamed: 'force')
 		  work: [
-				  (MCPReplaceClassSharedVariablesCommand
-					   className: className
-					   sharedVariableNames: (request stringCollectionArgumentNamed: 'sharedVariables')) execute ]
+				  plan run: (MCPReplaceClassSharedVariablesCommand
+						   className: className
+						   sharedVariableNames: (request stringCollectionArgumentNamed: 'sharedVariables')) ]
 		  summary: [ :updatedClass |
 		  String streamContents: [ :stream | stream << 'Replaced shared variables for class ' << className << '.' ] ]
 		  failureSummary: [ :error | self failureMessage: 'Unable to replace shared variables for class ' , className error: error ]
@@ -350,7 +423,7 @@ MCPToolUpdateClass >> executeReplaceTraitsWithPlan: plan request: request [
 		  apply: plan
 		  force: (request booleanArgumentOrDefaultNamed: 'force')
 		  work: [
-		  (MCPReplaceClassTraitsCommand className: className traitNames: (request stringCollectionArgumentNamed: 'traits')) execute ]
+		  plan run: (MCPReplaceClassTraitsCommand className: className traitNames: (request stringCollectionArgumentNamed: 'traits')) ]
 		  summary: [ :updatedClass | String streamContents: [ :stream | stream << 'Replaced traits for class ' << className << '.' ] ]
 		  failureSummary: [ :error | self failureMessage: 'Unable to replace traits for class ' , className error: error ]
 ]
@@ -363,7 +436,7 @@ MCPToolUpdateClass >> executeSetCommentWithPlan: plan request: request [
 	^ self
 		  apply: plan
 		  force: (request booleanArgumentOrDefaultNamed: 'force')
-		  work: [ (MCPChangeClassCommentCommand className: className classComment: (self classCommentIn: request)) execute ]
+		  work: [ plan run: (MCPChangeClassCommentCommand className: className classComment: (self classCommentIn: request)) ]
 		  summary: [ :updatedClass | String streamContents: [ :stream | stream << 'Set comment for class ' << className << '.' ] ]
 		  failureSummary: [ :error | self failureMessage: 'Unable to set comment for class ' , className error: error ]
 ]
@@ -464,13 +537,15 @@ MCPToolUpdateClass >> moveSummaryForClassInfo: aClassInfo [
 
 { #category : 'private - execution' }
 MCPToolUpdateClass >> mutateWith: request [
-	"Every change is planned before the first is made, so a call asking for one that cannot be planned changes nothing."
+	"Every change is planned before the first is made, so a call asking for one that cannot be planned changes nothing. One of several is also checked before the first is made."
 
 	| plans |
 	[ plans := self updatePlansFor: request ]
 		on: MCPCommandError
 		do: [ :error | ^ self errorResultForCommandError: error action: 'update' requestedContext: (self requestedContextFor: request) ].
-	^ self applyUpdates: plans of: request
+	^ plans size = 1
+		  ifTrue: [ self applyUpdates: plans of: request ]
+		  ifFalse: [ self applyCheckedUpdates: plans of: request ]
 ]
 
 { #category : 'private - planning' }
@@ -479,6 +554,15 @@ MCPToolUpdateClass >> planForAction: action in: request [
 	^ MCPClassUpdateSpec updateAction: action requestedContext: (action = 'move'
 			   ifTrue: [ self moveContextFor: request ]
 			   ifFalse: [ self requestedContextFor: request ])
+]
+
+{ #category : 'private - planning' }
+MCPToolUpdateClass >> plansInstalledTogetherIn: plans [
+	"The plans that MCPChangeClassDefinitionCommand carries out as one: those that change the definition, unless there is only one and no slot is renamed or moved after it. That one keeps the command it has alone."
+
+	^ (plans count: [ :each | each dependsOnDefinition ]) > 1
+		  ifTrue: [ plans select: [ :each | each changesDefinition ] ]
+		  ifFalse: [ #(  ) ]
 ]
 
 { #category : 'private - planning' }
@@ -508,6 +592,21 @@ MCPToolUpdateClass >> requestedContextFor: request [
 	(self suppliedPropertiesIn: request) do: [ :propertyName |
 		context at: propertyName asSymbol put: (self contextValueOf: propertyName in: request) ].
 	^ context
+]
+
+{ #category : 'private - updating' }
+MCPToolUpdateClass >> resultForRefusal: errorResult of: action leaving: otherPlans [
+	"The refusal as the change gives it alone, and that the class is as it was."
+
+	| details |
+	details := (errorResult structuredContent at: #error) copy.
+	details
+		at: #failedUpdate put: action;
+		at: #appliedUpdates put: #(  );
+		at: #skippedUpdates put: (otherPlans collect: [ :each | each updateAction ] as: Array).
+	^ self
+		  errorResultText: (self textWithoutFinalPeriod: (errorResult structuredContent at: #summary)) , '. Nothing was changed.'
+		  details: details
 ]
 
 { #category : 'private - planning' }
@@ -616,7 +715,7 @@ MCPToolUpdateClass >> toolSpec [
 		  (#title -> 'Update Class').
 		  (#description
 		   ->
-		   'Change one class definition in one call. Its name, superclass, package, tag, comment and layout are replaced by value, its slots are patched. The changes asked for are applied in dependency order, stopping at the first that fails.').
+		   'Change one class definition in one call. Its name, superclass, package, tag, comment and layout are replaced by value, its slots are patched. Every change is checked before the first is made, so a refused call changes nothing.').
 		  (#action -> 'update').
 		  (#inputProperties -> {
 			   (self schemaPropertyNamed: 'name' type: 'string' description: 'Name of the class to change.').

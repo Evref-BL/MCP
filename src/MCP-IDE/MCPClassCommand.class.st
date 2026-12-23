@@ -20,6 +20,13 @@ MCPClassCommand class >> isAbstract [
 	^ self == MCPClassCommand
 ]
 
+{ #category : 'executing' }
+MCPClassCommand >> check [
+	"Refuse what execute would refuse, without changing the image, and answer the class. A call that asks for several changes checks each one before it makes the first. A command whose own refusals all come before its first change, or that refuses nothing, needs no check of its own."
+
+	^ self currentClass
+]
+
 { #category : 'introspection' }
 MCPClassCommand >> className [
 

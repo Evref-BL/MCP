@@ -46,6 +46,16 @@ MCPRenameSlotCommand >> applyToBehavior: aBehavior [
 	aBehavior removeInstVarNamed: self slotName
 ]
 
+{ #category : 'executing' }
+MCPRenameSlotCommand >> check [
+
+	| behavior |
+	behavior := self refactoringBehaviorForClass: self currentClass.
+	self validateSlotRenameInBehavior: behavior.
+	self rewrittenReferencesInBehavior: behavior.
+	^ self currentClass
+]
+
 { #category : 'private' }
 MCPRenameSlotCommand >> hierarchyImplementorsOf: aSelector inBehavior: aBehavior [
 	"The classes at or below aBehavior that define aSelector themselves: a method of that name in a subclass reads the slot as well."

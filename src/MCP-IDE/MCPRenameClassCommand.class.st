@@ -22,11 +22,19 @@ MCPRenameClassCommand class >> className: aClassName newClassName: aNewClassName
 ]
 
 { #category : 'executing' }
+MCPRenameClassCommand >> check [
+
+	| class |
+	class := self currentClass.
+	self refactoring checkPreconditions.
+	^ class
+]
+
+{ #category : 'executing' }
 MCPRenameClassCommand >> execute [
-	"The refactoring is given the name of the class: rename:to: takes the class itself on Pharo 9, and its name from Pharo 10 on."
 
 	self currentClass.
-	(ReRenameClassRefactoring new className: self className newName: self newClassName) execute.
+	self refactoring execute.
 	^ self class environment at: self newClassName asSymbol
 ]
 
@@ -40,4 +48,11 @@ MCPRenameClassCommand >> newClassName [
 MCPRenameClassCommand >> newClassName: aString [
 
 	newClassName := aString
+]
+
+{ #category : 'private' }
+MCPRenameClassCommand >> refactoring [
+	"The refactoring is given the name of the class: rename:to: takes the class itself on Pharo 9, and its name from Pharo 10 on."
+
+	^ ReRenameClassRefactoring new className: self className newName: self newClassName
 ]

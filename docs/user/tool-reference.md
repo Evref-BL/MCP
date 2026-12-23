@@ -48,9 +48,11 @@ A tool that acts on a set takes its list whole, and its answer has no
 or removes none of them.
 
 `class_update` and `method_update` are the opposite case: they take the whole
-change to one target and stop at the first part that fails, rather than going
-on with the rest of a change that already went wrong; the answer says which
-parts were applied and which were not.
+change to one target. `class_update` checks every part before it makes the
+first, so a refused call changes nothing: correct it, or add `force: true`, and
+give it whole again. `method_update` stops at the first part that fails. Should
+a part of either fail after others were made, the answer says which parts were
+applied and which were not.
 
 ## Warnings Are Not Failures
 

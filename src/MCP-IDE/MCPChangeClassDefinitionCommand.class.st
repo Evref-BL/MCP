@@ -1,0 +1,253 @@
+"
+Changes several parts of one class definition at once: its superclass, its layout, the slots a patch adds and removes on either side, its traits, its class variables and its shared pools. A part left nil stays as it is.
+
+Pharo installs the class once, with all the parts, after it has checked the whole definition. So no part is read against a class that has only some of the others: a slot can go in the change that brings a superclass defining it. A slot the class has before and after the change, whichever class defines it, keeps its value in every instance.
+
+The patches may also rename slots, pull them up and push them down. This command leaves that to the commands run after it, and refuses a definition under which they would fail.
+
+	(MCPChangeClassDefinitionCommand className: 'Circle' superclassName: 'Shape')
+		sharedVariableNames: #( 'Precision' );
+		execute
+"
+Class {
+	#name : 'MCPChangeClassDefinitionCommand',
+	#superclass : 'MCPReparentClassCommand',
+	#instVars : [
+		'layoutName',
+		'slotDelta',
+		'classSlotDelta',
+		'traitNames',
+		'sharedVariableNames',
+		'sharedPoolNames'
+	],
+	#category : 'MCP-IDE-Commands',
+	#package : 'MCP-IDE',
+	#tag : 'Commands'
+}
+
+{ #category : 'private' }
+MCPChangeClassDefinitionCommand >> builderFor: aClass under: aSuperclass [
+	"Pharo's class builder, given the class as it is and then each part the change replaces."
+
+	| builder |
+	builder := self builderForReparenting: aClass toSuperclass: aSuperclass.
+	builder
+		slots: (self slotsFrom: builder slots patchedBy: self slotDelta);
+		classSlots: (self slotsFrom: builder layoutDefinition classSlots patchedBy: self classSlotDelta).
+	layoutName ifNotNil: [ builder layoutClass: (self resolvedLayoutClassNamed: layoutName) ].
+	traitNames ifNotNil: [
+			| composition |
+			composition := (self resolvedTraitsNamed: traitNames) asTraitComposition.
+			builder
+				traitComposition: composition;
+				classTraitComposition: composition classComposition ].
+	sharedVariableNames ifNotNil: [ builder sharedVariables: sharedVariableNames ].
+	sharedPoolNames ifNotNil: [
+		builder sharedPools: (' ' join: ((self resolvedSharedPoolsNamed: sharedPoolNames) collect: [ :each | each name ])) ].
+	^ builder
+]
+
+{ #category : 'private - checking' }
+MCPChangeClassDefinitionCommand >> checkAddedBy: aSlotDelta to: aBehavior under: aSuperclass [
+	"A slot to add must have a valid name, new to the class as the change leaves it and to its subclasses."
+
+	| taken |
+	aSlotDelta added ifEmpty: [ ^ self ].
+	taken := self slotNamesOf: aBehavior under: aSuperclass keptBy: aSlotDelta.
+	taken addAll: (aBehavior allSubclasses flatCollect: [ :each | self namesOf: each slots ]).
+	aSlotDelta addedNames do: [ :each |
+			(RBCondition checkInstanceVariableName: each in: aBehavior) ifFalse: [
+				self refuse: [ :stream | stream << each << ' is not a valid instance variable name' ] ].
+			(taken includes: each) ifTrue: [ self refuseTakenName: each ] ]
+]
+
+{ #category : 'private - checking' }
+MCPChangeClassDefinitionCommand >> checkPatch: aSlotDelta of: aBehavior under: aSuperclass [
+	"A slot to remove, rename or push down must be the class's own, and a slot to rename or move after this change must not have a name that the superclass or a trait then gives the class."
+
+	| given own |
+	own := self ownSlotNamesOf: aBehavior.
+	aSlotDelta removed , aSlotDelta renamed keys , aSlotDelta pushedDown do: [ :each |
+			(own includes: each) ifFalse: [
+				self refuse: [ :stream | stream << 'The variable ' << each << ' is not directly defined in the class ' << self className ] ] ].
+	self checkAddedBy: aSlotDelta to: aBehavior under: aSuperclass.
+	given := self slotNamesGivenTo: aBehavior under: aSuperclass.
+	aSlotDelta namesMoved do: [ :each | (given includes: each) ifTrue: [ self refuseTakenName: each ] ].
+	self checkSubclassesOf: aBehavior given: given
+]
+
+{ #category : 'private - checking' }
+MCPChangeClassDefinitionCommand >> checkPatchesOf: aClass under: aSuperclass [
+
+	self checkPatch: self slotDelta of: aClass under: aSuperclass.
+	self checkPatch: self classSlotDelta of: aClass classSide under: (aSuperclass ifNotNil: [ aSuperclass classSide ])
+]
+
+{ #category : 'private - checking' }
+MCPChangeClassDefinitionCommand >> checkSubclassesOf: aBehavior given: someNames [
+	"A subclass cannot define a slot that the class then gives it. Before Pharo 13, Pharo finds that out only after it has replaced the class."
+
+	aBehavior allSubclasses do: [ :each |
+			(self ownSlotNamesOf: each)
+				detect: [ :name | someNames includes: name ]
+				ifFound: [ :name | self refuse: [ :stream | stream << name << ' is already defined in the subclass ' << each name ] ] ]
+]
+
+{ #category : 'accessing' }
+MCPChangeClassDefinitionCommand >> classSlotDelta [
+
+	^ classSlotDelta ifNil: [ MCPSlotDelta new ]
+]
+
+{ #category : 'accessing' }
+MCPChangeClassDefinitionCommand >> classSlotDelta: aSlotDeltaOrNil [
+
+	classSlotDelta := aSlotDeltaOrNil
+]
+
+{ #category : 'executing' }
+MCPChangeClassDefinitionCommand >> execute [
+	"The slot patches are checked and the methods that would lose a variable are named in a warning before Pharo installs the class."
+
+	| class superclass |
+	class := self currentClass.
+	superclass := self superclassName ifNil: [ class superclass ] ifNotNil: [ :name | self resolvedSuperclassNamed: name ].
+	self checkPatchesOf: class under: superclass.
+	self warnOfMethodsUsing: (self variablesLostBy: class under: superclass) below: class.
+	self installing: [ (self builderFor: class under: superclass) install ] under: superclass.
+	^ self currentClass
+]
+
+{ #category : 'accessing' }
+MCPChangeClassDefinitionCommand >> layoutName: aStringOrNil [
+
+	layoutName := aStringOrNil
+]
+
+{ #category : 'private' }
+MCPChangeClassDefinitionCommand >> namesOf: someVariables [
+
+	^ someVariables collect: [ :each | each name asString ] as: Set
+]
+
+{ #category : 'private' }
+MCPChangeClassDefinitionCommand >> ownSlotNamesOf: aBehavior [
+
+	^ self namesOf: aBehavior localSlots
+]
+
+{ #category : 'private - checking' }
+MCPChangeClassDefinitionCommand >> refuse: aBlock [
+
+	RBRefactoringError signal: (String streamContents: aBlock)
+]
+
+{ #category : 'private - checking' }
+MCPChangeClassDefinitionCommand >> refuseTakenName: aSlotName [
+
+	self refuse: [ :stream | stream << aSlotName << ' is already defined in the class ' << self className << ' or its hierarchy.' ]
+]
+
+{ #category : 'accessing' }
+MCPChangeClassDefinitionCommand >> sharedPoolNames: someNamesOrNil [
+
+	sharedPoolNames := someNamesOrNil
+]
+
+{ #category : 'accessing' }
+MCPChangeClassDefinitionCommand >> sharedVariableNames: someNamesOrNil [
+
+	sharedVariableNames := someNamesOrNil
+]
+
+{ #category : 'private' }
+MCPChangeClassDefinitionCommand >> sharedVariablesUnder: aSuperclass own: someVariables pools: somePools [
+	"The class variables a class under aSuperclass sees, given those it defines and the pools it reads itself."
+
+	| classes |
+	classes := aSuperclass
+		           ifNil: [ somePools ]
+		           ifNotNil: [ somePools asArray , aSuperclass allSharedPools asArray , aSuperclass withAllSuperclasses asArray ].
+	^ someVariables asArray
+	  , (classes flatCollect: [ :each | each classVarNames collect: [ :name | each classVariableNamed: name ] ])
+]
+
+{ #category : 'accessing' }
+MCPChangeClassDefinitionCommand >> slotDelta [
+
+	^ slotDelta ifNil: [ MCPSlotDelta new ]
+]
+
+{ #category : 'accessing' }
+MCPChangeClassDefinitionCommand >> slotDelta: aSlotDeltaOrNil [
+
+	slotDelta := aSlotDeltaOrNil
+]
+
+{ #category : 'private' }
+MCPChangeClassDefinitionCommand >> slotNamesGivenTo: aBehavior under: aSuperclass [
+	"The names of the slots that side of the class has after the change without defining them: those it inherits and those its traits give it."
+
+	| traitSlots |
+	traitSlots := traitNames ifNil: [ aBehavior slots reject: [ :each | each isDefinedByOwningClass ] ] ifNotNil: [
+			              (self resolvedTraitsNamed: traitNames) flatCollect: [ :each |
+					              (aBehavior isMeta
+						               ifTrue: [ each classSide ]
+						               ifFalse: [ each ]) slots ] ].
+	^ (self namesOf: traitSlots)
+		  addAll: (self namesOf: (aSuperclass ifNil: [ #(  ) ] ifNotNil: [ aSuperclass allSlots ]));
+		  yourself
+]
+
+{ #category : 'private' }
+MCPChangeClassDefinitionCommand >> slotNamesOf: aBehavior under: aSuperclass keptBy: aSlotDelta [
+	"The names of the slots that side of the class has after the change, but for those the patch adds."
+
+	^ (self slotNamesGivenTo: aBehavior under: aSuperclass)
+		  addAll: ((self ownSlotNamesOf: aBehavior) copyWithoutAll: aSlotDelta removed);
+		  yourself
+]
+
+{ #category : 'private' }
+MCPChangeClassDefinitionCommand >> slotsFrom: someSlots patchedBy: aSlotDelta [
+	"Copies, since the new class numbers its slots anew and the instances are read through the slots of the old one."
+
+	^ (someSlots reject: [ :each | aSlotDelta removed includes: each name asString ] thenCollect: [ :each | each copy ]) asArray
+	  , (aSlotDelta added collect: [ :each | (MCPSlotSpec from: each) builderValue ] as: Array)
+]
+
+{ #category : 'private' }
+MCPChangeClassDefinitionCommand >> slotsLostBy: aBehavior under: aSuperclass patchedBy: aSlotDelta [
+	"The slots that side of the class has now and has no slot named like after the change."
+
+	| names |
+	names := (self slotNamesOf: aBehavior under: aSuperclass keptBy: aSlotDelta)
+		         addAll: aSlotDelta addedNames;
+		         yourself.
+	^ aBehavior allSlots reject: [ :each | names includes: each name asString ]
+]
+
+{ #category : 'accessing' }
+MCPChangeClassDefinitionCommand >> traitNames: someNamesOrNil [
+
+	traitNames := someNamesOrNil
+]
+
+{ #category : 'private' }
+MCPChangeClassDefinitionCommand >> variablesLostBy: aClass under: aSuperclass [
+	"The variables the class has now that nothing of the same name replaces after the change."
+
+	| now names |
+	now := self
+		       sharedVariablesUnder: aClass superclass
+		       own: (aClass classVarNames collect: [ :each | aClass classVariableNamed: each ])
+		       pools: aClass sharedPools.
+	names := self namesOf: (self
+			          sharedVariablesUnder: aSuperclass
+			          own: #(  )
+			          pools: (sharedPoolNames ifNil: [ aClass sharedPools ] ifNotNil: [ self resolvedSharedPoolsNamed: sharedPoolNames ])).
+	names addAll: ((sharedVariableNames ifNil: [ aClass classVarNames ]) collect: [ :each | each asString ]).
+	^ (self slotsLostBy: aClass under: aSuperclass patchedBy: self slotDelta) asArray
+	  , (self slotsLostBy: aClass classSide under: (aSuperclass ifNotNil: [ aSuperclass classSide ]) patchedBy: self classSlotDelta)
+			  asArray , (now reject: [ :each | names includes: each name asString ])
+]

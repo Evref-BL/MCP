@@ -1,7 +1,7 @@
 "
 One change a class_update call asks for, planned before any change is made: its action, the context its errors report and, for a slot change, the slot, its new name and its side.
 
-MCPToolUpdateClass orders the plans by action and applies them in that order.
+MCPToolUpdateClass orders the plans by action and applies them in that order. While a plan checks only, running its command checks the change without making it.
 "
 Class {
 	#name : 'MCPClassUpdateSpec',
@@ -11,7 +11,8 @@ Class {
 		'updateAction',
 		'slotName',
 		'newSlotName',
-		'classSide'
+		'classSide',
+		'checksOnly'
 	],
 	#category : 'MCP-IDE-Specs',
 	#package : 'MCP-IDE',
@@ -27,6 +28,26 @@ MCPClassUpdateSpec class >> updateAction: anUpdateAction requestedContext: aDict
 		  yourself
 ]
 
+{ #category : 'testing' }
+MCPClassUpdateSpec >> changesDefinition [
+	"Whether it changes a part of the class definition that Pharo can install together with the others."
+
+	^ #( 'reparent' 'replaceLayout' 'removeSlot' 'addSlot' 'replaceTraits' 'replaceSharedVariables' 'replaceSharedPools' ) includes:
+		  self updateAction
+]
+
+{ #category : 'accessing' }
+MCPClassUpdateSpec >> checksOnly [
+
+	^ checksOnly ifNil: [ false ]
+]
+
+{ #category : 'accessing' }
+MCPClassUpdateSpec >> checksOnly: aBoolean [
+
+	checksOnly := aBoolean
+]
+
 { #category : 'accessing' }
 MCPClassUpdateSpec >> classSide [
 
@@ -37,6 +58,13 @@ MCPClassUpdateSpec >> classSide [
 MCPClassUpdateSpec >> classSide: aBoolean [
 
 	classSide := aBoolean
+]
+
+{ #category : 'testing' }
+MCPClassUpdateSpec >> dependsOnDefinition [
+	"Whether it changes the class definition, or a slot whose name the rest of the definition may take."
+
+	^ self changesDefinition or: [ #( 'renameSlot' 'pullUpSlot' 'pushDownSlot' ) includes: self updateAction ]
 ]
 
 { #category : 'accessing' }
@@ -61,6 +89,15 @@ MCPClassUpdateSpec >> requestedContext [
 MCPClassUpdateSpec >> requestedContext: aDictionary [
 
 	requestedContext := aDictionary ifNil: [ Dictionary new ]
+]
+
+{ #category : 'running' }
+MCPClassUpdateSpec >> run: aClassCommand [
+	"Make the change, or check it without a change to the image, and answer the class."
+
+	^ self checksOnly
+		  ifTrue: [ aClassCommand check ]
+		  ifFalse: [ aClassCommand execute ]
 ]
 
 { #category : 'accessing' }
