@@ -1178,6 +1178,42 @@ MCPToolRunTestsTest >> testRunTestsTimeoutReturnsPartialResultsAndUnrunSelection
 	self assert: (resumedData at: #runCount) equals: expectedRunCount
 ]
 
+{ #category : 'tests - resources' }
+MCPToolRunTestsTest >> testStopsAResourceThatTakesTooLongToTearDown [
+	"timeoutSeconds bounds the answer, so a tearDown that hangs is stopped past it, and the other resource is torn down all the same."
+
+	| command milliseconds resource result troubled |
+	resource := self classNamed: 'MCPToolRunTestsResource'.
+	troubled := self classNamed: 'MCPToolRunTestsTroubledResource'.
+	resource forgetEvents.
+	command := MCPRunTestsCommandTearingDownBriefly
+		           selections: { (MCPTestSelectionSpec className: 'MCPToolRunTestsTwoResourcesTarget') }
+		           timeoutMilliseconds: 500.
+	milliseconds := [ result := troubled tearDownDoing: [ (Delay forSeconds: 10) wait ] during: [ command execute ] ] timeToRun
+		                asMilliSeconds.
+	self
+		assert: milliseconds < 5000
+		description: [ String streamContents: [ :stream | stream << 'took ' << milliseconds printString << ' ms' ] ].
+	self assert: (result asDictionary at: #runCount) equals: 1.
+	self assert: command warnings size equals: 1.
+	self assert: (command warnings first beginsWith: 'Tearing down test resource MCPToolRunTestsTroubledResource was stopped after ').
+	self assert: resource events asArray equals: #( #setUp #tearDown )
+]
+
+{ #category : 'tests - resources' }
+MCPToolRunTestsTest >> testTearsDownTheResourcesAtTheEndOfARun [
+	"One setUp for the tests that share the resource, and a new one for the next run."
+
+	| resource |
+	resource := self classNamed: 'MCPToolRunTestsResource'.
+	resource forgetEvents.
+	[
+		self runTests: { (#classes -> #( 'MCPToolRunTestsResourceTarget' )) }.
+		self assert: resource events asArray equals: #( #setUp #tearDown ).
+		self runTests: { (#classes -> #( 'MCPToolRunTestsResourceTarget' )) }.
+		self assert: resource events asArray equals: #( #setUp #tearDown #setUp #tearDown ) ] ensure: [ resource forgetEvents ]
+]
+
 { #category : 'tests' }
 MCPToolRunTestsTest >> testTestsRunAtTheUserCodePriority [
 	"A call is served above the caller's code, and the tests run where Pharo's own runners run them, at the priority Pharo gives user code, below the image's own processes they rely on, finalization among them."
@@ -1292,6 +1328,26 @@ MCPToolRunTestsTest >> testTwoMessagesRunTogetherSayTheyAreOneMessage [
 		(lines first beginsWith: 'error MCPToolRunTestsNotUnderstoodTarget>>#testRunsTwoMessagesTogether (MessageNotUnderstood): ').
 	self assert: (lines first endsWith:
 			 '. sorted:collect: is one message. To send collect: to what sorted: answers, put the sorted: send in parentheses: (... sorted: ...) collect: ...')
+]
+
+{ #category : 'tests - resources' }
+MCPToolRunTestsTest >> testWarnsOfAResourceThatFailsToTearDown [
+	"The tests ran, so their outcomes are answered whatever a resource does after them, an assertion that fails as much as an error, and the other resource is torn down all the same."
+
+	| resource troubled |
+	resource := self classNamed: 'MCPToolRunTestsResource'.
+	troubled := self classNamed: 'MCPToolRunTestsTroubledResource'.
+	{
+		[ self error: 'the pond leaks' ].
+		[ self assert: false description: 'the pond leaks' ] } do: [ :trouble |
+			| result |
+			resource forgetEvents.
+			result := troubled tearDownDoing: trouble during: [ self runTests: { (#classes -> #( 'MCPToolRunTestsTwoResourcesTarget' )) } ].
+			self assert: (self summaryFrom: result) equals: 'Ran 1 test (1 passed).'.
+			self
+				assert: (self warningsFrom: result) asArray
+				equals: #( 'Tearing down test resource MCPToolRunTestsTroubledResource failed: the pond leaks.' ).
+			self assert: resource events asArray equals: #( #setUp #tearDown ) ]
 ]
 
 { #category : 'tests - timeouts' }

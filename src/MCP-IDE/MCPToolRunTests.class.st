@@ -461,9 +461,9 @@ MCPToolRunTests >> violationForMethodReference: aString [
 
 { #category : 'private - results' }
 MCPToolRunTests >> warningsFor: anOperation [
-	"test_run refuses a selection that names nothing before anything runs, so a call that ran has nothing to warn of."
+	"A selection that names nothing is refused before anything runs, so what is left to warn of went wrong around the tests."
 
-	^ #(  )
+	^ anOperation warnings
 ]
 
 { #category : 'private' }

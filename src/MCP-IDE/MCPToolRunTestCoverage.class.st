@@ -137,9 +137,3 @@ MCPToolRunTestCoverage >> title [
 
 	^ 'Run Test Coverage'
 ]
-
-{ #category : 'private - results' }
-MCPToolRunTestCoverage >> warningsFor: anOperation [
-
-	^ anOperation warnings
-]

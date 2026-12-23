@@ -94,10 +94,12 @@ MCPRunTestCoverageCommand >> shouldIgnoreMethod: aMethod [
 
 { #category : 'accessing' }
 MCPRunTestCoverageCommand >> warnings [
-	"What the scope said, and the methods left out because measuring them would stop the image."
+	"What the scope said, what went wrong around the tests, and the methods left out because measuring them would stop the image."
 
-	(leftOutMethodCount ifNil: [ 0 ]) = 0 ifTrue: [ ^ coverageScope warnings ].
-	^ coverageScope warnings
+	| scopeAndTests |
+	scopeAndTests := coverageScope warnings , super warnings.
+	(leftOutMethodCount ifNil: [ 0 ]) = 0 ifTrue: [ ^ scopeAndTests ].
+	^ scopeAndTests
 	  , { ('Did not measure {1} in Pharo''s {2} packages: coverage runs through them, and measuring them stops the image.' format: {
 				   (leftOutMethodCount printString , (leftOutMethodCount = 1
 					     ifTrue: [ ' method' ]
