@@ -25,6 +25,26 @@ MCPToolUpdateWholeClassTest >> assertRefused: aResult leaving: aState with: some
 	self assert: (self textFrom: aResult) equals: aText
 ]
 
+{ #category : 'private - asserting' }
+MCPToolUpdateWholeClassTest >> assertSlotIsRenamedWith: someUpdates on: aBehavior [
+	"A forced call that takes the variable Gone from the methods of aBehavior renames a slot too: in its accessors, and in the methods that read Gone, which are left reading an undeclared variable."
+
+	self defineAccessorsOf: 'mcpWholeUpdateKept' in: aBehavior.
+	self ensureMethodSource: 'direct ^ mcpWholeUpdateKept -> Gone' protocol: 'accessing' on: aBehavior.
+	self ensureMethodSource: 'sent ^ self mcpWholeUpdateKept -> Gone' protocol: 'accessing' on: aBehavior.
+	self deny: (self resultIndicatesError: (self update: someUpdates , {
+					  (#comment -> 'Renamed.').
+					  (#force -> true).
+					  ((aBehavior isMeta
+						    ifTrue: [ #classSlots ]
+						    ifFalse: [ #slots ]) -> { (#rename -> { ('mcpWholeUpdateKept' -> 'renamed') } asDictionary) } asDictionary) })).
+	self assert: (aBehavior localSlots collect: [ :each | each name ] as: Array) equals: #( #renamed ).
+	self assertCollection: aBehavior localSelectors hasSameElements: #( #renamed #renamed: #direct #sent ).
+	self assert: ((aBehavior >> #direct) sourceCode includesSubstring: 'renamed -> Gone').
+	self assert: ((aBehavior >> #sent) sourceCode includesSubstring: 'self renamed -> Gone').
+	self assert: aBehavior instanceSide comment equals: 'Renamed.'
+]
+
 { #category : 'private - fixtures' }
 MCPToolUpdateWholeClassTest >> create: aClassName under: aSuperclassName slots: someSlots [
 
@@ -81,7 +101,7 @@ MCPToolUpdateWholeClassTest >> definitionOf: aClass [
 MCPToolUpdateWholeClassTest >> fixtureClassNames [
 
 	^ #( 'TMCPWholeUpdateTrait' 'MCPWholeUpdateOldParent' 'MCPWholeUpdateParent' 'MCPWholeUpdateTaken' 'MCPWholeUpdateTarget'
-	     'MCPWholeUpdateChild' 'MCPWholeUpdateGrandchild' )
+	     'MCPWholeUpdateRenamed' 'MCPWholeUpdateChild' 'MCPWholeUpdateGrandchild' )
 ]
 
 { #category : 'private - fixtures' }
@@ -105,6 +125,111 @@ MCPToolUpdateWholeClassTest >> stateWith: someInstances [
 			   as: Array).
 		  (target superclass subclasses occurrencesOf: target).
 		  (someInstances collect: [ :each | self valuesIn: each ] as: Array) }
+]
+
+{ #category : 'tests - refused as a whole' }
+MCPToolUpdateWholeClassTest >> testAClassIsNotGivenTheNameOfAVariableItGets [
+	"Its methods that name it would read the variable instead."
+
+	| state target |
+	(self create: 'MCPWholeUpdateParent' under: 'Object' slots: #(  )) addClassVarNamed: 'MCPWholeUpdateRenamed'.
+	target := self createTargetWithSlots: #(  ).
+	self ensureMethodSource: 'itself ^ MCPWholeUpdateTarget' protocol: 'accessing' on: target.
+	state := self stateWith: #(  ).
+	{
+		(#sharedVariables -> #( 'MCPWholeUpdateRenamed' )).
+		(#superclass -> 'MCPWholeUpdateParent') } do: [ :each |
+			self
+				assertRefused: (self update: {
+							 each.
+							 (#newName -> 'MCPWholeUpdateRenamed') })
+				leaving: state
+				with: #(  )
+				saying:
+				'Unable to change the definition of class MCPWholeUpdateTarget: The class cannot be renamed to MCPWholeUpdateRenamed, the name of a class variable it is given: MCPWholeUpdateTarget>>#itself refers to the class. Nothing was changed.' ]
+]
+
+{ #category : 'tests - refused as a whole' }
+MCPToolUpdateWholeClassTest >> testAClassIsNotGivenTheNameOfAnArgument [
+	"Pharo finds the argument while it plans the rename, once its other checks are done."
+
+	| result state |
+	self
+		ensureMethodSource: 'itself ^ [ :MCPWholeUpdateRenamed | MCPWholeUpdateTarget ]'
+		protocol: 'accessing'
+		on: (self createTargetWithSlots: #(  )).
+	state := self stateWith: #(  ).
+	result := self update: {
+			          (#comment -> 'Renamed.').
+			          (#newName -> 'MCPWholeUpdateRenamed') }.
+	self assert: (self resultIndicatesError: result).
+	self assert: (self stateWith: #(  )) equals: state.
+	self assert: ((self textFrom: result) endsWith: '. Nothing was changed.')
+]
+
+{ #category : 'tests - done as a whole' }
+MCPToolUpdateWholeClassTest >> testAClassThatNamesItselfIsRenamed [
+	"Pharo 14 looks for the method under the name the class no longer has."
+
+	| target |
+	target := self createTargetWithSlots: #(  ).
+	self ensureMethodSource: 'itself ^ MCPWholeUpdateTarget' protocol: 'accessing' on: target.
+	self
+		assert: (self update: {
+					 (#newName -> 'MCPWholeUpdateRenamed').
+					 (#comment -> 'Renamed.') })
+		says: #( 'Applied 2 updates to class MCPWholeUpdateTarget:' 'Set comment for class MCPWholeUpdateTarget.'
+			   'Renamed class MCPWholeUpdateTarget to MCPWholeUpdateRenamed.' ).
+	self assert: target name equals: #MCPWholeUpdateRenamed.
+	self assert: (target new perform: #itself) identicalTo: target
+]
+
+{ #category : 'tests - refused as a whole' }
+MCPToolUpdateWholeClassTest >> testALayoutThatPharoCannotGiveLeavesTheClassUnderItsSuperclass [
+	"Pharo 13 and 14 cannot give a layout without slots to the instances of a class. When it has a subclass, they find out once the class is out of its superclass's subclasses. The other versions do it."
+
+	| instances result state target |
+	self create: 'MCPWholeUpdateOldParent' under: 'Object' slots: #(  ).
+	target := self create: 'MCPWholeUpdateTarget' under: 'MCPWholeUpdateOldParent' slots: #( 'own' ).
+	self create: 'MCPWholeUpdateChild' under: 'MCPWholeUpdateTarget' slots: #(  ).
+	instances := { (self instanceOf: target holding: { ('own' -> 1) }) }.
+	state := self stateWith: instances.
+	result := self update: {
+			          (#superclass -> 'Object').
+			          (#layout -> 'ByteLayout') }.
+	(self resultIndicatesError: result) ifFalse: [
+			self assert: target superclass identicalTo: Object.
+			^ self assert: target classLayout class identicalTo: ByteLayout ].
+	self assert: (self stateWith: instances) equals: state.
+	self assert: ((self textFrom: result) endsWith: '. Nothing was changed.')
+]
+
+{ #category : 'tests - refused as a whole' }
+MCPToolUpdateWholeClassTest >> testALayoutWithoutSlotsTakesNoSlotPatch [
+	"Pharo drops the slots of such a class: a slot to rename or push down is gone, and one to add or pull up never comes."
+
+	| child instances state target |
+	target := self createTargetWithSlots: #( own ).
+	child := self create: 'MCPWholeUpdateChild' under: 'MCPWholeUpdateTarget' slots: #( inChild ).
+	instances := {
+		             (self instanceOf: target holding: { ('own' -> 1) }).
+		             (self instanceOf: child holding: {
+				              ('own' -> 2).
+				              ('inChild' -> 3) }) }.
+	state := self stateWith: instances.
+	{
+		(#rename -> { ('own' -> 'other') } asDictionary).
+		(#pushDown -> #( 'own' )).
+		(#pullUp -> #( 'inChild' )).
+		(#add -> #( 'new' )) } do: [ :each |
+			self
+				assertRefused: (self update: {
+							 (#layout -> 'ByteLayout').
+							 (#slots -> { each } asDictionary) })
+				leaving: state
+				with: instances
+				saying:
+				'Unable to change the definition of class MCPWholeUpdateTarget: With ByteLayout, the class has no slots to add, rename, pull up or push down. Nothing was changed.' ]
 ]
 
 { #category : 'tests - refused as a whole' }
@@ -269,6 +394,61 @@ MCPToolUpdateWholeClassTest >> testASlotInRemoveAndAddIsReplaced [
 	self assert: (self valuesIn: instance) equals: {
 			(#count -> nil).
 			(#limit -> 5) }
+]
+
+{ #category : 'tests - done as a whole' }
+MCPToolUpdateWholeClassTest >> testASlotIsRenamedInMethodsLeftWithoutAClassVariable [
+	"From Pharo 14, a method that reads an undeclared variable does not compile unless the compiler is told to let it."
+
+	| instance target |
+	target := self createTargetWithSlots: #( 'mcpWholeUpdateKept' ).
+	target addClassVarNamed: 'Gone'.
+	instance := self instanceOf: target holding: { ('mcpWholeUpdateKept' -> 1) }.
+	self assertSlotIsRenamedWith: { (#sharedVariables -> #(  )) } on: target.
+	self assert: (self valuesIn: instance) equals: { (#renamed -> 1) }
+]
+
+{ #category : 'tests - done as a whole' }
+MCPToolUpdateWholeClassTest >> testASlotIsRenamedInMethodsLeftWithoutAVariableOfTheOldSuperclass [
+
+	(self create: 'MCPWholeUpdateOldParent' under: 'Object' slots: #(  )) addClassVarNamed: 'Gone'.
+	self
+		assertSlotIsRenamedWith: { (#superclass -> 'Object') }
+		on: (self create: 'MCPWholeUpdateTarget' under: 'MCPWholeUpdateOldParent' slots: #( 'mcpWholeUpdateKept' ))
+]
+
+{ #category : 'tests - done as a whole' }
+MCPToolUpdateWholeClassTest >> testASlotIsRenamedInMethodsLeftWithoutAnotherSlot [
+	"On either side of the class, whose name then changes in such a method too."
+
+	| instance renamed target updates |
+	target := self
+		          createClassNamed: 'MCPWholeUpdateTarget'
+		          superclassName: 'Object'
+		          slots: #( 'kept' 'gone' )
+		          classSlots: #( 'classKept' 'classGone' ).
+	self ensureMethodSource: 'sum ^ { kept. gone. MCPWholeUpdateTarget }' protocol: 'accessing' on: target.
+	self ensureMethodSource: 'sum ^ { classKept. classGone }' protocol: 'accessing' on: target class.
+	target instVarNamed: 'classKept' put: 2.
+	instance := self instanceOf: target holding: { ('kept' -> 1) }.
+	updates := {
+		           (#slots -> {
+			            (#remove -> #( 'gone' )).
+			            (#rename -> { ('kept' -> 'renamed') } asDictionary) } asDictionary).
+		           (#classSlots -> {
+			            (#remove -> #( 'classGone' )).
+			            (#rename -> { ('classKept' -> 'classRenamed') } asDictionary) } asDictionary).
+		           (#comment -> 'Renamed.').
+		           (#newName -> 'MCPWholeUpdateRenamed').
+		           (#force -> true) }.
+	self deny: (self resultIndicatesError: (self update: updates)).
+	renamed := self classNamed: 'MCPWholeUpdateRenamed'.
+	self assert: renamed identicalTo: target.
+	self assert: renamed comment equals: 'Renamed.'.
+	self assert: (self valuesIn: instance) equals: { (#renamed -> 1) }.
+	self assert: (renamed instVarNamed: 'classRenamed') equals: 2.
+	self assert: (renamed >> #sum) sourceCode substrings equals: 'sum ^ { renamed. gone. MCPWholeUpdateRenamed }' substrings.
+	self assert: (renamed class >> #sum) sourceCode substrings equals: 'sum ^ { classRenamed. classGone }' substrings
 ]
 
 { #category : 'tests - refused as a whole' }
@@ -474,6 +654,30 @@ MCPToolUpdateWholeClassTest >> testAnAccessorIsNotRenamedToAnInheritedSelector [
 		leaving: state
 		with: instances
 		saying: refusal
+]
+
+{ #category : 'tests - refused as a whole' }
+MCPToolUpdateWholeClassTest >> testAnAccessorIsNotRenamedToOneRenamedAfterIt [
+	"The renames of the class side follow those of the instance side. Once the first accessor has the name of the second, the senders of the two cannot be told apart."
+
+	| state target |
+	target := self
+		          createClassNamed: 'MCPWholeUpdateTarget'
+		          superclassName: 'Object'
+		          slots: #( mcpWholeUpdateCount )
+		          classSlots: #( mcpWholeUpdateTotal ).
+	self defineAccessorsOf: 'mcpWholeUpdateCount' in: target.
+	self defineAccessorsOf: 'mcpWholeUpdateTotal' in: target class.
+	state := self stateWith: #(  ).
+	self
+		assertRefused: (self update: {
+					 (#slots -> { (#rename -> { ('mcpWholeUpdateCount' -> 'mcpWholeUpdateTotal') } asDictionary) } asDictionary).
+					 (#classSlots -> { (#rename -> { ('mcpWholeUpdateTotal' -> 'sum') } asDictionary) } asDictionary) })
+		leaving: state
+		with: #(  )
+		saying:
+		'Failed to rename slot mcpWholeUpdateCount to mcpWholeUpdateTotal in class MCPWholeUpdateTarget: Cannot rename accessor mcpWholeUpdateCount to mcpWholeUpdateTotal because the same call renames the accessor mcpWholeUpdateTotal of the other side. Rename that slot in a call of its own first. Nothing was changed.'.
+	self assertCollection: target class localSelectors hasSameElements: #( #mcpWholeUpdateTotal #mcpWholeUpdateTotal: )
 ]
 
 { #category : 'tests - done as a whole' }

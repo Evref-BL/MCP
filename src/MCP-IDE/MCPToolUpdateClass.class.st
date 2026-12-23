@@ -176,6 +176,7 @@ MCPToolUpdateClass >> definitionCommandFor: request [
 	^ (MCPChangeClassDefinitionCommand
 		   className: (request stringArgumentNamed: 'name')
 		   superclassName: (request stringArgumentNamed: 'superclass'))
+		  newClassName: (request stringArgumentNamed: 'newName');
 		  layoutName: (request stringArgumentNamed: 'layout');
 		  slotDelta: (self slotDeltaIn: request side: false);
 		  classSlotDelta: (self slotDeltaIn: request side: true);
@@ -308,11 +309,13 @@ MCPToolUpdateClass >> executeRenameSlotWithPlan: plan request: request [
 		  apply: plan
 		  force: false
 		  work: [
-				  plan run: (MCPRenameSlotCommand
-						   className: className
-						   slotName: plan slotName
-						   newSlotName: plan newSlotName
-						   classSide: plan classSide) ]
+				  plan run: ((self
+						    slotRenameFrom: plan slotName
+						    to: plan newSlotName
+						    classSide: plan classSide
+						    in: request)
+						   nextRenames: (self slotRenamesAfter: plan in: request);
+						   yourself) ]
 		  summary: [ :updatedClass |
 				  String streamContents: [ :stream |
 					  stream << 'Renamed slot ' << plan slotName << ' to ' << plan newSlotName << ' in class ' << className << '.' ] ]
@@ -558,7 +561,7 @@ MCPToolUpdateClass >> planForAction: action in: request [
 
 { #category : 'private - planning' }
 MCPToolUpdateClass >> plansInstalledTogetherIn: plans [
-	"The plans that MCPChangeClassDefinitionCommand carries out as one: those that change the definition, unless there is only one and no slot is renamed or moved after it. That one keeps the command it has alone."
+	"The plans that MCPChangeClassDefinitionCommand carries out as one: those that change the definition, unless there is only one and nothing is renamed or moved after it that depends on it. That one keeps the command it has alone."
 
 	^ (plans count: [ :each | each dependsOnDefinition ]) > 1
 		  ifTrue: [ plans select: [ :each | each changesDefinition ] ]
@@ -699,6 +702,29 @@ MCPToolUpdateClass >> slotPlansIn: request side: classSide [
 	delta pushedDown do: [ :each | plans add: (planFor value: 'pushDownSlot' value: each value: nil) ].
 	delta removed do: [ :each | plans add: (planFor value: 'removeSlot' value: each value: nil) ].
 	^ plans
+]
+
+{ #category : 'private - updating' }
+MCPToolUpdateClass >> slotRenameFrom: slotName to: newSlotName classSide: aBoolean in: request [
+
+	^ MCPRenameSlotCommand
+		  className: (request stringArgumentNamed: 'name')
+		  slotName: slotName
+		  newSlotName: newSlotName
+		  classSide: aBoolean
+]
+
+{ #category : 'private - updating' }
+MCPToolUpdateClass >> slotRenamesAfter: plan in: request [
+	"The renames of class-side slots, which follow those of the instance side."
+
+	plan classSide ifTrue: [ ^ #(  ) ].
+	^ ((self slotDeltaIn: request side: true) ifNil: [ ^ #(  ) ]) renamed associations collect: [ :each |
+			  self
+				  slotRenameFrom: each key
+				  to: each value
+				  classSide: true
+				  in: request ]
 ]
 
 { #category : 'private - arguments' }

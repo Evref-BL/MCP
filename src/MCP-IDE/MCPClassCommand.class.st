@@ -53,13 +53,15 @@ MCPClassCommand >> installing: aBlock [
 
 { #category : 'private' }
 MCPClassCommand >> installing: aBlock under: aSuperclass [
-	"Pharo migrates the instances of each class it reshapes inside a block that stops any unwinding through it: an exception there reaches the handler around the call, whose answer is dropped, and Pharo goes on without installing that new class, which it has already listed among the subclasses of its superclass, aSuperclass for the class the command names. The first exception whose handling unwinds is noted, and if Pharo goes on, the subclass links are repaired once it is done and the change fails, naming the classes Pharo abandoned. Pharo reshapes the classes one at a time, so it may have changed the class the command names before abandoning a subclass, which keeps its old shape. One a handler resumes is no failure."
+	"Pharo migrates the instances of each class it reshapes inside a block that stops any unwinding through it: an exception there reaches the handler around the call, whose answer is dropped, and Pharo goes on without installing that new class, which it has already listed among the subclasses of its superclass, aSuperclass for the class the command names. The first exception whose handling unwinds is noted, and if Pharo goes on, the subclass links are repaired once it is done and the change fails, naming the classes Pharo abandoned. Pharo reshapes the classes one at a time, so it may have changed the class the command names before abandoning a subclass, which keeps its old shape. One a handler resumes is no failure. An exception that ends the install, as when a subclass cannot follow a new layout, can leave the same links broken, which are repaired on its way out."
 
 	| failure reshaped value |
 	reshaped := self currentClass withAllSubclasses.
-	value := aBlock
-		         on: Exception
-		         do: [ :exception | exception resume: ([ exception outer ] ifCurtailed: [ failure ifNil: [ failure := exception ] ]) ].
+	value := [
+		         aBlock
+			         on: Exception
+			         do: [ :exception | exception resume: ([ exception outer ] ifCurtailed: [ failure ifNil: [ failure := exception ] ]) ] ]
+		         ifCurtailed: [ self restoreHierarchyOf: reshaped afterAbandonedInstallUnder: aSuperclass ].
 	failure ifNotNil: [
 			| abandoned named |
 			abandoned := self restoreHierarchyOf: reshaped afterAbandonedInstallUnder: aSuperclass.

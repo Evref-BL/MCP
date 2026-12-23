@@ -5,7 +5,8 @@ Class {
 	#name : 'MCPRenameSlotCommand',
 	#superclass : 'MCPClassSlotCommand',
 	#instVars : [
-		'newSlotName'
+		'newSlotName',
+		'nextRenames'
 	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
@@ -52,6 +53,7 @@ MCPRenameSlotCommand >> check [
 	| behavior |
 	behavior := self refactoringBehaviorForClass: self currentClass.
 	self validateSlotRenameInBehavior: behavior.
+	self validateNextRenames.
 	self rewrittenReferencesInBehavior: behavior.
 	^ self currentClass
 ]
@@ -73,6 +75,19 @@ MCPRenameSlotCommand >> newSlotName [
 MCPRenameSlotCommand >> newSlotName: aNewSlotName [
 
 	newSlotName := aNewSlotName
+]
+
+{ #category : 'accessing' }
+MCPRenameSlotCommand >> nextRenames [
+
+	^ nextRenames ifNil: [ #(  ) ]
+]
+
+{ #category : 'accessing' }
+MCPRenameSlotCommand >> nextRenames: someRenameSlotCommands [
+	"The renames of slots of the other side of the class that the call makes after this one."
+
+	nextRenames := someRenameSlotCommands
 ]
 
 { #category : 'private' }
@@ -136,6 +151,15 @@ MCPRenameSlotCommand >> renameAccessorsInBehavior: aBehavior [
 ]
 
 { #category : 'private' }
+MCPRenameSlotCommand >> renamedAccessors [
+	"The renames of the methods named after the slot that there are to rename."
+
+	| behavior |
+	behavior := self refactoringBehaviorForClass: self currentClass.
+	^ self accessorRenames select: [ :each | (self hierarchyImplementorsOf: each key inBehavior: behavior) isNotEmpty ]
+]
+
+{ #category : 'private' }
 MCPRenameSlotCommand >> rewriteOfSelector: aSelector inBehavior: aBehavior [
 	"A block compiling the method rewritten for the new name, or nil when nothing in it changes."
 
@@ -183,6 +207,23 @@ MCPRenameSlotCommand >> validateAccessorRenamesInBehavior: aBehavior [
 			implementors := self hierarchyImplementorsOf: each key inBehavior: aBehavior.
 			self refuseAccessorRename: each givenBy: implementors.
 			implementors ifNotEmpty: [ self refuseOtherImplementorsOf: each key inBehavior: aBehavior ] ]
+]
+
+{ #category : 'private' }
+MCPRenameSlotCommand >> validateNextRenames [
+	"An accessor that takes the name of one the call renames after it would make that one's senders impossible to tell from its own, and Pharo would refuse the second rename once the first is made."
+
+	| nextNames |
+	nextNames := self nextRenames flatCollect: [ :each | each renamedAccessors collect: [ :accessor | accessor key ] ].
+	self renamedAccessors
+		detect: [ :each | nextNames includes: each value ]
+		ifFound: [ :each |
+				RBRefactoringError signal:
+					('Cannot rename accessor {1} to {2} because the same call renames the accessor {2} of the other side. Rename that slot in a call of its own first.'
+						 format: {
+								 each key.
+								 each value }) ]
+		ifNone: [ ]
 ]
 
 { #category : 'private' }

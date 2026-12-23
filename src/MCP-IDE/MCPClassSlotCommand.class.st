@@ -58,7 +58,7 @@ MCPClassSlotCommand >> execute [
 	slotsBefore := self slotsDefinedAtOrBelow: behavior.
 	[
 		self installing: [
-				self applyToBehavior: behavior.
+				self compilingUndeclaredVariables: [ self applyToBehavior: behavior ].
 				self restoreKindsFrom: slotsBefore at: behavior ] ] ensure: [ self restoreHeldValuesExceptUnder: layouts ].
 	^ self currentClass
 ]

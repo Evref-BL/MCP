@@ -18,7 +18,8 @@ Class {
 		'classSlotDelta',
 		'traitNames',
 		'sharedVariableNames',
-		'sharedPoolNames'
+		'sharedPoolNames',
+		'newClassName'
 	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
@@ -77,6 +78,30 @@ MCPChangeClassDefinitionCommand >> checkAddedBy: aSlotDelta to: aBehavior under:
 ]
 
 { #category : 'private - checking' }
+MCPChangeClassDefinitionCommand >> checkLayoutOf: aClass [
+	"Pharo drops the slots of a class whose layout holds none without a word: one the patch adds would not be there, and one it renames or moves would be gone."
+
+	| layoutClass |
+	(self slotDelta added isEmpty and: [ self slotDelta namesMoved isEmpty ]) ifTrue: [ ^ self ].
+	layoutClass := layoutName ifNil: [ aClass classLayout class ] ifNotNil: [ self resolvedLayoutClassNamed: layoutName ].
+	(layoutClass includesBehavior: PointerLayout) ifTrue: [ ^ self ].
+	self refuse: [ :stream |
+		stream << 'With ' << layoutClass name << ', the class has no slots to add, rename, pull up or push down' ]
+]
+
+{ #category : 'private - checking' }
+MCPChangeClassDefinitionCommand >> checkNewNameOf: aClass under: aSuperclass [
+	"The class is renamed after this change, when its methods that name it would read a class variable of the new name instead."
+
+	newClassName ifNil: [ ^ self ].
+	((self sharedVariableNamesOf: aClass under: aSuperclass) includes: newClassName) ifFalse: [ ^ self ].
+	(self methodsUsing: { aClass binding } below: aClass) ifNotEmpty: [ :uses |
+			self refuse: [ :stream |
+					stream << 'The class cannot be renamed to ' << newClassName << ', the name of a class variable it is given: '
+					<< uses first key printString << ' refers to the class' ] ]
+]
+
+{ #category : 'private - checking' }
 MCPChangeClassDefinitionCommand >> checkPatch: aSlotDelta of: aBehavior under: aSuperclass [
 	"A slot to remove, rename or push down must be the class's own, and a slot to rename or move after this change must not have a name that the superclass or a trait then gives the class."
 
@@ -95,6 +120,7 @@ MCPChangeClassDefinitionCommand >> checkPatch: aSlotDelta of: aBehavior under: a
 { #category : 'private - checking' }
 MCPChangeClassDefinitionCommand >> checkPatchesOf: aClass under: aSuperclass [
 
+	self checkLayoutOf: aClass.
 	self checkPatch: self slotDelta of: aClass under: aSuperclass.
 	self checkPatch: self classSlotDelta of: aClass classSide under: (aSuperclass ifNotNil: [ aSuperclass classSide ])
 ]
@@ -123,12 +149,13 @@ MCPChangeClassDefinitionCommand >> classSlotDelta: aSlotDeltaOrNil [
 
 { #category : 'executing' }
 MCPChangeClassDefinitionCommand >> execute [
-	"The slot patches are checked and the methods that would lose a variable are named in a warning before Pharo installs the class."
+	"The slot patches and the new name are checked and the methods that would lose a variable are named in a warning before Pharo installs the class."
 
 	| class superclass |
 	class := self currentClass.
 	superclass := self superclassName ifNil: [ class superclass ] ifNotNil: [ :name | self resolvedSuperclassNamed: name ].
 	self checkPatchesOf: class under: superclass.
+	self checkNewNameOf: class under: superclass.
 	self warnOfMethodsUsing: (self variablesLostBy: class under: superclass) below: class.
 	self installing: [ (self builderFor: class under: superclass) install ] under: superclass.
 	^ self currentClass
@@ -144,6 +171,13 @@ MCPChangeClassDefinitionCommand >> layoutName: aStringOrNil [
 MCPChangeClassDefinitionCommand >> namesOf: someVariables [
 
 	^ someVariables collect: [ :each | each name asString ] as: Set
+]
+
+{ #category : 'accessing' }
+MCPChangeClassDefinitionCommand >> newClassName: aStringOrNil [
+	"The name the class is given after this change."
+
+	newClassName := aStringOrNil
 ]
 
 { #category : 'private' }
@@ -184,6 +218,18 @@ MCPChangeClassDefinitionCommand >> sharedPoolNames: someNamesOrNil [
 MCPChangeClassDefinitionCommand >> sharedVariableNames: someNamesOrNil [
 
 	sharedVariableNames := someNamesOrNil
+]
+
+{ #category : 'private' }
+MCPChangeClassDefinitionCommand >> sharedVariableNamesOf: aClass under: aSuperclass [
+	"The names of the class variables the class sees after the change."
+
+	^ (self namesOf: (self
+				    sharedVariablesUnder: aSuperclass
+				    own: #(  )
+				    pools: (sharedPoolNames ifNil: [ aClass sharedPools ] ifNotNil: [ self resolvedSharedPoolsNamed: sharedPoolNames ])))
+		  addAll: ((sharedVariableNames ifNil: [ aClass classVarNames ]) collect: [ :each | each asString ]);
+		  yourself
 ]
 
 { #category : 'private' }
@@ -266,11 +312,7 @@ MCPChangeClassDefinitionCommand >> variablesLostBy: aClass under: aSuperclass [
 		       sharedVariablesUnder: aClass superclass
 		       own: (aClass classVarNames collect: [ :each | aClass classVariableNamed: each ])
 		       pools: aClass sharedPools.
-	names := self namesOf: (self
-			          sharedVariablesUnder: aSuperclass
-			          own: #(  )
-			          pools: (sharedPoolNames ifNil: [ aClass sharedPools ] ifNotNil: [ self resolvedSharedPoolsNamed: sharedPoolNames ])).
-	names addAll: ((sharedVariableNames ifNil: [ aClass classVarNames ]) collect: [ :each | each asString ]).
+	names := self sharedVariableNamesOf: aClass under: aSuperclass.
 	^ (self slotsLostBy: aClass under: aSuperclass patchedBy: self slotDelta) asArray
 	  , (self slotsLostBy: aClass classSide under: (aSuperclass ifNotNil: [ aSuperclass classSide ]) patchedBy: self classSlotDelta)
 			  asArray , (now reject: [ :each | names includes: each name asString ])

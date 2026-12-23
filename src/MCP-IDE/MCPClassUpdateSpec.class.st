@@ -62,9 +62,9 @@ MCPClassUpdateSpec >> classSide: aBoolean [
 
 { #category : 'testing' }
 MCPClassUpdateSpec >> dependsOnDefinition [
-	"Whether it changes the class definition, or a slot whose name the rest of the definition may take."
+	"Whether it changes the class definition, or gives a slot or the class a name that the rest of the definition may take."
 
-	^ self changesDefinition or: [ #( 'renameSlot' 'pullUpSlot' 'pushDownSlot' ) includes: self updateAction ]
+	^ self changesDefinition or: [ #( 'renameSlot' 'pullUpSlot' 'pushDownSlot' 'rename' ) includes: self updateAction ]
 ]
 
 { #category : 'accessing' }
