@@ -65,10 +65,10 @@ MCPCreateRepositoryCommand >> addRequestedPackagesTo: aRepository [
 
 { #category : 'private - creating' }
 MCPCreateRepositoryCommand >> asksForAnotherDirectoryThanHeadOf: aRepository [
-	"Whether the subdirectory asked for is not the source directory the .project at HEAD names, which is the one Iceberg reads packages from. Compared as paths: ./src and src/ are the directory src."
+	"Whether the subdirectory asked for is not the source directory the .project at HEAD names, which is the one Iceberg reads packages from. Compared by the segments of their paths: ./src and src/ are the directory src, and . is the root, as an empty name is."
 
 	^ subdirectory isNotNil and: [
-		  aRepository project isUnborn not and: [ (Path from: aRepository subdirectory) ~= (Path from: subdirectory) ] ]
+		  aRepository project isUnborn not and: [ (Path from: aRepository subdirectory) segments ~= (Path from: subdirectory) segments ] ]
 ]
 
 { #category : 'executing' }

@@ -278,9 +278,10 @@ MCPRepositoryCommand >> packageNamesDeclaredInMethod: aSourceString [
 
 { #category : 'private - source format' }
 MCPRepositoryCommand >> readsTheSourceDirectoryOfItsCommit: aRepository [
-	"Compared as paths: ./src and src/ are the directory src."
+	"Compared by the segments of their paths: ./src and src/ are the directory src, and . is the root, as an empty name is."
 
-	^ (Path from: aRepository workingCopy referenceCommit project sourceDirectory) = (Path from: aRepository subdirectory)
+	^ (Path from: aRepository workingCopy referenceCommit project sourceDirectory) segments
+	  = (Path from: aRepository subdirectory) segments
 ]
 
 { #category : 'iceberg state' }
