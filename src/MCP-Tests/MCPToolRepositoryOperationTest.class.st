@@ -856,6 +856,36 @@ MCPToolRepositoryOperationTest >> testAttachReportsDuplicateRepository [
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAttachTakesADotForTheRegisteredRootOfACheckout [
+	"A .project whose srcDirectory is empty keeps the packages at the root of the checkout, which . and ./ name too."
+
+	| location otherName repositoryName result |
+	repositoryName := 'MCP Attach Root Source Directory Test'.
+	otherName := 'MCP Attach Root Source Directory Other'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAttachRootSourceDirectory'.
+	self withCleanRepositoryNamed: otherName location: location do: [
+			self shellCommand: 'git init --initial-branch=main ' , (self shellQuote: location pathString).
+			self write: '{ ''srcDirectory'' : '''' }' to: location / '.project'.
+			self write: '{ #format : #tonel }' to: location / '.properties'.
+			self commitAllIn: location message: 'Keep the packages at the root'.
+			result := self attachRepositoryNamed: otherName location: location pathString packages: #(  ).
+			self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+			#( '.' './' ) do: [ :spelling |
+					result := self callToolNamed: 'repository_attach' withArguments: {
+							          (#repository -> repositoryName).
+							          (#location -> location pathString).
+							          (#subdirectory -> spelling) } asDictionary.
+					self
+						assert: (self summaryFrom: result)
+						equals:
+							('Cannot attach repository {1}: repository {2} is already registered at {3}. Use it, or choose another location.' format:
+								 {
+									 repositoryName.
+									 otherName.
+									 location pathString }) ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testAttachTakesAnotherSpellingOfTheRegisteredSourceDirectoryForIt [
 
 	| location otherName repositoryName result |
@@ -2209,6 +2239,26 @@ MCPToolRepositoryOperationTest >> testExportKeepsAnOrderOnlyRewriteOutOfWritten 
 						assert: (self summaryFrom: result)
 						equals: ('Exported repository {1}: nothing to write, its files already hold what the image has.' format: { repositoryName }).
 					self assert: file binaryReadStream upToEnd equals: committed utf8Encoded ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportKeepsTheCommittedFormatOfARootNamedByADot [
+	"The commit keeps its packages at the root and says their format there. The repository names that root by a dot, and the format is still the committed one, whatever the checkout says since."
+
+	| location repository repositoryName result |
+	repositoryName := 'MCP Export Root Format Test'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestExportRootFormat'.
+	self withCleanRepositoryNamed: repositoryName location: location do: [
+			self shellCommand: 'git init --initial-branch=main ' , (self shellQuote: location pathString).
+			self write: '{ ''srcDirectory'' : '''' }' to: location / '.project'.
+			self write: '{ #format : #tonel }' to: location / '.properties'.
+			self commitAllIn: location message: 'Keep the packages at the root'.
+			result := self attachRepositoryNamed: repositoryName location: location pathString packages: #(  ).
+			self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+			self updateRepositoryNamed: repositoryName subdirectory: '.' addPackages: #(  ).
+			self write: '{ #format : #filetree }' to: location / '.properties'.
+			repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+			self assert: (MCPRepositoryCommand new sourceWriterClassFor: repository) id asString equals: 'tonel' ]
 ]
 
 { #category : 'tests' }
