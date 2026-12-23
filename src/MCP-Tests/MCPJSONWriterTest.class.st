@@ -138,6 +138,28 @@ MCPJSONWriterTest >> testTextThatCanBeEncodedIsLeftAsItIs [
 ]
 
 { #category : 'tests' }
+MCPJSONWriterTest >> testTheLastCharacterOfThreeBytesArrivesAsItself [
+	"U+FFFF, which is written as JSON's escape."
+
+	| text |
+	text := self stringOf: #( 97 16rFFFF 98 ).
+	self assert: (STONJSON fromString: (MCPJSONWriter textOf: { text })) equals: { text }.
+	self
+		assert: (self call: 'evaluate' arguments: '{"code":"self error: (String with: (Character value: 16rFFFF))"}') lines first
+		equals: 'Evaluation failed during execution (Error): ' , (self stringOf: #( 16rFFFF ))
+]
+
+{ #category : 'tests' }
+MCPJSONWriterTest >> testTheLengthAnnouncedIsTheLengthSent [
+	"A client waits for every byte announced. The characters are those at both ends of each length UTF-8 has, and around those it cannot carry."
+
+	#( 0 16r7F 16r80 16rFF 16r7FF 16r800 16rD7FF 16rD800 16rDFFF 16rE000 16rFFFE 16rFFFF 16r10000 16r10FFFF 16r110000 ) do: [ :each |
+			| text |
+			text := MCPJSONWriter textOf: { (self stringOf: { each }) }.
+			self assert: (ZnEntity json: text) contentLength equals: text utf8Encoded size ]
+]
+
+{ #category : 'tests' }
 MCPJSONWriterTest >> testTheTranscriptHoldingSuchACharacterIsAnswered [
 
 	self assert:
