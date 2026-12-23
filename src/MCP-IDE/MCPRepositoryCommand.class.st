@@ -6,10 +6,20 @@ It is abstract: it runs no operation of its own, so it leaves execute to its sub
 Class {
 	#name : 'MCPRepositoryCommand',
 	#superclass : 'MCPCommand',
+	#classVars : [
+		'CheckoutProperties'
+	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
 	#tag : 'Commands'
 }
+
+{ #category : 'private - source format' }
+MCPRepositoryCommand class >> checkoutProperties [
+	"What each repository's properties were given from its checkout, by those properties. While they still say that, nothing else gave the repository a format, and the checkout can be read again."
+
+	^ CheckoutProperties ifNil: [ CheckoutProperties := WeakIdentityKeyDictionary new ]
+]
 
 { #category : 'testing' }
 MCPRepositoryCommand class >> isAbstract [
@@ -36,6 +46,28 @@ MCPRepositoryCommand >> adoptHeadCommit: headCommit for: aRepository [
 	workingCopy forceCalculateDirtyPackages
 ]
 
+{ #category : 'private - source format' }
+MCPRepositoryCommand >> adoptUncommittedPropertiesOf: aRepository [
+	"Iceberg reads the format from the .properties of the commit the image refers to, in the source directory of that commit. When the commit has none, it guesses, and guesses FileTree when there is no .project either, as in a repository whose only commit holds a README. A guess, or what the commit says of another source directory, gives way to the checkout. That is read at every call, since a file not committed yet can still change. A format the image was given in another way stays."
+
+	| committed properties |
+	properties := aRepository properties.
+	committed := aRepository workingCopy referenceCommit properties.
+	(committed isUnborn not and: [ self readsTheSourceDirectoryOfItsCommit: aRepository ]) ifTrue: [
+			(self areFromTheCheckout: properties) ifTrue: [ aRepository workingCopy refreshRepositoryProperties ].
+			^ self ].
+	(properties = committed asBornProperties or: [ self areFromTheCheckout: properties ]) ifFalse: [ ^ self ].
+	properties properties: (self checkoutPropertiesOf: aRepository committed: committed).
+	self class checkoutProperties at: properties put: properties properties copy
+]
+
+{ #category : 'private - source format' }
+MCPRepositoryCommand >> areFromTheCheckout: someProperties [
+	"Whether they say what they were given from the checkout, and nothing the image was given since."
+
+	^ (self class checkoutProperties at: someProperties ifAbsent: [ ^ false ]) = someProperties properties
+]
+
 { #category : 'testing' }
 MCPRepositoryCommand >> checkoutOf: aRepository holdsPackageNamed: aPackageName [
 	"Whether the checkout's source directory has a directory for the registered package, named as the format the checkout declares names it. When that cannot be read, nothing shows the package is missing."
@@ -48,6 +80,21 @@ MCPRepositoryCommand >> checkoutOf: aRepository holdsPackageNamed: aPackageName 
 			   writer: (self sourceWriterClassFor: aRepository)) isDirectory ]
 		  on: Error
 		  do: [ true ]
+]
+
+{ #category : 'private - source format' }
+MCPRepositoryCommand >> checkoutPropertiesOf: aRepository committed: committedProperties [
+	"The .properties in the source directory, whole, else what the commit says of the source directory it had. A format neither the file nor the packages there say is the commit's, or the one Iceberg gives a new project."
+
+	| declared |
+	declared := self uncommittedPropertiesOf: aRepository.
+	declared at: #format ifPresent: [ ^ declared ].
+	(declared isEmpty and: [ committedProperties isUnborn not ]) ifTrue: [ declared := committedProperties properties copy ].
+	declared at: #format put: ((self sourceFormatOfPackagesIn: aRepository) ifNil: [
+				 committedProperties isUnborn
+					 ifTrue: [ IceLibgitRepository defaultFileFormat id ]
+					 ifFalse: [ committedProperties at: #format ] ]).
+	^ declared
 ]
 
 { #category : 'iceberg state' }
@@ -227,6 +274,13 @@ MCPRepositoryCommand >> packageNamesDeclaredInMethod: aSourceString [
 					  (node selector beginsWith: 'package:') and: [
 						  node arguments first isLiteralNode and: [ node arguments first value isString ] ] ] ]
 		  thenCollect: [ :node | node arguments first value asString ]
+]
+
+{ #category : 'private - source format' }
+MCPRepositoryCommand >> readsTheSourceDirectoryOfItsCommit: aRepository [
+	"Compared as paths: ./src and src/ are the directory src."
+
+	^ (Path from: aRepository workingCopy referenceCommit project sourceDirectory) = (Path from: aRepository subdirectory)
 ]
 
 { #category : 'iceberg state' }
@@ -416,6 +470,18 @@ MCPRepositoryCommand >> sortedStringsFrom: aCollection [
 ]
 
 { #category : 'private - source format' }
+MCPRepositoryCommand >> sourceFormatOfPackagesIn: aRepository [
+	"The id of the format of the packages in the source directory, or nil when it holds none."
+
+	| directories sourceDirectory |
+	sourceDirectory := self repositorySourceDirectoryFor: aRepository.
+	sourceDirectory isDirectory ifFalse: [ ^ nil ].
+	directories := sourceDirectory directories.
+	(directories anySatisfy: [ :each | each basename endsWith: '.package' ]) ifTrue: [ ^ IceLibgitFiletreeWriter id ].
+	^ (directories anySatisfy: [ :each | (each / 'package.st') exists ]) ifTrue: [ IceLibgitTonelWriter id ]
+]
+
+{ #category : 'private - source format' }
 MCPRepositoryCommand >> sourceRepositoryClassForWriter: aWriterClass [
 	"Monticello reads each format with its own repository class, and Iceberg has
 	no reader that answers Monticello versions, so the pairing is made here. A
@@ -443,7 +509,9 @@ MCPRepositoryCommand >> sourceWriterClassFor: aRepository [
 	own default when the checkout declares none. It cannot answer for a format no
 	writer implements, and that is the one case reported here by name."
 
-	^ [ aRepository properties writerClass ]
+	^ [
+		  self adoptUncommittedPropertiesOf: aRepository.
+		  aRepository properties writerClass ]
 		  on: Error
 		  do: [
 				  (self declaredSourceFormatFor: aRepository)
@@ -459,6 +527,21 @@ MCPRepositoryCommand >> supportedSourceFormatIds [
 	^ (TIceRepositoryWriter users
 		   select: [ :each | (self sourceRepositoryClassForWriter: each) isNotNil ]
 		   thenCollect: [ :each | each id asString ]) asArray sort
+]
+
+{ #category : 'private - source format' }
+MCPRepositoryCommand >> uncommittedPropertiesOf: aRepository [
+	"What the .properties in the checkout's source directory says, or nothing when it is missing or cannot be read."
+
+	| properties |
+	properties := [
+		              IceRepositoryProperties readPropertiesFrom:
+			              (self repositorySourceDirectoryFor: aRepository) / IceRepositoryProperties propertiesFileName ]
+		              on: Error
+		              do: [ nil ].
+	^ properties isDictionary
+		  ifTrue: [ properties ]
+		  ifFalse: [ Dictionary new ]
 ]
 
 { #category : 'private - loading' }

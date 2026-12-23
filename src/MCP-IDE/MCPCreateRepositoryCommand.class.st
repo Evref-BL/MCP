@@ -264,25 +264,9 @@ MCPCreateRepositoryCommand >> readUncommittedProjectFileOf: aRepository [
 	(properties isDictionary and: [ (properties at: 'srcDirectory' ifAbsent: [ '' ]) isString ]) ifFalse: [
 		^ uncommittedProjectFile := #unread ].
 	aRepository workingCopy basicSetProject: (IceBasicProject onProperties: properties commitish: aRepository workingCopy).
-	self readUncommittedRepositoryPropertiesOf: aRepository.
-	uncommittedProjectFile := #read
-]
-
-{ #category : 'private - creating' }
-MCPCreateRepositoryCommand >> readUncommittedRepositoryPropertiesOf: aRepository [
-	"Iceberg reads the properties from HEAD's source directory. When HEAD has no .properties there and no .project, it takes the commit for one older than .project and its format for FileTree, as a README a forge commits leaves it. The project read from the checkout is not that old one: a .properties HEAD lacks is read from the checkout, whole, and without one the format is the one Iceberg gives a project it can read."
-
-	| file properties uncommitted |
 	aRepository workingCopy refreshRepositoryProperties.
-	aRepository workingCopy referenceCommit properties isUnborn ifFalse: [ ^ self ].
-	properties := aRepository workingCopy repositoryProperties.
-	file := (self repositorySourceDirectoryFor: aRepository) / IceRepositoryProperties propertiesFileName.
-	uncommitted := [ IceRepositoryProperties readPropertiesFrom: file ]
-		               on: Error
-		               do: [ nil ].
-	uncommitted isDictionary ifFalse: [ uncommitted := Dictionary new ].
-	uncommitted keysAndValuesDo: [ :key :value | properties at: key put: value ].
-	properties fileFormatId: (uncommitted at: #format ifAbsent: [ IceLibgitRepository defaultFileFormat id ])
+	self adoptUncommittedPropertiesOf: aRepository.
+	uncommittedProjectFile := #read
 ]
 
 { #category : 'private - signaling' }
