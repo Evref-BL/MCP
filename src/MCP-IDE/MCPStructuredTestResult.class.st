@@ -74,6 +74,7 @@ MCPStructuredTestResult class >> helperClasses [
 		  Process.
 		  TestAsserter.
 		  TestCase.
+		  MCPCommand.
 		  self }
 ]
 
@@ -315,7 +316,15 @@ MCPStructuredTestResult >> messageOf: anException forTestCase: aTestCase [
 	((TestTookTooMuchTime handles: anException) and: [ anException messageText isEmpty ]) ifTrue: [
 			timeLimit := self timeLimitOf: aTestCase.
 			timeLimit ifNotNil: [ ^ 'took longer than its time limit of ' , (self class textForDuration: timeLimit) ] ].
-	^ anException messageText ifNil: [ '' ] ifNotNil: [ :text | text asString ]
+	^ anException mcpTextFrom: [ anException messageText ]
+]
+
+{ #category : 'running' }
+MCPStructuredTestResult >> record: anException forTestCase: aTestCase [
+	"The issue is recorded before SUnit counts it, while the stack that signalled is live, since counting may pass it on."
+
+	self recordIssueFrom: anException forTestCase: aTestCase.
+	anException sunitAnnounce: aTestCase toResult: self
 ]
 
 { #category : 'private' }
@@ -341,7 +350,6 @@ MCPStructuredTestResult >> recordIssueFrom: anException forTestCase: aTestCase [
 
 { #category : 'running' }
 MCPStructuredTestResult >> runCase: aTestCase [
-	"The issue is recorded before SUnit counts it, while the stack that signalled is live, since counting may pass it on."
 
 	[
 		aTestCase announce: TestCaseStarted withResult: self.
@@ -349,9 +357,7 @@ MCPStructuredTestResult >> runCase: aTestCase [
 		aTestCase announce: TestCaseEnded withResult: self.
 		self addPass: aTestCase ]
 		on: self class failure , self class skip , self class warning , self class error
-		do: [ :ex |
-				self recordIssueFrom: ex forTestCase: aTestCase.
-				ex sunitAnnounce: aTestCase toResult: self ]
+		do: [ :ex | self record: ex forTestCase: aTestCase ]
 ]
 
 { #category : 'private' }

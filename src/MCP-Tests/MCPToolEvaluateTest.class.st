@@ -274,6 +274,40 @@ MCPToolEvaluateTest >> testEvaluateDeclaresAnUndeclaredNameAsAPlaygroundDoes [
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateDescribesAnErrorWhoseMessageCannotBeRead [
+	"Reading the message signals the same error again, each time it is read. The failure answered is still the one of the code, and nothing goes unhandled in its process, where it would end an image without a window."
+
+	| error fixture result |
+	fixture := self
+		           createClassNamed: 'UnreadableErrorFixture'
+		           superclassName: 'Error'
+		           slots: #(  )
+		           classSlots: #(  ).
+	result := [
+		          self
+			          ensureMethodSource: 'messageText
+	^ self class new signal'
+			          protocol: 'accessing'
+			          on: fixture.
+		          self callToolNamed: 'evaluate' withArguments: { (#code -> 'UnreadableErrorFixture new signal') } asDictionary ]
+		          ensure: [ self removeClassNamed: 'UnreadableErrorFixture' ].
+	error := self errorFrom: result.
+	self assert: (error at: #errorClass) equals: 'UnreadableErrorFixture'.
+	self assert: (error at: #errorCode) equals: 'EvaluationRuntimeError'.
+	self assert: (error at: #message) equals: '<unreadable: UnreadableErrorFixture>'
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateDescribesAnyOtherMissingKeyFromItsDictionary [
+
+	| error |
+	error := self errorFrom:
+		         (self callToolNamed: 'evaluate' withArguments: { (#code -> 'Dictionary new at: #isEmptyy') } asDictionary).
+	self deny: (error includesKey: #note).
+	self assert: ((error at: #signalerContext) includesSubstring: 'Dictionary>>errorKeyNotFound:')
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateDoesNotLoadOverUnsavedChanges [
 	"Monticello asks a person before it loads over the image's unsaved changes, and a call has none: Pharo 14 opened its dialog in a headless image, and the call waited out its time limit. The warning answers nil, which cancels only the step loading the packages it names, and says so rather than what loading would lose."
 
@@ -558,6 +592,18 @@ MCPToolEvaluateTest >> testEvaluateNamesAnUndeclaredVariable [
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateNamesTheSelectorsNearAMethodThatIsNotThere [
+
+	| lines |
+	lines := (self textFrom:
+		          (self callToolNamed: 'evaluate' withArguments: { (#code -> 'OrderedCollection >> #isEmptyy') } asDictionary)) lines.
+	self assert: (lines at: 2) equals: 'OrderedCollection has no method isEmptyy.'.
+	self assert: ((lines at: 3) beginsWith: 'Did you mean: isEmpty').
+	self assert: ((lines at: 4) beginsWith: 'OrderedCollection class').
+	self assert: lines last equals: 'UndefinedObject>>DoIt'
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateNotStartedTextTellsAnEvaluationFromAnotherProcess [
 	"A process named after a tool that runs the caller's code is an earlier call, which ends at its own limit: an evaluation, or a test_run, debug_watch or test_coverage_run, which run it as evaluate does. Any other at the priority evaluations run at, one an evaluation forked or another of the image's, has no limit."
 
@@ -814,6 +860,25 @@ MCPToolEvaluateTest >> testEvaluateRunsAtTheUserCodePriority [
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateSaysThatASelectorGivenAsAStringFindsNoMethod [
+	"A class finds its methods by Symbol, so a String finds none, even one the class defines."
+
+	{
+		('add:' -> 'OrderedCollection defines add:. A selector is a Symbol, and ''add:'' is a String.').
+		('isEmpty'
+		 ->
+		 'OrderedCollection inherits isEmpty from Collection. lookupSelector: finds inherited methods too. A selector is a Symbol, and ''isEmpty'' is a String.').
+		('isEmptyy' -> 'OrderedCollection has no method isEmptyy. A selector is a Symbol, and ''isEmptyy'' is a String.') } do: [ :each |
+			| text |
+			text := self textFrom:
+				        (self
+					         callToolNamed: 'evaluate'
+					         withArguments: { (#code -> ('OrderedCollection >> ' , each key printString)) } asDictionary).
+			self assert: text lines second equals: each value.
+			self assert: (text includesSubstring: 'Did you mean: isEmpty') equals: each key = 'isEmptyy' ]
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateSaysThatSomeOfTheTranscriptIsLeftOut [
 
 	| data result |
@@ -853,6 +918,19 @@ MCPToolEvaluateTest >> testEvaluateSaysWhenPrintingTheValueFailed [
 	self assert: (error at: #errorClass) equals: 'ZeroDivide'.
 	self assert: (error at: #errorCode) equals: 'EvaluationPrintFailed'.
 	self assert: ((error at: #stackTrace) anySatisfy: [ :each | each beginsWith: 'UnprintableFixture>>printOn:' ])
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateSaysWhichClassAMethodIsInheritedFrom [
+
+	| text |
+	text := self textFrom:
+		        (self callToolNamed: 'evaluate' withArguments: { (#code -> 'OrderedCollection >> #isEmpty') } asDictionary).
+	self
+		assert: text lines second
+		equals: 'OrderedCollection inherits isEmpty from Collection. lookupSelector: finds inherited methods too.'.
+	self deny: (text includesSubstring: 'Did you mean').
+	self deny: (text includesSubstring: 'errorKeyNotFound')
 ]
 
 { #category : 'tests' }

@@ -207,9 +207,9 @@ MCPLocalObservabilityBackend >> isVerboseTraceKey: aKey [
 
 { #category : 'private - exporting' }
 MCPLocalObservabilityBackend >> jsonStringFor: anObject [
-	"JSON for a file read outside the image, so written like an answer: every line of its text ended by a line feed."
+	"JSON for a file read outside the image, so written like an answer."
 
-	^ STONJSON toString: (MCPLineEndings leaving: anObject)
+	^ MCPJSONWriter textOf: anObject
 ]
 
 { #category : 'private - logging' }

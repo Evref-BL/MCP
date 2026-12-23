@@ -247,6 +247,15 @@ MCPRunTestsCommand >> resourceTearDownTimeLimit [
 	^ 5 seconds
 ]
 
+{ #category : 'private - timeout' }
+MCPRunTestsCommand >> resumingNotificationsOf: aTestCase into: aResult during: aBlock [
+	"While a notification is resumed, what its process signals passes over the handlers further in, SUnit's own among them. A time limit of the test that falls then is recorded here, or it would end the whole run."
+
+	^ [ self resumingEveryNotificationDuring: aBlock ]
+		  on: TestTookTooMuchTime
+		  do: [ :late | aResult record: late forTestCase: aTestCase ]
+]
+
 { #category : 'private' }
 MCPRunTestsCommand >> runEachSelectionUntil: deadline [
 	"Runs the selections in order until the deadline. The first test it stops ends the run, and what is left of its selection and of the later ones is listed to run next."
@@ -309,7 +318,7 @@ MCPRunTestsCommand >> runTestCase: aTestCase into: aResult deadline: deadline [
 			         do: [ :timeout |
 					         timeout tag == timed ifTrue: [ location := self locationOf: timeout signalerContext in: aTestCase ].
 					         timeout pass ] ].
-	self resumingEveryNotificationDuring: [
+	self resumingNotificationsOf: aTestCase into: aResult during: [
 			timed valueWithinMilliseconds: remaining onTimeout: [
 					interrupted := true.
 					self shortenTimeLimitOf: aTestCase ] ].

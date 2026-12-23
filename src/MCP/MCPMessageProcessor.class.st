@@ -90,10 +90,16 @@ MCPMessageProcessor >> cachingHints [
 ]
 
 { #category : 'converting' }
-MCPMessageProcessor >> convertJRPCJsonableObjectToJSON: aJRPCJsonableObject on: aStream [
-	"Every answer the image sends, a result, an error or a batch, with its strings converted back to line feeds."
+MCPMessageProcessor >> convertJRPCJsonableObjectToJSON: aJRPCJsonableObject [
+	"Every answer the image sends, a result, an error or a batch, in text a client can read."
 
-	super convertJRPCJsonableObjectToJSON: (MCPLineEndings leaving: aJRPCJsonableObject) on: aStream
+	^ MCPJSONWriter textOf: aJRPCJsonableObject
+]
+
+{ #category : 'converting' }
+MCPMessageProcessor >> convertJRPCJsonableObjectToJSON: aJRPCJsonableObject on: aStream [
+
+	aStream nextPutAll: (self convertJRPCJsonableObjectToJSON: aJRPCJsonableObject)
 ]
 
 { #category : 'private - errors' }
@@ -139,7 +145,19 @@ MCPMessageProcessor >> handleJSON: aJSONString [
 					                ifFalse: [
 					                exception return:
 						                (self withoutInternalDataUnlessAsked: (exception mcpJRPCResponseWithId: nil) for: exception) ] ].
-	^ jrpcResponse beConvertedBy: self
+	^ self jsonOf: jrpcResponse
+]
+
+{ #category : 'converting' }
+MCPMessageProcessor >> jsonOf: aResponse [
+	"The text aResponse is sent as. A response that cannot be written, as when it holds a value JSON has no form for, is answered by an error that says so, rather than by nothing."
+
+	^ [ aResponse beConvertedBy: self ]
+		  on: Error
+		  do: [ :error |
+				  self debugMode
+					  ifTrue: [ error pass ]
+					  ifFalse: [ error return: ((aResponse mcpWritableBy: self) beConvertedBy: self) ] ]
 ]
 
 { #category : 'private - errors' }

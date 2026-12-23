@@ -520,10 +520,10 @@ MCPTool >> errorDetailsFor: anError [
 	| context descriptionText details errorClassName message stackTrace |
 	details := Dictionary new.
 	errorClassName := anError class name asString.
-	message := anError messageText ifNil: [ '' ] ifNotNil: [ :text | text asString ].
+	message := anError mcpTextFrom: [ anError messageText ].
 	details at: #errorClass put: errorClassName.
 	details at: #message put: message.
-	descriptionText := anError description.
+	descriptionText := anError mcpTextFrom: [ anError description ].
 	(descriptionText ~= errorClassName and: [ descriptionText ~= message ]) ifTrue: [ details at: #description put: descriptionText ].
 	context := anError mcpSignalerContext.
 	context ifNotNil: [
@@ -705,7 +705,7 @@ MCPTool >> executeWithRequest: aRequest [
 MCPTool >> failureMessageFor: anError [
 
 	| message |
-	message := anError messageText ifNil: [ '' ] ifNotNil: [ :text | text asString ].
+	message := anError mcpTextFrom: [ anError messageText ].
 	^ String streamContents: [ :stream |
 			  stream
 				  nextPutAll: 'Tool ';
