@@ -860,6 +860,25 @@ MCPToolEvaluateTest >> testEvaluateRunsAtTheUserCodePriority [
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateSaysThatASelectorGivenAsAStringFindsNoMethod [
+	"A class finds its methods by Symbol, so a String finds none, even one the class defines."
+
+	{
+		('add:' -> 'OrderedCollection defines add:. A selector is a Symbol, and ''add:'' is a String.').
+		('isEmpty'
+		 ->
+		 'OrderedCollection inherits isEmpty from Collection. lookupSelector: finds inherited methods too. A selector is a Symbol, and ''isEmpty'' is a String.').
+		('isEmptyy' -> 'OrderedCollection has no method isEmptyy. A selector is a Symbol, and ''isEmptyy'' is a String.') } do: [ :each |
+			| text |
+			text := self textFrom:
+				        (self
+					         callToolNamed: 'evaluate'
+					         withArguments: { (#code -> ('OrderedCollection >> ' , each key printString)) } asDictionary).
+			self assert: text lines second equals: each value.
+			self assert: (text includesSubstring: 'Did you mean: isEmpty') equals: each key = 'isEmptyy' ]
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateSaysThatSomeOfTheTranscriptIsLeftOut [
 
 	| data result |
