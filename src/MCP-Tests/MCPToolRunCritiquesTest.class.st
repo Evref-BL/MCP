@@ -167,6 +167,30 @@ MCPToolRunCritiquesTest >> testARuleClassThatNamesNoRuleIsSaidByTheLookup [
 ]
 
 { #category : 'tests' }
+MCPToolRunCritiquesTest >> testARuleThatProposesANodeLeavesTheMethodItsNodes [
+	"ReGuardClauseRule proposes a method made of nodes of the one it reads. The rules that follow read the same tree, and ask its nodes for their method."
+
+	| hitCount scope tree |
+	self compileFixtureMethodSource: 'guardProbe: aBoolean
+
+	aBoolean ifTrue: [
+		self inform: ''one''.
+		self inform: ''two'' ]'.
+	scope := MCPCritiqueScope on: (MCPCompiledMethodScopeQuery new
+			          classNames: { self fixtureClassName };
+			          yourself).
+	hitCount := 0.
+	MCPToolRunCritiques new
+		nodeCritiquesOfRuleClass: ReGuardClauseRule
+		in: scope
+		runsOn: [ :rule :method | true ]
+		do: [ :critique :rule :method | hitCount := hitCount + 1 ].
+	self assert: hitCount equals: 1.
+	tree := scope treeOf: self fixtureClass >> #guardProbe:.
+	tree nodesDo: [ :node | self assert: node methodNode identicalTo: tree ]
+]
+
+{ #category : 'tests' }
 MCPToolRunCritiquesTest >> testAsksANodeRuleWhetherItWantsTheMethod [
 	"ReDoNotSendSuperInitializeInClassSideRule is about the class side and says so in shouldCheckMethod:. An instance-side initialize sending super initialize is what it exists to leave alone."
 
@@ -579,6 +603,24 @@ MCPToolRunCritiquesTest >> testPrintsOnlyWhereNothingReadsTheWrite [
 	^ aStream nextPutAll: 42 printString'.
 
 	self assert: (self selectorsHitBy: MCPPrintOnStreamRule) equals: (Set with: #statementProbe: with: #cascadeProbe:)
+]
+
+{ #category : 'tests' }
+MCPToolRunCritiquesTest >> testReadsTheArgumentsOfAGlobalSendWithTheRulesThatFollow [
+	"MCPSmalltalkGlobalsRule proposes the same send to another receiver, and ReBadMessageRule then asks the arguments of the send for the class of their method."
+
+	| data |
+	self compileFixtureMethodSource: 'globalsProbe: anObject
+
+	^ Smalltalk includesKey: (anObject isKindOf: Class)'.
+	data := self dataForArguments: {
+			        (#scope -> { (#classes -> { self fixtureClassName }) } asDictionary).
+			        (#ruleClasses -> {
+				         MCPSmalltalkGlobalsRule name.
+				         ReBadMessageRule name }) } asDictionary.
+	self assert: ((data at: #rules) collect: [ :each | each at: #ruleClass ] as: Array) equals: {
+			MCPSmalltalkGlobalsRule name asString.
+			ReBadMessageRule name asString }
 ]
 
 { #category : 'tests' }

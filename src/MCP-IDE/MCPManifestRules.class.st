@@ -7,7 +7,8 @@ Class {
 	#name : 'MCPManifestRules',
 	#superclass : 'Object',
 	#instVars : [
-		'builder'
+		'builder',
+		'banningByRuleClass'
 	],
 	#category : 'MCP-IDE-Critiques',
 	#package : 'MCP-IDE',
@@ -22,10 +23,20 @@ MCPManifestRules class >> for: anEntity [
 ]
 
 { #category : 'testing' }
+MCPManifestRules >> bans: aRuleClass [
+	"Whether the manifest bans anything of aRuleClass at all. Few manifests do, and asking about one entity builds a selector to look up each time, so this is asked once for each rule."
+
+	^ banningByRuleClass at: aRuleClass ifAbsentPut: [
+			  builder manifest isNotNil and: [
+					  (builder hasFalsePositiveOf: aRuleClass uniqueIdentifierName version: aRuleClass identifierMinorVersionNumber) or: [
+						  (builder containsRejectedRule: aRuleClass uniqueIdentifierName) or: [ builder rejectClasses isNotEmpty ] ] ] ]
+]
+
+{ #category : 'testing' }
 MCPManifestRules >> excludes: aRule on: anEntity [
 	"Whether the manifest keeps aRule off anEntity, as the critique browser decides it for each level a ban can be put on: the entity, its class and its package."
 
-	builder manifest ifNil: [ ^ false ].
+	(self bans: aRule class) ifFalse: [ ^ false ].
 	^ (anEntity banChecksForValidation copyWith: anEntity package) anySatisfy: [ :each |
 		  builder isFalsePositive: each onRule: aRule class uniqueIdentifierName version: aRule class identifierMinorVersionNumber ]
 ]
@@ -42,6 +53,7 @@ MCPManifestRules >> forces: aRuleClass [
 MCPManifestRules >> setPackage: aPackage [
 	"A class in no package, which Pharo 11 and before allow, has no manifest."
 
+	banningByRuleClass := IdentityDictionary new.
 	builder := TheManifestBuilder new.
 	aPackage ifNotNil: [ builder manifestOf: aPackage ]
 ]
