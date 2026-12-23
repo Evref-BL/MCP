@@ -74,6 +74,7 @@ MCPStructuredTestResult class >> helperClasses [
 		  Process.
 		  TestAsserter.
 		  TestCase.
+		  MCPCommand.
 		  self }
 ]
 
@@ -318,6 +319,14 @@ MCPStructuredTestResult >> messageOf: anException forTestCase: aTestCase [
 	^ anException mcpTextFrom: [ anException messageText ]
 ]
 
+{ #category : 'running' }
+MCPStructuredTestResult >> record: anException forTestCase: aTestCase [
+	"The issue is recorded before SUnit counts it, while the stack that signalled is live, since counting may pass it on."
+
+	self recordIssueFrom: anException forTestCase: aTestCase.
+	anException sunitAnnounce: aTestCase toResult: self
+]
+
 { #category : 'private' }
 MCPStructuredTestResult >> recordIssueFrom: anException forTestCase: aTestCase [
 	"Recorded while the stack that signalled is still live, so that the issue says where it came from: a place outside the test method, with the code under test that called it when that place is in Pharo's kernel or SUnit, or, for a failure in the test method, the statement that failed; and, for a message not understood, what it was most likely meant to be, naming a removed class by its own name as the message does."
@@ -341,7 +350,6 @@ MCPStructuredTestResult >> recordIssueFrom: anException forTestCase: aTestCase [
 
 { #category : 'running' }
 MCPStructuredTestResult >> runCase: aTestCase [
-	"The issue is recorded before SUnit counts it, while the stack that signalled is live, since counting may pass it on."
 
 	[
 		aTestCase announce: TestCaseStarted withResult: self.
@@ -349,9 +357,7 @@ MCPStructuredTestResult >> runCase: aTestCase [
 		aTestCase announce: TestCaseEnded withResult: self.
 		self addPass: aTestCase ]
 		on: self class failure , self class skip , self class warning , self class error
-		do: [ :ex |
-				self recordIssueFrom: ex forTestCase: aTestCase.
-				ex sunitAnnounce: aTestCase toResult: self ]
+		do: [ :ex | self record: ex forTestCase: aTestCase ]
 ]
 
 { #category : 'private' }

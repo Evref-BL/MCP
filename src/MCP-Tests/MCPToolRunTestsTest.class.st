@@ -557,6 +557,19 @@ MCPToolRunTestsTest >> testATestPastItsTimeLimitSaysSo [
 		#( 'error MCPToolRunTestsTimeLimitTarget>>#testWaitsTooLong (TestTookTooMuchTime): took longer than its time limit of 100 milliseconds' )
 ]
 
+{ #category : 'tests - answers' }
+MCPToolRunTestsTest >> testATestPastItsTimeLimitWhileANotificationIsResumedLeavesTheOtherResults [
+	"The time limit falls while test_run's own handler resumes the notification, where SUnit's handler, further in, does not see it. The place named is still the test's, not the handler."
+
+	| issueLine result |
+	result := self runTests: { (#classes -> #( 'MCPToolRunTestsSlowNotificationTarget' )) }.
+	self assert: (self summaryFrom: result) equals: 'Ran 2 tests (1 passed). 1 error.'.
+	issueLine := (self issueLinesFrom: result) first.
+	self assert: (issueLine beginsWith:
+			 'error MCPToolRunTestsSlowNotificationTarget>>#testSignalsASlowNotification (TestTookTooMuchTime): took longer than its time limit of 100 milliseconds').
+	self deny: (issueLine includesSubstring: 'MCPCommand')
+]
+
 { #category : 'tests - timeouts' }
 MCPToolRunTestsTest >> testATestThatFinishesBeforeTheTimeoutIsNotInterrupted [
 
