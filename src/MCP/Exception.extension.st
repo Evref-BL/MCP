@@ -55,10 +55,10 @@ Exception >> mcpJRPCJSON [
 	"What MCP says about this exception in a JSON-RPC error's data: its class, a title, its message text and tag, and what signalled it."
 
 	| rawDefaultDescription rawMessage rawTag title signalerDescription signalerContextDescription |
-	rawMessage := self messageText ifNil: [ '' ] ifNotNil: [ :message | message asString ].
-	rawTag := self tag ifNil: [ '' ] ifNotNil: [ :tagValue | tagValue asString ].
-	rawDefaultDescription := self defaultDescription ifNil: [ '' ] ifNotNil: [ :description | description asString ].
-	signalerDescription := self signaler ifNotNil: [ :signalerObject | signalerObject asString ].
+	rawMessage := self mcpTextFrom: [ self messageText ].
+	rawTag := self mcpTextFrom: [ self tag ].
+	rawDefaultDescription := self mcpTextFrom: [ self defaultDescription ].
+	signalerDescription := self signaler ifNotNil: [ :signalerObject | self mcpTextFrom: [ signalerObject ] ].
 	signalerContextDescription := self signalerContext ifNotNil: [ :context | context asString ].
 	title := {
 		         rawTag.
@@ -91,7 +91,7 @@ Exception >> mcpJRPCResponseWithId: anId [
 Exception >> mcpMessageText [
 	"What a failure's text says after its colon: the message text, or for an error signalled without one, its description, which names its class."
 
-	^ (self messageText ifNil: [ '' ]) asString ifEmpty: [ self description ]
+	^ (self mcpTextFrom: [ self messageText ]) ifEmpty: [ self mcpTextFrom: [ self description ] ]
 ]
 
 { #category : '*MCP' }

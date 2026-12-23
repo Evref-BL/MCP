@@ -11,3 +11,12 @@ Object >> mcpSignalerContext [
 
 	^ nil
 ]
+
+{ #category : '*MCP' }
+Object >> mcpTextFrom: aBlock [
+	"The text aBlock reads from this failure, an exception or a compiler's notice. A failure may compute its text when asked, from the objects it holds, and that can fail in turn: the text then says so, and the failure being described is still the one the caller hears of."
+
+	^ [ aBlock value ifNil: [ '' ] ifNotNil: [ :text | text asString ] ]
+		  on: Error
+		  do: [ :error | error return: ('<unreadable: {1}>' format: { error class name }) ]
+]

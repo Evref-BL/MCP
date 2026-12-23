@@ -274,6 +274,30 @@ MCPToolEvaluateTest >> testEvaluateDeclaresAnUndeclaredNameAsAPlaygroundDoes [
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateDescribesAnErrorWhoseMessageCannotBeRead [
+	"Reading the message signals the same error again, each time it is read. The failure answered is still the one of the code, and nothing goes unhandled in its process, where it would end an image without a window."
+
+	| error fixture result |
+	fixture := self
+		           createClassNamed: 'UnreadableErrorFixture'
+		           superclassName: 'Error'
+		           slots: #(  )
+		           classSlots: #(  ).
+	result := [
+		          self
+			          ensureMethodSource: 'messageText
+	^ self class new signal'
+			          protocol: 'accessing'
+			          on: fixture.
+		          self callToolNamed: 'evaluate' withArguments: { (#code -> 'UnreadableErrorFixture new signal') } asDictionary ]
+		          ensure: [ self removeClassNamed: 'UnreadableErrorFixture' ].
+	error := self errorFrom: result.
+	self assert: (error at: #errorClass) equals: 'UnreadableErrorFixture'.
+	self assert: (error at: #errorCode) equals: 'EvaluationRuntimeError'.
+	self assert: (error at: #message) equals: '<unreadable: UnreadableErrorFixture>'
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateDoesNotLoadOverUnsavedChanges [
 	"Monticello asks a person before it loads over the image's unsaved changes, and a call has none: Pharo 14 opened its dialog in a headless image, and the call waited out its time limit. The warning answers nil, which cancels only the step loading the packages it names, and says so rather than what loading would lose."
 

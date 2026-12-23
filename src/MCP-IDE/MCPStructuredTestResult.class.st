@@ -315,7 +315,7 @@ MCPStructuredTestResult >> messageOf: anException forTestCase: aTestCase [
 	((TestTookTooMuchTime handles: anException) and: [ anException messageText isEmpty ]) ifTrue: [
 			timeLimit := self timeLimitOf: aTestCase.
 			timeLimit ifNotNil: [ ^ 'took longer than its time limit of ' , (self class textForDuration: timeLimit) ] ].
-	^ anException messageText ifNil: [ '' ] ifNotNil: [ :text | text asString ]
+	^ anException mcpTextFrom: [ anException messageText ]
 ]
 
 { #category : 'private' }
