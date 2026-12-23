@@ -768,6 +768,29 @@ MCPToolRepositoryOperationTest >> testAttachRefusesARelativeLocation [
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAttachRefusesASecondSourceDirectoryOfARegisteredCheckout [
+
+	| location otherName repositoryName result |
+	repositoryName := 'MCP Attach Registered Source Directory Test'.
+	otherName := 'MCP Attach Registered Source Directory Other'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAttachRegisteredSourceDirectory'.
+	self withTwoSourceDirectoriesIn: location repositoryNamed: otherName do: [
+			result := self callToolNamed: 'repository_attach' withArguments: {
+					          (#repository -> repositoryName).
+					          (#location -> location pathString).
+					          (#subdirectory -> 'interop/src') } asDictionary.
+			self
+				assert: (self summaryFrom: result)
+				equals:
+					('Cannot attach repository {1}: repository {2} is already registered at {3}, and a repository has one source directory. For interop/src, attach another Git worktree, and leave the .project file that its export writes out of the commit.'
+						 format: {
+								 repositoryName.
+								 otherName.
+								 location pathString }).
+			self deny: (self isRegistered: repositoryName) ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testAttachRegistersACheckoutAndSaysWhereItsHeadIs [
 	"Attach registers a checkout as it is, and names its packages and its head, a branch or a detached commit. A package the checkout holds is no name mistyped, even when the image has yet to load it."
 
@@ -833,6 +856,29 @@ MCPToolRepositoryOperationTest >> testAttachReportsDuplicateRepository [
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAttachTakesAnotherSpellingOfTheRegisteredSourceDirectoryForIt [
+
+	| location otherName repositoryName result |
+	repositoryName := 'MCP Attach Spelled Source Directory Test'.
+	otherName := 'MCP Attach Spelled Source Directory Other'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAttachSpelledSourceDirectory'.
+	self withTwoSourceDirectoriesIn: location repositoryNamed: otherName do: [
+			#( './src' 'src/' ) do: [ :spelling |
+					result := self callToolNamed: 'repository_attach' withArguments: {
+							          (#repository -> repositoryName).
+							          (#location -> location pathString).
+							          (#subdirectory -> spelling) } asDictionary.
+					self
+						assert: (self summaryFrom: result)
+						equals:
+							('Cannot attach repository {1}: repository {2} is already registered at {3}. Use it, or choose another location.' format:
+								 {
+									 repositoryName.
+									 otherName.
+									 location pathString }) ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testAttachTakesOverARegistrationWithoutCheckout [
 	"A load from a remote registers its project with no location. Attaching a clone under that name takes that registration's place, and the repository it leaves lists its changes."
 
@@ -857,6 +903,27 @@ MCPToolRepositoryOperationTest >> testAttachTakesOverARegistrationWithoutCheckou
 					self assert: registered anyOne mcpLocationString equals: location pathString.
 					result := self callToolNamed: 'repository_change_list' withArguments: { (#repository -> repositoryName) } asDictionary.
 					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result) ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAttachTakesThePackagesOfTheSubdirectoryAsked [
+	"The .project at HEAD names src, and the caller asks for the other source directory of the checkout."
+
+	| location repository repositoryName result |
+	repositoryName := 'MCP Attach Second Source Directory Test'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAttachSecondSourceDirectory'.
+	self withTwoSourceDirectoriesIn: location repositoryNamed: repositoryName do: [
+			self removeRegisteredRepositoriesNamed: repositoryName.
+			result := self callToolNamed: 'repository_attach' withArguments: {
+					          (#repository -> repositoryName).
+					          (#location -> location pathString).
+					          (#subdirectory -> 'interop/src') } asDictionary.
+			self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+			repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+			self assert: repository subdirectory equals: 'interop/src'.
+			self assert: (self packageNamesIn: repository) equals: { 'MCPToolRepositoryOperationInterop' }.
+			self callToolNamed: 'repository_export' withArguments: { (#repository -> repositoryName) } asDictionary.
+			self deny: (location / 'interop' / 'src' / 'MCPToolRepositoryOperationCore') exists ]
 ]
 
 { #category : 'tests' }
@@ -3693,6 +3760,32 @@ MCPToolRepositoryOperationTest >> withRegisteredRepository: aRepository do: aBlo
 	[ aBlock value ] ensure: [
 			registry remove: aRepository ifAbsent: [ ].
 			self deleteTemporaryMetadataRepositoryFor: aRepository ]
+]
+
+{ #category : 'private' }
+MCPToolRepositoryOperationTest >> withTwoSourceDirectoriesIn: aFileReference repositoryNamed: aRepositoryName do: aBlock [
+	"A registered checkout whose commit holds a package in interop/src and another in src, the source directory its .project names."
+
+	| corePackageName interopPackageName |
+	corePackageName := 'MCPToolRepositoryOperationCore'.
+	interopPackageName := 'MCPToolRepositoryOperationInterop'.
+	self withExportPackageNamed: corePackageName className: 'MCPToolRepositoryOperationCoreClass' do: [
+			self withExportPackageNamed: interopPackageName className: 'MCPToolRepositoryOperationInteropClass' do: [
+					self withCleanRepositoryNamed: aRepositoryName location: aFileReference do: [
+							self
+								createRepositoryNamed: aRepositoryName
+								location: aFileReference
+								subdirectory: 'interop/src'
+								packages: { interopPackageName }.
+							self callToolNamed: 'repository_export' withArguments: { (#repository -> aRepositoryName) } asDictionary.
+							self callToolNamed: 'repository_update' withArguments: {
+									(#repository -> aRepositoryName).
+									(#subdirectory -> 'src').
+									(#addPackages -> { corePackageName }).
+									(#removePackages -> { interopPackageName }) } asDictionary.
+							self callToolNamed: 'repository_export' withArguments: { (#repository -> aRepositoryName) } asDictionary.
+							self commitAllIn: aFileReference message: 'Two source directories'.
+							aBlock value ] ] ]
 ]
 
 { #category : 'private' }

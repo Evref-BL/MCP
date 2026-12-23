@@ -3,7 +3,7 @@ Creates or attaches a repository, for repository_create and repository_attach.
 
 execute starts a repository with no history where nothing is yet: Iceberg's creator makes a location that does not exist; a directory that holds no file gets git init; and that directory, like a Git repository with no commit that holds no file, is then registered as attach registers a checkout, with a source directory made for it. Before writing anything it refuses a relative location, a name or location already registered, a package the image lacks, and any other location.
 
-attach registers an existing Git checkout as it is, without writing to it, after the first two refusals and those of a location that does not exist or is no Git root. The registrations of its name that have no checkout, as a load from a remote leaves, do not refuse it: it takes their place, and replacedRepositories names them. Without a subdirectory, a checkout whose HEAD holds no .project takes its project from the .project it holds, and uncommittedProjectFile says what came of that. A checkout with no commit has the packages its source directory holds.
+attach registers an existing Git checkout as it is, without writing to it, after the first two refusals and those of a location that does not exist or is no Git root. The registrations of its name that have no checkout, as a load from a remote leaves, do not refuse it: it takes their place, and replacedRepositories names them. Without a subdirectory, a checkout whose HEAD holds no .project takes its project from the .project it holds, and uncommittedProjectFile says what came of that. A checkout with no commit has the packages its source directory holds, and so does one attached with a subdirectory other than the one the .project at HEAD names.
 
 Each adds the requested packages to the repository and answers it.
 "
@@ -57,23 +57,18 @@ MCPCreateRepositoryCommand >> addFilesIn: aDirectory under: aPrefix to: files ig
 							ifFalse: [ each basename = '.DS_Store' ifFalse: [ files add: path ] ] ] ]
 ]
 
-{ #category : 'private - creating' }
-MCPCreateRepositoryCommand >> addPackagesOfCheckoutWithoutCommit: aRepository [
-	"A checkout with no commit has no HEAD to read its packages from, so register those its source directory holds, read in the format it declares."
-
-	| sourceDirectory |
-	(self checkoutHasNoCommit: aRepository location) ifFalse: [ ^ self ].
-	sourceDirectory := self repositorySourceDirectoryFor: aRepository.
-	sourceDirectory isDirectory ifFalse: [ ^ self ].
-	self withoutLeavingFiletreeMarkerIn: sourceDirectory do: [
-			(self sourceRepositoryFor: aRepository writer: (self sourceWriterClassFor: aRepository))
-				packageDescriptionsFromReadableFileNames do: [ :each | self addPackageNamed: each first to: aRepository ] ]
-]
-
 { #category : 'private' }
 MCPCreateRepositoryCommand >> addRequestedPackagesTo: aRepository [
 
 	packageNames do: [ :each | aRepository workingCopy addPackageNamed: each ]
+]
+
+{ #category : 'private - creating' }
+MCPCreateRepositoryCommand >> asksForAnotherDirectoryThanHeadOf: aRepository [
+	"Whether the subdirectory asked for is not the source directory the .project at HEAD names, which is the one Iceberg reads packages from. Compared as paths: ./src and src/ are the directory src."
+
+	^ subdirectory isNotNil and: [
+		  aRepository project isUnborn not and: [ (Path from: aRepository subdirectory) ~= (Path from: subdirectory) ] ]
 ]
 
 { #category : 'executing' }
@@ -87,12 +82,15 @@ MCPCreateRepositoryCommand >> attach [
 	self refuseRegisteredNameOrLocation.
 	checkoutLocation := self existingCheckoutLocation.
 	repository := self registerCheckoutAt: checkoutLocation during: [ :each |
+			              | asksForAnotherDirectory |
+			              asksForAnotherDirectory := self asksForAnotherDirectoryThanHeadOf: each.
 			              subdirectory
 				              ifNil: [ self readUncommittedProjectFileOf: each ]
 				              ifNotNil: [ :value | self setSubdirectory: value on: each ].
 			              (subdirectory isNotNil or: [ uncommittedProjectFile = #read ]) ifTrue: [ "A checkout without .project at HEAD had no source directory to read its packages from until now, and its marks were for the packages at its root."
 					              each workingCopy refreshPackages.
-					              self addPackagesOfCheckoutWithoutCommit: each.
+					              (asksForAnotherDirectory or: [ self checkoutHasNoCommit: each location ]) ifTrue: [
+						              self takePackagesOfSourceDirectoryOf: each ].
 					              each workingCopy forceCalculateDirtyPackages ].
 			              replacedRepositories do: [ :replaced | replaced forget ] ].
 	self addRequestedPackagesTo: repository.
@@ -406,11 +404,17 @@ MCPCreateRepositoryCommand >> signalLocationIsAFile: aLocation [
 
 { #category : 'private - signaling' }
 MCPCreateRepositoryCommand >> signalLocationRegisteredFor: aRepository among: matches [
+	"A repository reads and writes one source directory, so using the registered one does not help a caller who asks for another."
 
 	self
 		signalAlreadyRegistered: (String streamContents: [ :stream |
 					 stream << self refusalPrefix << 'repository ' << aRepository name << ' is already registered at '
-					 << aRepository mcpLocationString << '. Use it, or choose another location.' ])
+					 << aRepository mcpLocationString.
+					 (aRepository mcpHasCheckout and: [ self asksForAnotherDirectoryThanHeadOf: aRepository ])
+						 ifTrue: [
+								 stream << ', and a repository has one source directory. For ' << subdirectory
+								 << ', attach another Git worktree, and leave the .project file that its export writes out of the commit.' ]
+						 ifFalse: [ stream << '. Use it, or choose another location.' ] ])
 		among: matches
 ]
 
@@ -441,6 +445,22 @@ MCPCreateRepositoryCommand >> signalPackageNotInImageNamed: aPackageName [
 		details: {
 				(#package -> aPackageName).
 				(#suggestions -> suggestions) } asDictionary
+]
+
+{ #category : 'private - creating' }
+MCPCreateRepositoryCommand >> takePackagesOfSourceDirectoryOf: aRepository [
+	"HEAD does not say which packages the source directory holds, so register those found there, read in the format it declares, in place of any other. A source directory that is not there yet leaves the packages as they are."
+
+	| packagesFound sourceDirectory |
+	sourceDirectory := self repositorySourceDirectoryFor: aRepository.
+	sourceDirectory isDirectory ifFalse: [ ^ self ].
+	packagesFound := self withoutLeavingFiletreeMarkerIn: sourceDirectory do: [
+			                 (self sourceRepositoryFor: aRepository writer: (self sourceWriterClassFor: aRepository))
+				                 packageDescriptionsFromReadableFileNames collect: [ :each | each first asString ] ].
+	(self sortedStringsFrom: aRepository workingCopy packageNames)
+		reject: [ :each | packagesFound includes: each ]
+		thenDo: [ :each | self removePackageNamed: each from: aRepository ].
+	packagesFound do: [ :each | self addPackageNamed: each to: aRepository ]
 ]
 
 { #category : 'accessing' }
