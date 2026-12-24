@@ -36,17 +36,32 @@ MCPLostClassChange >> addition [
 		  ifFalse: [ EpClassAddition class: targetState ]
 ]
 
+{ #category : 'testing' }
+MCPLostClassChange >> bringsAClass [
+
+	^ targetState isNotNil and: [ savedClassName isNotNil or: [ self isAddition ] ]
+]
+
 { #category : 'accessing' }
 MCPLostClassChange >> changeDescription [
 
 	^ String streamContents: [ :stream |
 			  stream
 				  << self kindName;
-				  space;
-				  << (targetState ifNil: [ 'removed' ] ifNotNil: [
-								   (knowsSavedState and: [ savedState isNil ])
-									   ifTrue: [ 'added' ]
-									   ifFalse: [ 'modified' ] ]) ]
+				  space.
+			  targetState ifNil: [ stream << 'removed' ] ifNotNil: [
+					  savedClassName ifNotNil: [ stream << 'renamed from ' << savedClassName ] ifNil: [
+							  stream << (self isAddition
+								   ifTrue: [ 'added' ]
+								   ifFalse: [ 'modified' ]) ] ] ]
+]
+
+{ #category : 'testing' }
+MCPLostClassChange >> hasTarget: aClassDefinition [
+
+	^ targetState isNotNil and: [
+			  targetState definition = aClassDefinition definition and: [
+				  targetState classSide definition = aClassDefinition classSide definition ] ]
 ]
 
 { #category : 'testing' }
@@ -61,10 +76,24 @@ MCPLostClassChange >> imageHolds: aClassDefinition [
 		  ifAbsent: [ aClassDefinition isNil ]
 ]
 
+{ #category : 'testing' }
+MCPLostClassChange >> imageLacksNeededClass [
+
+	self isAddition ifFalse: [ ^ super imageLacksNeededClass ].
+	^ self neededClassName isNotNil and: [ (self class environment includesKey: self neededClassName asSymbol) not ]
+]
+
 { #category : 'converting' }
 MCPLostClassChange >> imageVersionIfPresent: presentBlock ifAbsent: absentBlock [
 
 	^ self imageClassIfPresent: [ :class | presentBlock value: class definitionString ] ifAbsent: absentBlock
+]
+
+{ #category : 'testing' }
+MCPLostClassChange >> isAddition [
+	"Whether a lost session added the class: it was not there at the save."
+
+	^ knowsSavedState and: [ savedState isNil ]
 ]
 
 { #category : 'accessing' }
@@ -87,6 +116,22 @@ MCPLostClassChange >> modificationOf: aClass [
 ]
 
 { #category : 'restoring' }
+MCPLostClassChange >> neededClassName [
+	"A class added needs its superclass, and one that was there itself."
+
+	self isAddition ifFalse: [ ^ super neededClassName ].
+	(targetState isNil or: [ targetState isTrait or: [ targetState superclassName isNil ] ]) ifTrue: [ ^ nil ].
+	^ targetState superclassName asString
+]
+
+{ #category : 'restoring' }
+MCPLostClassChange >> neededPackageName [
+	"The package a class is added to is not its superclass's."
+
+	^ self isAddition ifFalse: [ packageName ]
+]
+
+{ #category : 'restoring' }
 MCPLostClassChange >> restoreDepthAmong: classChangesByName [
 	"A superclass defined among the changes installs before its subclasses. A removal goes the other way: the deepest class first, as the image has it."
 
@@ -99,14 +144,18 @@ MCPLostClassChange >> restoreDepthAmong: classChangesByName [
 
 { #category : 'restoring' }
 MCPLostClassChange >> restoreIfImpossible: aBlock [
-	"A definition installs through the Epicea change that would have recorded it: an addition, which brings the class comment along, for a class the image lacks, a modification for one it has."
+	"A definition installs through the Epicea change that would have recorded it: an addition, which brings the class comment along, for a class the image lacks, a modification for one it has. A class the image has under the name it was saved under is renamed first."
 
 	targetState ifNil: [ ^ self imageClassIfPresent: [ :class | class removeFromSystem ] ifAbsent: [ ] ].
-	self imageClassIfPresent: [ :class | (self modificationOf: class) applyCodeChange ] ifAbsent: [
-			(self superclassIsInImage or: [ targetState isTrait ]) ifFalse: [
-					^ aBlock value:
-						  (String streamContents: [ :stream | stream << 'Its superclass ' << targetState superclassName << ' is not in the image.' ]) ].
-			self addition applyCodeChange ]
+	self
+		imageClassIfPresent: [ :class |
+				class name asString = affectedClassName ifFalse: [ class rename: affectedClassName ].
+				self isInImage ifFalse: [ (self modificationOf: class) applyCodeChange ] ]
+		ifAbsent: [
+				(self superclassIsInImage or: [ targetState isTrait ]) ifFalse: [
+						^ aBlock value:
+							  (String streamContents: [ :stream | stream << 'Its superclass ' << targetState superclassName << ' is not in the image.' ]) ].
+				self addition applyCodeChange ]
 ]
 
 { #category : 'restoring' }

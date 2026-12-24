@@ -177,6 +177,17 @@ MCPToolLostChangesTest >> summaryOf: aToolName with: someArguments [
 ]
 
 { #category : 'tests' }
+MCPToolLostChangesTest >> testACallLeavesItsChangesInTheHistoryFile [
+	"An image that quits right after the answer keeps them there."
+
+	self savedClass.
+	self callToolNamed: 'method_compile' withArguments: {
+			(#class -> self savedClassName).
+			(#source -> 'rescued ^ 1') } asDictionary.
+	self assert: ((logDirectory / 'current.ombu') contents includesSubstring: 'rescued')
+]
+
+{ #category : 'tests' }
 MCPToolLostChangesTest >> testAClassRemovedTakesItsMethodsWithIt [
 	"Changing a method and then removing its class leaves one change: the class removed."
 
@@ -497,6 +508,21 @@ MCPToolLostChangesTest >> testRepositoryChangeListSaysWhatItsPackagesLost [
 ]
 
 { #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresAClassALostSessionAddedAndRenamed [
+
+	| class data |
+	self inSessionNamed: 'lost' do: [
+			class := self createLoggedClassNamed: self savedClassName.
+			class compile: 'before ^ 1' classified: 'accessing'.
+			class rename: self addedClassName ].
+	self removeClassNamed: self addedClassName.
+	data := self dataFrom: (self restore: #(  )).
+	self assert: ((data at: #restored) collect: [ :each | (each at: #element) -> (each at: #change) ]) equals: {
+			(self addedClassName -> 'class added').
+			(self addedClassName , '>>before' -> 'method added') }
+]
+
+{ #category : 'tests' }
 MCPToolLostChangesTest >> testRestoresAClassMovedToAnotherTag [
 	"A move records the class's definition after it, not before, so restoring it moves the class back without telling a conflict."
 
@@ -530,6 +556,62 @@ MCPToolLostChangesTest >> testRestoresARemoval [
 	result := self restore: #(  ).
 	self assert: (self summaryFrom: result) equals: 'Restored 1 lost change.'.
 	self deny: (class includesSelector: #value)
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresARenamedClassWithTheChangesMadeBeforeAndAfter [
+	"The class goes by its new name in the list. The image still has it under the old one, and a restore renames it."
+
+	| class data result |
+	class := self savedClass.
+	self inSessionNamed: 'lost' do: [
+			class compile: 'value ^ 1' classified: 'accessing'.
+			class class compile: 'make ^ self new' classified: 'making'.
+			class rename: self addedClassName.
+			class compile: 'after ^ 2' classified: 'accessing'.
+			class comment: 'Renamed.' ].
+	self withoutEpiceaDuring: [
+			class
+				rename: self savedClassName;
+				comment: '';
+				compile: 'value ^ 0' classified: 'accessing';
+				removeSelector: #after.
+			class class removeSelector: #make ].
+
+	result := self restore: #(  ).
+	data := self dataFrom: result.
+	self assert: ((data at: #restored) collect: [ :each | (each at: #element) -> (each at: #change) ]) equals: {
+			(self addedClassName -> ('class renamed from ' , self savedClassName)).
+			(self addedClassName -> 'comment changed').
+			(self addedClassName , '>>value' -> 'method modified').
+			(self addedClassName , ' class>>make' -> 'method added').
+			(self addedClassName , '>>after' -> 'method added') }.
+	self assert: (self classNamed: self addedClassName) identicalTo: class.
+	self assert: class comment equals: 'Renamed.'.
+	self assert: (class >> #value) sourceCode equals: 'value ^ 1'.
+	self
+		assert: (self summaryFrom: self list)
+		equals: 'Nothing is lost: the image holds every change of the 1 session since it was last saved.'
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresASlotAddedToASavedClass [
+	"Pharo 13 logs the class it builds for that as added, just before it logs the change: the class was in the image all along, and nothing conflicts."
+
+	| class data |
+	self savedClass.
+	self inSessionNamed: 'lost' do: [
+			self callToolNamed: 'class_update' withArguments: {
+					(#name -> self savedClassName).
+					(#slots -> { (#add -> #( 'rescued' )) } asDictionary) } asDictionary ].
+	self removeClassNamed: self savedClassName.
+	self savedClass.
+	data := self dataFrom: (self restore: #(  )).
+	self
+		assert: ((data at: #restored) collect: [ :each | (each at: #element) -> (each at: #change) ])
+		equals: { (self savedClassName -> 'class modified') }.
+	class := self classNamed: self savedClassName.
+	self assert: class slotNames equals: #( #rescued )
 ]
 
 { #category : 'tests' }
@@ -581,6 +663,24 @@ MCPToolLostChangesTest >> testRestoresOnlyTheElementsNamed [
 ]
 
 { #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresOverWhatTheSessionInProgressLoaded [
+	"Loading a project again gives its lost changes their classes back, and is no change of the session's own that restoring would discard."
+
+	| class currentLog load loadClass |
+	loadClass := self class environment at: #EpMonticelloVersionsLoad ifAbsent: [ ^ self skip: 'This Pharo does not log loads.' ].
+	class := self savedClass.
+	self inSessionNamed: 'lost' do: [ class compile: 'value ^ 1' classified: 'accessing' ].
+	self withoutEpiceaDuring: [ class compile: 'value ^ 0' classified: 'accessing' ].
+	currentLog := EpMonitor current log.
+	"Sent by name: the class is not in every Pharo."
+	load := currentLog addEntryWith: (loadClass perform: #versionNames: with: #( 'MCP-Tests-Generated-1' )) tags: [ :tags |  ].
+	currentLog
+		addEntryWith: (EpMethodAddition method: (self methodDefinitionOf: #value returning: 0))
+		tags: [ :tags | tags at: EpLog triggererReferenceKey put: (currentLog referenceTo: load) ].
+	self assert: (self summaryFrom: (self restore: #(  ))) equals: 'Restored 1 lost change.'
+]
+
+{ #category : 'tests' }
 MCPToolLostChangesTest >> testSaysWhatTheImageAlreadyHolds [
 
 	| class result |
@@ -593,6 +693,42 @@ MCPToolLostChangesTest >> testSaysWhatTheImageAlreadyHolds [
 		equals:
 		(String streamContents: [ :stream |
 			 stream << 'Nothing to restore: the image already holds ' << self savedClassName << '>>value.' ])
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testSaysWhatToLoadBeforeRestoring [
+	"A load brought the class after the save, and the history leaves that out. Restoring the rest first would leave its package changed, and the load would then skip it, so nothing is restored until the class is there, unless forced."
+
+	| class loadFirst result |
+	self inSessionNamed: 'lost' do: [
+			class := self savedClass.
+			class compile: 'value ^ 1' classified: 'accessing'.
+			class compile: 'more ^ 2' classified: 'accessing'.
+			self createLoggedClassNamed: self addedClassName ].
+	self removeClassNamed: self savedClassName.
+	self removeClassNamed: self addedClassName.
+
+	loadFirst := '2 of them need {1}, which the image lacks, and the history leaves out what a load brings: load {2} before you restore.'
+		             format: {
+				             self savedClassName.
+				             self generatedPackageName }.
+	result := self list.
+	self
+		assert: (self summaryFrom: result)
+		equals: 'Listed 3 lost changes, from 1 session since the image was last saved. ' , loadFirst.
+	self denyEmpty: ((self dataFrom: result) at: #changes).
+	((self dataFrom: result) at: #changes) do: [ :each | self deny: (each includesKey: #conflict) ].
+
+	result := self restore: #(  ).
+	self assert: ((self errorFrom: result) at: #errorCode) equals: 'LoadComesFirst'.
+	self assert: (self summaryFrom: result) equals: 'Restored nothing yet, of 3 lost changes. ' , loadFirst
+		, ' The load would not replace a package restored in part. If it cannot be loaded, force restores the others.'.
+	self deny: (self class environment includesKey: self addedClassName asSymbol).
+
+	result := self restore: { (#force -> true) }.
+	self assert: (self summaryFrom: result) equals: 'Restored 1 of 3 lost changes; 2 could not be.'.
+	self withoutEpiceaDuring: [ self savedClass ].
+	self assert: (self summaryFrom: (self restore: #(  ))) equals: 'Restored 2 lost changes.'
 ]
 
 { #category : 'tests' }

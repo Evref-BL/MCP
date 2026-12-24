@@ -109,6 +109,22 @@ MCPLostMethodChange >> isOfClassNamed: aClassName [
 ]
 
 { #category : 'restoring' }
+MCPLostMethodChange >> neededPackageName [
+	"A method extending the class from another package says nothing of the class's own."
+
+	| protocol |
+	protocol := (targetState ifNil: [ savedState ]) protocol asString.
+	^ (protocol beginsWith: '*') ifFalse: [ packageName ]
+]
+
+{ #category : 'updating' }
+MCPLostMethodChange >> renameClassTo: aClassName [
+
+	behaviorName := aClassName asString , (behaviorName allButFirst: affectedClassName size).
+	super renameClassTo: aClassName
+]
+
+{ #category : 'restoring' }
 MCPLostMethodChange >> restoreIfImpossible: aBlock [
 
 	self

@@ -68,10 +68,8 @@ MCPSessionLostChanges >> changesByPackageName [
 MCPSessionLostChanges >> entryAdded: anEntryAdded [
 	"A save without quitting moves the save point, so this reading no longer holds. A change the session makes to an element tells the reading that the image went on without the lost change to it."
 
-	| event |
-	event := anEntryAdded entry content.
-	event mcpIsImageSave ifTrue: [ wasSaved := true ].
-	query ifNotNil: [ query noteChangeInSessionInProgress: event ]
+	anEntryAdded entry content mcpIsImageSave ifTrue: [ wasSaved := true ].
+	query ifNotNil: [ query noteEntryOfSessionInProgress: anEntryAdded entry ]
 ]
 
 { #category : 'testing' }

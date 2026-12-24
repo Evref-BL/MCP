@@ -3,7 +3,7 @@ Finds what the sessions since the image's last save changed and the image lacks,
 
 The session store keeps, in the saved image, the reference of the last entry logged before the save, and each session writes a file of its own whose first entry follows that reference: the save point. Every session started from one save follows the same save point, so they do not chain to one another. The changes lost are those the saved session wrote after its save point, in its own file, then those of every other session file whose first entry follows the save point, oldest first. EpLostChangesDetector, which Pharo runs at startup, sees only the first part. A save that does not quit logs a snapshot in the session in progress, the save point from then on: the image saved went on without what earlier sessions lost.
 
-Each file is read once, and only from the save point on, the session in progress's own first: it says where the save point is, and which elements the image changed since, whose lost changes it went on without. Visiting the entries keeps one MCPLostChange per method, class definition and class comment, so the result is the net change of each element, not every step towards it. What a load changed is left out, as the files it loaded hold it. MCPSessionLostChanges keeps the reading of the session in progress for the image session.
+Each file is read once, and only from the save point on, the session in progress's own first: it says where the save point is, and which elements the image changed since, whose lost changes it went on without. Visiting the entries keeps one MCPLostChange per method, class definition and class comment, so the result is the net change of each element, not every step towards it. A class renamed goes on under its new name, with the changes made to it before. What a load changed is left out, as the files it loaded hold it; changes made afterwards to a class it brought need that load again, which changesNeedingALoadAmong: tells. MCPSessionLostChanges keeps the reading of the session in progress for the image session.
 "
 Class {
 	#name : 'MCPLostChangeQuery',
@@ -19,7 +19,11 @@ Class {
 		'position',
 		'files',
 		'warnings',
-		'changes'
+		'changes',
+		'savedClassNames',
+		'changedInSessionInProgress',
+		'loadsInProgress',
+		'justAdded'
 	],
 	#category : 'MCP-IDE-Queries',
 	#package : 'MCP-IDE',
@@ -47,6 +51,17 @@ MCPLostChangeQuery >> changes [
 	"The last change to each element, in the order they were made, but for the members of a class a later change removed."
 
 	^ changes ifNil: [ changes := self readChanges ]
+]
+
+{ #category : 'accessing' }
+MCPLostChangeQuery >> changesNeedingALoadAmong: someLostChanges [
+	"Those that need a class neither the image nor the lost sessions give: a load brought it after the save, and the history does not hold what a load brings. A class the session in progress removed is not waited for."
+
+	| broughtNames |
+	broughtNames := someLostChanges select: [ :each | each bringsAClass ] thenCollect: [ :each | each affectedClassName ].
+	^ someLostChanges select: [ :each |
+			  each imageLacksNeededClass and: [
+				  (broughtNames includes: each neededClassName) not and: [ (changedInSessionInProgress includes: each neededClassName) not ] ] ]
 ]
 
 { #category : 'accessing' }
@@ -84,9 +99,22 @@ MCPLostChangeQuery >> initialize [
 	methodChanges := Dictionary new.
 	classChanges := Dictionary new.
 	commentChanges := Dictionary new.
+	savedClassNames := Dictionary new.
+	changedInSessionInProgress := Set new.
+	loadsInProgress := Set new.
 	position := 0.
 	files := OrderedCollection new.
 	warnings := OrderedCollection new
+]
+
+{ #category : 'private - reading' }
+MCPLostChangeQuery >> isLoad: anEntry orMadeByOneOf: someLoadReferences [
+	"A load logs itself first, then each change it makes with the load as its trigger, so the loads read so far in the file, someLoadReferences, tell its changes apart."
+
+	anEntry content isMonticelloVersionsLoad ifTrue: [
+			someLoadReferences add: (anEntry tags at: OmStore selfReferenceKey).
+			^ true ].
+	^ someLoadReferences includes: (anEntry tags at: EpLog triggererReferenceKey ifAbsent: [ nil ])
 ]
 
 { #category : 'accessing' }
@@ -96,21 +124,23 @@ MCPLostChangeQuery >> lostChanges [
 	^ self changes reject: [ :each | each isInImage ]
 ]
 
-{ #category : 'updating' }
-MCPLostChangeQuery >> noteChangeInSessionInProgress: anEvent [
-	"The session in progress logged anEvent after the reading."
-
-	self elementNameOf: anEvent ifPresent: [ :name | self noteChangeInSessionInProgressTo: name ]
-]
-
 { #category : 'private - recording' }
 MCPLostChangeQuery >> noteChangeInSessionInProgressTo: anElementName [
 	"The session in progress changed the element: a lost change to it is no longer the image's latest word on it."
 
+	changedInSessionInProgress add: anElementName.
 	{
 		methodChanges.
 		classChanges.
 		commentChanges } do: [ :each | each at: anElementName ifPresent: [ :change | change beChangedInSessionInProgress ] ]
+]
+
+{ #category : 'updating' }
+MCPLostChangeQuery >> noteEntryOfSessionInProgress: anEntry [
+	"What a load of the session in progress changed is no work of its own, which restoring would discard: loading again what an earlier session had loaded is how its lost changes find their classes."
+
+	(self isLoad: anEntry orMadeByOneOf: loadsInProgress) ifTrue: [ ^ self ].
+	self elementNameOf: anEntry content ifPresent: [ :name | self noteChangeInSessionInProgressTo: name ]
 ]
 
 { #category : 'private - recording' }
@@ -125,16 +155,12 @@ MCPLostChangeQuery >> packageNameOf: aChange [
 
 { #category : 'private - reading' }
 MCPLostChangeQuery >> read: anEntry from: aFile amongLoads: someLoadReferences [
-	"Only a code change can change an element: the rest is sessions, loads and the history's own operations. What a load changed is left out: the files it loaded hold it, and a Pharo that does not log loads would never list it. A load logs itself first, then each change it makes with the load as its trigger, so the loads read so far in the file, someLoadReferences, tell its changes apart."
+	"Only a code change can change an element: the rest is sessions, loads and the history's own operations. What a load changed is left out: the files it loaded hold it, and a Pharo that does not log loads would never list it."
 
 	files addIfNotPresent: aFile.
 	position := position + 1.
-	anEntry content isMonticelloVersionsLoad ifTrue: [
-			someLoadReferences add: (anEntry tags at: OmStore selfReferenceKey).
-			^ self ].
-	anEntry content isCodeChange ifFalse: [ ^ self ].
-	(someLoadReferences includes: (anEntry tags at: EpLog triggererReferenceKey ifAbsent: [ nil ])) ifFalse: [
-		anEntry content accept: self ]
+	(self isLoad: anEntry orMadeByOneOf: someLoadReferences) ifTrue: [ ^ self ].
+	anEntry content isCodeChange ifTrue: [ anEntry content accept: self ]
 ]
 
 { #category : 'private - reading' }
@@ -190,10 +216,12 @@ MCPLostChangeQuery >> recordMethodChange: aChange from: aMethodDefinition to: an
 	(methodChanges
 		 at: (MCPLostMethodChange elementForBehaviorNamed: aChange behaviorAffectedName selector: aChange methodAffectedSelector)
 		 ifAbsentPut: [
-			 MCPLostMethodChange
-				 behaviorName: aChange behaviorAffectedName
-				 selector: aChange methodAffectedSelector
-				 saved: aMethodDefinition ])
+				 (MCPLostMethodChange
+					  behaviorName: aChange behaviorAffectedName
+					  selector: aChange methodAffectedSelector
+					  saved: aMethodDefinition)
+					 savedClassName: (self savedNameOf: aChange behaviorAffectedName);
+					 yourself ])
 		becomes: anotherMethodDefinition at: position;
 		packageName: (self packageNameOf: aChange)
 ]
@@ -223,6 +251,15 @@ MCPLostChangeQuery >> recordRepackaging: aChange [
 		packageName: (self packageNameOf: aChange)
 ]
 
+{ #category : 'private - recording' }
+MCPLostChangeQuery >> rename: aLostChange in: changesByElement to: aClassName [
+
+	aLostChange
+		renameClassTo: aClassName;
+		savedClassName: (self savedNameOf: aClassName).
+	changesByElement at: aLostChange element put: aLostChange
+]
+
 { #category : 'accessing' }
 MCPLostChangeQuery >> savePoint [
 
@@ -231,7 +268,7 @@ MCPLostChangeQuery >> savePoint [
 
 { #category : 'private - reading' }
 MCPLostChangeQuery >> savePointOf: anEpLog notingChangesIn: someElementNames [
-	"The entry the session in progress follows: the last save it logged, when it saved the image without quitting, or else the prior of its first entry, or, while it has logged none, the head the session store kept from the save. Its file is read once, from the start, adding to someElementNames each element its changes name. An entry that cannot be read, as one still being written, ends the reading, and a warning says so."
+	"The entry the session in progress follows: the last save it logged, when it saved the image without quitting, or else the prior of its first entry, or, while it has logged none, the head the session store kept from the save. Its file is read once, from the start, adding to someElementNames each element its changes name, but for those a load made. An entry that cannot be read, as one still being written, ends the reading, and a warning says so."
 
 	| count first save |
 	count := 0.
@@ -242,12 +279,20 @@ MCPLostChangeQuery >> savePointOf: anEpLog notingChangesIn: someElementNames [
 				count := count + 1.
 				count = 1 ifTrue: [ first := entry ].
 				entry content mcpIsImageSave ifTrue: [ save := entry tags at: OmStore selfReferenceKey ].
-				self elementNameOf: entry content ifPresent: [ :name | someElementNames add: name ] ] ]
+				(self isLoad: entry orMadeByOneOf: loadsInProgress) ifFalse: [
+					self elementNameOf: entry content ifPresent: [ :name | someElementNames add: name ] ] ] ]
 		on: Error
 		do: [ :error | warnings add: (self warningForFile: currentFile readUpTo: count error: error) ].
 	save ifNotNil: [ ^ save ].
 	first ifNil: [ ^ anEpLog headReference ].
 	^ anEpLog priorReferenceAt: first
+]
+
+{ #category : 'private - recording' }
+MCPLostChangeQuery >> savedNameOf: aBehaviorName [
+	"The name the class had at the save, nil when no session read so far renamed it."
+
+	^ savedClassNames at: (MCPImageLookup baseNameOf: aBehaviorName asString) ifAbsent: [ nil ]
 ]
 
 { #category : 'accessing' }
@@ -306,11 +351,36 @@ MCPLostChangeQuery >> visitBehaviorCategoryChange: aChange [
 { #category : 'visitor' }
 MCPLostChangeQuery >> visitBehaviorCommentChange: aChange [
 
-	(commentChanges
-		 at: aChange behaviorAffectedName asString
-		 ifAbsentPut: [ MCPLostCommentChange className: aChange behaviorAffectedName saved: aChange oldComment ])
+	(commentChanges at: aChange behaviorAffectedName asString ifAbsentPut: [
+				 (MCPLostCommentChange className: aChange behaviorAffectedName saved: aChange oldComment)
+					 savedClassName: (self savedNameOf: aChange behaviorAffectedName);
+					 yourself ])
 		becomes: aChange newComment stamped: aChange newStamp at: position;
 		packageName: (self packageNameOf: aChange)
+]
+
+{ #category : 'visitor' }
+MCPLostChangeQuery >> visitBehaviorNameChange: aChange [
+	"The class goes on under its new name with the changes made to it before, and the image may still have it under the old one."
+
+	| change newName oldName savedName |
+	oldName := aChange oldName asString.
+	newName := aChange newName asString.
+	change := classChanges removeKey: oldName ifAbsent: [
+			          (MCPLostClassChange className: oldName saved: nil)
+				          savedStateIsUnknown;
+				          yourself ].
+	savedName := savedClassNames removeKey: oldName ifAbsent: [ change isAddition ifFalse: [ oldName ] ].
+	savedClassNames at: newName put: savedName.
+	change
+		becomes: aChange behaviorAffected at: position;
+		packageName: (self packageNameOf: aChange).
+	self rename: change in: classChanges to: newName.
+
+	(commentChanges removeKey: oldName ifAbsent: [ nil ]) ifNotNil: [ :comment | self rename: comment in: commentChanges to: newName ].
+	methodChanges associations select: [ :each | each value isOfClassNamed: oldName ] thenDo: [ :each |
+			methodChanges removeKey: each key.
+			self rename: each value in: methodChanges to: newName ]
 ]
 
 { #category : 'visitor' }
@@ -323,12 +393,18 @@ MCPLostChangeQuery >> visitBehaviorRepackagedChange: aChange [
 { #category : 'visitor' }
 MCPLostChangeQuery >> visitClassAddition: aChange [
 
+	justAdded := (classChanges includesKey: aChange behaviorAffectedName asString) ifFalse: [ position ].
 	self recordDefinitionChange: aChange from: nil to: aChange classAdded
 ]
 
 { #category : 'visitor' }
 MCPLostChangeQuery >> visitClassModification: aChange [
+	"Pharo 13 builds a class again to change its slots, and logs the class it built as added just before it logs the change: a class seen first then was there at the save."
 
+	justAdded = (position - 1) ifTrue: [
+			classChanges
+				at: aChange behaviorAffectedName asString
+				ifPresent: [ :change | (change hasTarget: aChange newClass) ifTrue: [ change savedState: aChange oldClass ] ] ].
 	self recordDefinitionChange: aChange from: aChange oldClass to: aChange newClass
 ]
 

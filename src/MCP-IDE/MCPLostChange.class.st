@@ -16,7 +16,8 @@ Class {
 		'isSuperseded',
 		'packageName',
 		'isChangedInSessionInProgress',
-		'affectedClassName'
+		'affectedClassName',
+		'savedClassName'
 	],
 	#category : 'MCP-IDE-Queries',
 	#package : 'MCP-IDE',
@@ -91,6 +92,13 @@ MCPLostChange >> becomes: aState at: anInteger [
 	isSuperseded := false
 ]
 
+{ #category : 'testing' }
+MCPLostChange >> bringsAClass [
+	"Whether restoring the change gives the image a class of a name it did not have at the save."
+
+	^ false
+]
+
 { #category : 'accessing' }
 MCPLostChange >> changeDescription [
 	"What the lost change did to the element since the save, such as method added."
@@ -116,8 +124,16 @@ MCPLostChange >> element [
 
 { #category : 'private - image' }
 MCPLostChange >> imageClassIfPresent: presentBlock ifAbsent: absentBlock [
+	"The class goes by the name it was saved under until its renaming is restored."
 
-	^ self class environment at: self affectedClassName asSymbol ifPresent: presentBlock ifAbsent: absentBlock
+	| names |
+	names := {
+		         affectedClassName.
+		         savedClassName } reject: [ :each | each isNil ].
+	^ names
+		  detect: [ :each | self class environment includesKey: each asSymbol ]
+		  ifFound: [ :name | presentBlock value: (self class environment at: name asSymbol) ]
+		  ifNone: absentBlock
 ]
 
 { #category : 'testing' }
@@ -132,6 +148,19 @@ MCPLostChange >> imageHoldsSavedState [
 	"Whether the image still holds the element as it was saved, which restoring may replace without losing anything."
 
 	^ self imageHolds: savedState
+]
+
+{ #category : 'testing' }
+MCPLostChange >> imageLacksNeededClass [
+
+	^ self imageClassIfPresent: [ :class | false ] ifAbsent: [ true ]
+]
+
+{ #category : 'testing' }
+MCPLostChange >> imageLacksSavedClass [
+	"The element was there at its first change and its class is not in the image: a load brought the class after the save, or the image removed it since."
+
+	^ savedState isNotNil and: [ self imageLacksNeededClass ]
 ]
 
 { #category : 'converting' }
@@ -152,10 +181,11 @@ MCPLostChange >> initialize [
 
 { #category : 'testing' }
 MCPLostChange >> isChangedSinceSave [
-	"The image holds the element not as the lost change made it, and the session in progress changed it, or the image holds it not as it was saved either: something changed it since the save, and restoring would discard that. The session in progress counts even where it put the element back as it was saved, as removing what a lost session added does."
+	"The image holds the element not as the lost change made it, and the session in progress changed it, or the image holds it not as it was saved either: something changed it since the save, and restoring would discard that. The session in progress counts even where it put the element back as it was saved, as removing what a lost session added does. An element whose class the image lacks was not changed: it went with the class."
 
 	self isInImage ifTrue: [ ^ false ].
-	^ isChangedInSessionInProgress or: [ knowsSavedState and: [ self imageHoldsSavedState not ] ]
+	isChangedInSessionInProgress ifTrue: [ ^ true ].
+	^ knowsSavedState and: [ self imageHoldsSavedState not and: [ self imageLacksSavedClass not ] ]
 ]
 
 { #category : 'testing' }
@@ -184,6 +214,20 @@ MCPLostChange >> isSuperseded [
 	^ isSuperseded
 ]
 
+{ #category : 'restoring' }
+MCPLostChange >> neededClassName [
+	"The class the image must have before the change can be restored, by the name it was saved under, nil for none."
+
+	^ savedClassName ifNil: [ affectedClassName ]
+]
+
+{ #category : 'restoring' }
+MCPLostChange >> neededPackageName [
+	"The package that holds the class the change needs, nil when the change does not tell."
+
+	^ packageName
+]
+
 { #category : 'accessing' }
 MCPLostChange >> packageName [
 	"The package the last change to the element was made in, nil for code in no package."
@@ -202,6 +246,13 @@ MCPLostChange >> position [
 	"Which entry read made the last change, counting across the sessions in the order they were written."
 
 	^ position
+]
+
+{ #category : 'updating' }
+MCPLostChange >> renameClassTo: aClassName [
+	"A lost session renamed the class: the element goes by the new name."
+
+	affectedClassName := aClassName asString
 ]
 
 { #category : 'restoring' }
@@ -223,6 +274,13 @@ MCPLostChange >> restorePhase [
 	"Changes restore in phases, so each finds what it needs: definitions, traits first, then comments, methods, method removals and class removals last."
 
 	^ self subclassResponsibility
+]
+
+{ #category : 'updating' }
+MCPLostChange >> savedClassName: aClassName [
+	"The name the class had at the save, nil when no lost session renamed it since."
+
+	savedClassName := aClassName
 ]
 
 { #category : 'initialization' }
