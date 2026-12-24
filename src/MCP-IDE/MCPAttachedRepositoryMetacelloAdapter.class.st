@@ -41,9 +41,13 @@ MCPAttachedRepositoryMetacelloAdapter >> loadPackageNamed: aName intoLoader: aLo
 
 { #category : 'accessing' }
 MCPAttachedRepositoryMetacelloAdapter >> packageNamed: aName [
-	"Defined here too for the Pharo versions whose Iceberg adapter has no such method."
+	"Defined here too for the Pharo versions whose Iceberg adapter has no such method. A package the version lacks is asked for when Metacello reads the baseline the image holds rather than that version's, so the error says how to load that one."
 
-	^ (self versionOfPackageNamed: aName) ifNil: [ NotFound signal: aName ]
+	^ (self versionOfPackageNamed: aName) ifNil: [
+			  NotFound signal: (String streamContents: [ :stream |
+						   stream << aName << ', which ' << projectVersion << ' of ' << self repository name
+						   <<
+						   ' does not hold. When the image holds a baseline of another version, load this project by itself first, with onConflictUseIncoming; ignoreImage; get before load' ]) ]
 ]
 
 { #category : 'accessing' }

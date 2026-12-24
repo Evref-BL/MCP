@@ -386,7 +386,7 @@ MCPToolRepositoryOperationTest >> testALoadReadsAVersionThatKeptItsSourcesElsewh
 					self assert: repository subdirectory equals: 'code'.
 
 					self assert: ((repository metacelloAdapter: 'v1') packageNamed: packageName) package name equals: packageName.
-					self should: [ (repository metacelloAdapter: 'v1') packageNamed: 'MCPToolRepositoryOperationNoSuchPackage' ] raise: NotFound ] ]
+					self should: [ (repository metacelloAdapter: 'v1') packageNamed: 'MCPToolRepositoryOperationNoSuchPackage' ] raise: NotFound whoseDescriptionIncludes: 'MCPToolRepositoryOperationNoSuchPackage, which v1 of ' description: 'It names the version' ] ]
 ]
 
 { #category : 'tests' }
