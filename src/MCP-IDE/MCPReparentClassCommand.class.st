@@ -23,9 +23,10 @@ MCPReparentClassCommand class >> className: aClassName superclassName: aSupercla
 
 { #category : 'executing' }
 MCPReparentClassCommand >> checkAfter: aDefinitionCommand [
-	"The changes checked next read the superclass, whose name is refused here when no class has it."
+	"The changes checked next read the superclass. So a name that no class has is refused here, and so is a superclass that would close a circle, which reading would never leave and Pharo refuses only as it installs the class."
 
-	self resolvedSuperclassNamed: self superclassName.
+	((self resolvedSuperclassNamed: self superclassName) includesBehavior: self currentClass) ifTrue: [
+		RBRefactoringError signal: 'Trying to build a circular hierarchy' ].
 	^ super checkAfter: aDefinitionCommand
 ]
 

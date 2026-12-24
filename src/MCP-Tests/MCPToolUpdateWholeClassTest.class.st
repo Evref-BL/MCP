@@ -216,6 +216,25 @@ MCPToolUpdateWholeClassTest >> testAClassIsNotGivenTheNameOfAnArgument [
 	self assert: ((self textFrom: result) endsWith: '. Nothing was changed.')
 ]
 
+{ #category : 'tests - refused as a whole' }
+MCPToolUpdateWholeClassTest >> testAClassIsNotRenamedUnderItselfOrItsSubclass [
+	"Checked under such a superclass, the rename would follow its superclasses without an end."
+
+	| state |
+	self createFamilyNamingTheTarget.
+	state := self stateWith: #(  ).
+	#( 'MCPWholeUpdateTarget' 'MCPWholeUpdateChild' ) do: [ :each |
+			self
+				assertRefused: (self update: {
+							 (#superclass -> each).
+							 (#newName -> 'MCPWholeUpdateRenamed') })
+				leaving: state
+				with: #(  )
+				saying:
+					('Unable to reparent class MCPWholeUpdateTarget to superclass {1}: Trying to build a circular hierarchy. Nothing was changed.'
+						 format: { each }) ]
+]
+
 { #category : 'tests - done as a whole' }
 MCPToolUpdateWholeClassTest >> testAClassTakesTheNameOfAClassVariableThatGoes [
 
