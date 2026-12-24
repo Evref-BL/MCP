@@ -1,7 +1,7 @@
 "
-Renraku rule that warns when a collect: result is converted to another species right after, where collect:as: builds that species directly and without the intermediate collection.
+I suggest collect:as: and flatCollect:as: when the receiver preserves the sequence of results.
 
-The rewrite is not an equivalence for every receiver. A Set or a Bag answers its own species from collect:, so it deduplicates before the conversion, which collect:as: Array does not: read the receiver before accepting the change.
+For example, (#(1 2) collect: #odd) asOrderedCollection can build an OrderedCollection directly. For a Set of #bad -> 1 and #bad -> 2, (found collect: #key) asArray answers #(bad). Collecting directly into an Array answers #(bad bad). A Bag keeps both occurrences but can group them in a different order.
 "
 Class {
 	#name : 'MCPCollectConversionRule',
@@ -11,10 +11,36 @@ Class {
 	#tag : 'Critiques'
 }
 
+{ #category : 'testing' }
+MCPCollectConversionRule class >> canHashDuringCollection: aNode [
+	"A later evaluation can still mutate a previous result. Hashing it earlier can even change the number of entries."
+
+	| block |
+	(self preservesSequence: aNode) ifFalse: [ ^ false ].
+	block := aNode parent arguments first.
+	^ block isBlock and: [ block body statements isNotEmpty and: [ block body statements last isLiteralNode ] ]
+]
+
+{ #category : 'testing' }
+MCPCollectConversionRule class >> isArray: aNode [
+	"Only array syntax guarantees Array. Even self can be an instance of a subclass."
+
+	^ aNode isDynamicArray or: [ aNode isLiteralNode and: [ aNode value class == Array ] ]
+]
+
+{ #category : 'testing' }
+MCPCollectConversionRule class >> preservesSequence: aNode [
+	"Both collect: and flatCollect: keep order and repetitions for these receivers."
+
+	^ (self isArray: aNode) or: [
+			  aNode isMessage and: [
+				  (#( asOrderedCollection asSortedCollection ) includes: aNode selector) and: [ self isArray: aNode receiver ] ] ]
+]
+
 { #category : 'accessing' }
 MCPCollectConversionRule class >> rationale [
 
-	^ 'Use collect:as: or flatCollect:as: instead of collecting into one species and converting the result.'
+	^ 'Use collect:as: or flatCollect:as: only when skipping the intermediate collection preserves order and repetitions.'
 ]
 
 { #category : 'accessing' }
@@ -28,11 +54,16 @@ MCPCollectConversionRule >> initialize [
 
 	super initialize.
 	self
-		replace: '(`@collection collect: `@block) asArray' with: '`@collection collect: `@block as: Array';
-		replace: '(`@collection collect: `@block) asOrderedCollection' with: '`@collection collect: `@block as: OrderedCollection';
-		replace: '(`@collection collect: `@block) asSet' with: '`@collection collect: `@block as: Set';
-		replace: '(`@collection collect: `@block) asBag' with: '`@collection collect: `@block as: Bag';
-		replace: '(`@collection flatCollect: `@block) asArray' with: '`@collection flatCollect: `@block as: Array';
-		replace: '(`@collection flatCollect: `@block) asOrderedCollection'
+		replace: '(`@collection `{ :node | MCPCollectConversionRule preservesSequence: node } collect: `@block) asArray'
+		with: '`@collection collect: `@block as: Array';
+		replace: '(`@collection `{ :node | MCPCollectConversionRule preservesSequence: node } collect: `@block) asOrderedCollection'
+		with: '`@collection collect: `@block as: OrderedCollection';
+		replace: '(`@collection `{ :node | MCPCollectConversionRule canHashDuringCollection: node } collect: `@block) asSet'
+		with: '`@collection collect: `@block as: Set';
+		replace: '(`@collection `{ :node | MCPCollectConversionRule canHashDuringCollection: node } collect: `@block) asBag'
+		with: '`@collection collect: `@block as: Bag';
+		replace: '(`@collection `{ :node | MCPCollectConversionRule preservesSequence: node } flatCollect: `@block) asArray'
+		with: '`@collection flatCollect: `@block as: Array';
+		replace: '(`@collection `{ :node | MCPCollectConversionRule preservesSequence: node } flatCollect: `@block) asOrderedCollection'
 		with: '`@collection flatCollect: `@block as: OrderedCollection'
 ]

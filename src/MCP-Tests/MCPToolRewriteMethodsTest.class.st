@@ -255,6 +255,39 @@ MCPToolRewriteMethodsTest >> testClassSideScopeRewritesOnlyClassSideMethod [
 ]
 
 { #category : 'tests' }
+MCPToolRewriteMethodsTest >> testCollectConversionKeepsTheIntermediateSet [
+
+	| source data |
+	source := 'keys: found ^ (found collect: [ :e | e key ]) asArray'.
+	self ensureMethodSource: source protocol: 'tests' on: self targetClass.
+	source := self sourceForSelector: #keys:.
+	self ensureMethodSource: 'values ^ (#(1 2) collect: [ :e | e odd ]) asOrderedCollection' protocol: 'tests' on: self targetClass.
+	data := self dataFrom: (self callToolWith: {
+				         (#ruleClasses -> { MCPCollectConversionRule name }).
+				         (#scope -> { (#classes -> { self targetClassName }) } asDictionary).
+				         (#confirm -> true) } asDictionary).
+	self assert: (self targetClass new keys: (Set with: #bad -> 1 with: #bad -> 2)) equals: #( bad ).
+	self assert: (self targetClass new keys: (Bag with: #bad -> 1 with: #bad -> 2)) equals: #( bad bad ).
+	self assert: (self sourceForSelector: #keys:) equals: source.
+	self assert: (data at: #appliedCount) equals: 1.
+	self assert: ((self sourceForSelector: #values) includesSubstring: 'as: OrderedCollection')
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testCollectConversionLeavesHashingUntilAfterTheBlock [
+
+	| changes |
+	self
+		ensureMethodSource: 'keys | key | key := OrderedCollection new. ^ (#(1 2) collect: [ :e | key add: e. key ]) asSet'
+		protocol: 'tests'
+		on: self targetClass.
+	changes := (self dataFrom: (self callToolWith: {
+				             (#ruleClasses -> { MCPCollectConversionRule name }).
+				             (#scope -> { (#classes -> { self targetClassName }) } asDictionary) } asDictionary)) at: #changes.
+	self assertEmpty: changes
+]
+
+{ #category : 'tests' }
 MCPToolRewriteMethodsTest >> testDenyOfIsEmptyIsLeftAsItIs [
 	"denyEmpty: asks isNotEmpty before Pharo 12 and isEmpty from Pharo 12 on, so an object answering only isEmpty, as many do, fails it on some Pharo."
 

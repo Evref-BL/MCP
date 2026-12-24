@@ -1268,7 +1268,7 @@ MCPToolMethodMutationTest >> testCollectionStyleCritiquesProvideAutomaticChanges
 			           MCPCollectionThenDoRule }.
 		           {
 			           #collectConversionProbe:.
-			           'collectConversionProbe: collection ^ (collection collect: [ :each | each asString ]) asArray'.
+			           'collectConversionProbe: value ^ ({value} collect: [ :each | each asString ]) asArray'.
 			           MCPCollectConversionRule }.
 		           {
 			           #sortedCollectionConversionProbe:.
