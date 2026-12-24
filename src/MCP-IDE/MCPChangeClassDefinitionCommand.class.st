@@ -18,13 +18,31 @@ Class {
 		'classSlotDelta',
 		'traitNames',
 		'sharedVariableNames',
-		'sharedPoolNames',
-		'newClassName'
+		'sharedPoolNames'
 	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
 	#tag : 'Commands'
 }
+
+{ #category : 'checking' }
+MCPChangeClassDefinitionCommand >> applyToModel: aRBNamespace [
+	"Give the class in aRBNamespace, against which a refactoring is checked, the superclass and the variables that this change and the slot renames after it leave it, those of its pools and traits among them. The image is not changed."
+
+	| class modelClass |
+	class := self currentClass.
+	modelClass := aRBNamespace classNamed: class name.
+	self superclassName ifNotNil: [ :name | modelClass superclass: (aRBNamespace classNamed: name asSymbol) ].
+	modelClass classVariableNames:
+		((self sharedVariableNamesOf: class under: (self superclassOf: class)) collect: [ :each | each asSymbol ] as: Array).
+	{
+		(modelClass -> (class -> self slotDelta)).
+		(modelClass classSide -> (class classSide -> self classSlotDelta)) } do: [ :each |
+			each key instanceVariableNames:
+				((self slotNamesOf: each value key)
+					 collect: [ :name | (each value value renamed at: name ifAbsent: [ name ]) asSymbol ]
+					 as: Array) ]
+]
 
 { #category : 'private' }
 MCPChangeClassDefinitionCommand >> builderFor: aClass under: aSuperclass [
@@ -77,28 +95,17 @@ MCPChangeClassDefinitionCommand >> checkAddedBy: aSlotDelta to: aBehavior under:
 			(taken includes: each) ifTrue: [ self refuseTakenName: each ] ]
 ]
 
-{ #category : 'private - checking' }
+{ #category : 'checking' }
 MCPChangeClassDefinitionCommand >> checkLayoutOf: aClass [
-	"Pharo drops the slots of a class whose layout holds none without a word: one the patch adds would not be there, and one it renames or moves would be gone."
+	"A slot that the patch or a trait gives a class whose layout holds none would not be there, and one the patch renames or moves would be gone. A subclass of such a layout cannot follow a class that gets slots."
 
-	| layoutClass |
-	(self slotDelta added isEmpty and: [ self slotDelta namesMoved isEmpty ]) ifTrue: [ ^ self ].
-	layoutClass := layoutName ifNil: [ aClass classLayout class ] ifNotNil: [ self resolvedLayoutClassNamed: layoutName ].
-	(layoutClass includesBehavior: PointerLayout) ifTrue: [ ^ self ].
-	self refuse: [ :stream |
-		stream << 'With ' << layoutClass name << ', the class has no slots to add, rename, pull up or push down' ]
-]
-
-{ #category : 'private - checking' }
-MCPChangeClassDefinitionCommand >> checkNewNameOf: aClass under: aSuperclass [
-	"The class is renamed after this change, when its methods that name it would read a class variable of the new name instead."
-
-	newClassName ifNil: [ ^ self ].
-	((self sharedVariableNamesOf: aClass under: aSuperclass) includes: newClassName) ifFalse: [ ^ self ].
-	(self methodsUsing: { aClass binding } below: aClass) ifNotEmpty: [ :uses |
-			self refuse: [ :stream |
-					stream << 'The class cannot be renamed to ' << newClassName << ', the name of a class variable it is given: '
-					<< uses first key printString << ' refers to the class' ] ]
+	| asksForSlots |
+	asksForSlots := self slotDelta added isNotEmpty or: [
+		                self slotDelta namesMoved isNotEmpty or: [
+			                (self newTraitsOf: aClass) anySatisfy: [ :each | each slots isNotEmpty ] ] ].
+	asksForSlots ifTrue: [
+		self refuseSlotsWith: (layoutName ifNil: [ aClass classLayout class ] ifNotNil: [ self resolvedLayoutClassNamed: layoutName ]) ].
+	((self slotNamesOf: aClass) isNotEmpty or: [ self slotDelta pulledUp isNotEmpty ]) ifTrue: [ self refuseSlotsBelow: aClass ]
 ]
 
 { #category : 'private - checking' }
@@ -122,7 +129,7 @@ MCPChangeClassDefinitionCommand >> checkPatchesOf: aClass under: aSuperclass [
 
 	self checkLayoutOf: aClass.
 	self checkPatch: self slotDelta of: aClass under: aSuperclass.
-	self checkPatch: self classSlotDelta of: aClass classSide under: (aSuperclass ifNotNil: [ aSuperclass classSide ])
+	self checkPatch: self classSlotDelta of: aClass classSide under: (self superclassOf: aClass classSide)
 ]
 
 { #category : 'private - checking' }
@@ -149,16 +156,24 @@ MCPChangeClassDefinitionCommand >> classSlotDelta: aSlotDeltaOrNil [
 
 { #category : 'executing' }
 MCPChangeClassDefinitionCommand >> execute [
-	"The slot patches and the new name are checked and the methods that would lose a variable are named in a warning before Pharo installs the class."
+	"The slot patches are checked and the methods that would lose a variable are named in a warning before Pharo installs the class."
 
 	| class superclass |
 	class := self currentClass.
-	superclass := self superclassName ifNil: [ class superclass ] ifNotNil: [ :name | self resolvedSuperclassNamed: name ].
+	superclass := self superclassOf: class.
 	self checkPatchesOf: class under: superclass.
-	self checkNewNameOf: class under: superclass.
 	self warnOfMethodsUsing: (self variablesLostBy: class under: superclass) below: class.
 	self installing: [ (self builderFor: class under: superclass) install ] under: superclass.
 	^ self currentClass
+]
+
+{ #category : 'checking' }
+MCPChangeClassDefinitionCommand >> keepsMethod: aMethod in: aBehavior [
+	"Whether aMethod, which aBehavior or a class below it understands, still is there after the change: a new superclass takes away what the old one gave, and new traits what the old ones gave."
+
+	(aBehavior withAllSubclasses includes: aMethod methodClass) ifFalse: [
+		^ (self superclassOf: aBehavior) isNotNil and: [ (self superclassOf: aBehavior) includesBehavior: aMethod methodClass ] ].
+	^ traitNames isNil or: [ aMethod methodClass ~~ aBehavior or: [ aMethod isFromTrait not ] ]
 ]
 
 { #category : 'accessing' }
@@ -171,13 +186,6 @@ MCPChangeClassDefinitionCommand >> layoutName: aStringOrNil [
 MCPChangeClassDefinitionCommand >> namesOf: someVariables [
 
 	^ someVariables collect: [ :each | each name asString ] as: Set
-]
-
-{ #category : 'accessing' }
-MCPChangeClassDefinitionCommand >> newClassName: aStringOrNil [
-	"The name the class is given after this change."
-
-	newClassName := aStringOrNil
 ]
 
 { #category : 'private' }
@@ -269,6 +277,19 @@ MCPChangeClassDefinitionCommand >> slotNamesGivenTo: aBehavior under: aSuperclas
 		  yourself
 ]
 
+{ #category : 'checking' }
+MCPChangeClassDefinitionCommand >> slotNamesOf: aBehavior [
+	"The names of the slots that side of the class has after the change."
+
+	| delta |
+	delta := aBehavior isMeta
+		         ifTrue: [ self classSlotDelta ]
+		         ifFalse: [ self slotDelta ].
+	^ (self slotNamesOf: aBehavior under: (self superclassOf: aBehavior) keptBy: delta)
+		  addAll: delta addedNames;
+		  yourself
+]
+
 { #category : 'private' }
 MCPChangeClassDefinitionCommand >> slotNamesOf: aBehavior under: aSuperclass keptBy: aSlotDelta [
 	"The names of the slots that side of the class has after the change, but for those the patch adds."
@@ -295,6 +316,18 @@ MCPChangeClassDefinitionCommand >> slotsLostBy: aBehavior under: aSuperclass pat
 		         addAll: aSlotDelta addedNames;
 		         yourself.
 	^ aBehavior allSlots reject: [ :each | names includes: each name asString ]
+]
+
+{ #category : 'private' }
+MCPChangeClassDefinitionCommand >> superclassOf: aBehavior [
+	"The superclass that side of the class has after the change."
+
+	| superclass |
+	self superclassName ifNil: [ ^ aBehavior superclass ].
+	superclass := self resolvedSuperclassNamed: self superclassName.
+	^ aBehavior isMeta
+		  ifTrue: [ superclass classSide ]
+		  ifFalse: [ superclass ]
 ]
 
 { #category : 'accessing' }

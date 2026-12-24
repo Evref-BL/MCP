@@ -21,8 +21,8 @@ MCPClassCommand class >> isAbstract [
 ]
 
 { #category : 'executing' }
-MCPClassCommand >> check [
-	"Refuse what execute would refuse, without changing the image, and answer the class. A call that asks for several changes checks each one before it makes the first. A command whose own refusals all come before its first change, or that refuses nothing, needs no check of its own."
+MCPClassCommand >> checkAfter: aDefinitionCommand [
+	"Refuse what execute would refuse once aDefinitionCommand has changed the definition of the class, without changing the image, and answer the class. A call that asks for several changes checks each one before it makes the first. A command whose own refusals all come before its first change, or that refuses nothing, needs no check of its own."
 
 	^ self currentClass
 ]
@@ -90,6 +90,24 @@ MCPClassCommand >> methodsUsing: someVariables below: aClass [
 							   collect: [ :node | node name ]
 							   as: Set) ]
 				  thenSelect: [ :each | each value isNotEmpty ] ]
+]
+
+{ #category : 'private - checking' }
+MCPClassCommand >> refuseSlotsBelow: aBehavior [
+	"Pharo finds a subclass whose layout holds no slots, inherited ones included, only after it has replaced the class."
+
+	aBehavior allSubclasses detect: [ :each | (each classLayout class includesBehavior: PointerLayout) not ] ifFound: [ :each |
+			RBRefactoringError signal: (String streamContents: [ :stream |
+					 stream << 'With ' << each classLayout class name << ', the subclass ' << each name << ' can inherit no slots' ]) ]
+]
+
+{ #category : 'private - checking' }
+MCPClassCommand >> refuseSlotsWith: aLayoutClass [
+	"Pharo drops the slots of a class whose layout holds none without a word."
+
+	(aLayoutClass includesBehavior: PointerLayout) ifTrue: [ ^ self ].
+	RBRefactoringError signal:
+		(String streamContents: [ :stream | stream << 'With ' << aLayoutClass name << ', the class can have no slots' ])
 ]
 
 { #category : 'private - resolving' }

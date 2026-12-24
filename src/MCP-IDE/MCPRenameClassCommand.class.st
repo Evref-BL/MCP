@@ -22,12 +22,14 @@ MCPRenameClassCommand class >> className: aClassName newClassName: aNewClassName
 ]
 
 { #category : 'executing' }
-MCPRenameClassCommand >> check [
-	"Planning the changes finds what Pharo refuses, a variable that has the new name among it, and changes nothing."
+MCPRenameClassCommand >> checkAfter: aDefinitionCommand [
+	"Planning the changes finds what Pharo refuses, a variable that has the new name among it, and changes nothing. The class has in the refactoring's model the variables that aDefinitionCommand leaves it."
 
-	| class |
+	| class refactoring |
 	class := self currentClass.
-	self planChangesOf: self refactoring.
+	refactoring := self refactoring.
+	aDefinitionCommand applyToModel: refactoring model.
+	self plan: refactoring.
 	^ class
 ]
 
@@ -38,7 +40,7 @@ MCPRenameClassCommand >> execute [
 	| changes refactoring rename |
 	self currentClass.
 	refactoring := self refactoring.
-	self planChangesOf: refactoring.
+	self plan: refactoring.
 	changes := refactoring changes.
 	rename := changes changes first.
 	changes changes allButFirst do: [ :each | rename addChange: each ].
@@ -57,6 +59,15 @@ MCPRenameClassCommand >> newClassName [
 MCPRenameClassCommand >> newClassName: aString [
 
 	newClassName := aString
+]
+
+{ #category : 'private' }
+MCPRenameClassCommand >> plan: aRefactoring [
+	"Pharo 14 and later warn of a variable that has the new name, where the other versions refuse it. The rename does not go past it, so it is no warning to force."
+
+	[ self planChangesOf: aRefactoring ]
+		on: RBRefactoringWarning
+		do: [ :warning | RBRefactoringError signal: warning messageText trimRight ]
 ]
 
 { #category : 'private' }

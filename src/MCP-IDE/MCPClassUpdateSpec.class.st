@@ -1,7 +1,7 @@
 "
 One change a class_update call asks for, planned before any change is made: its action, the context its errors report and, for a slot change, the slot, its new name and its side.
 
-MCPToolUpdateClass orders the plans by action and applies them in that order. While a plan checks only, running its command checks the change without making it.
+MCPToolUpdateClass orders the plans by action and applies them in that order. While a plan has a definition, an MCPChangeClassDefinitionCommand, running its command checks the change against the class as that definition leaves it, without making it.
 "
 Class {
 	#name : 'MCPClassUpdateSpec',
@@ -12,7 +12,7 @@ Class {
 		'slotName',
 		'newSlotName',
 		'classSide',
-		'checksOnly'
+		'definition'
 	],
 	#category : 'MCP-IDE-Specs',
 	#package : 'MCP-IDE',
@@ -37,18 +37,6 @@ MCPClassUpdateSpec >> changesDefinition [
 ]
 
 { #category : 'accessing' }
-MCPClassUpdateSpec >> checksOnly [
-
-	^ checksOnly ifNil: [ false ]
-]
-
-{ #category : 'accessing' }
-MCPClassUpdateSpec >> checksOnly: aBoolean [
-
-	checksOnly := aBoolean
-]
-
-{ #category : 'accessing' }
 MCPClassUpdateSpec >> classSide [
 
 	^ classSide ifNil: [ false ]
@@ -58,6 +46,19 @@ MCPClassUpdateSpec >> classSide [
 MCPClassUpdateSpec >> classSide: aBoolean [
 
 	classSide := aBoolean
+]
+
+{ #category : 'accessing' }
+MCPClassUpdateSpec >> definition [
+
+	^ definition
+]
+
+{ #category : 'accessing' }
+MCPClassUpdateSpec >> definition: aCommandOrNil [
+	"The change of the class definition to check this change after, without making it, or nil to make this change."
+
+	definition := aCommandOrNil
 ]
 
 { #category : 'testing' }
@@ -95,9 +96,7 @@ MCPClassUpdateSpec >> requestedContext: aDictionary [
 MCPClassUpdateSpec >> run: aClassCommand [
 	"Make the change, or check it without a change to the image, and answer the class."
 
-	^ self checksOnly
-		  ifTrue: [ aClassCommand check ]
-		  ifFalse: [ aClassCommand execute ]
+	^ self definition ifNil: [ aClassCommand execute ] ifNotNil: [ :command | aClassCommand checkAfter: command ]
 ]
 
 { #category : 'accessing' }

@@ -75,10 +75,11 @@ MCPToolUpdateClass >> apply: plan force: aBoolean work: workBlock summary: summa
 
 { #category : 'private - updating' }
 MCPToolUpdateClass >> applyCheckedUpdates: plans of: request [
-	"Check every plan, then install the definition, whose own refusals come before it changes anything, then make the other changes: a refusal leaves the class as it was. The plans the one install carried out are only checked again, each for the line it adds to the answer."
+	"Check every plan against the class as the definition the call gives leaves it, then install that definition, whose own refusals come before it changes anything, then make the other changes: a refusal leaves the class as it was. The plans the one install carried out are only checked again, each for the line it adds to the answer."
 
-	| installed warnings |
-	plans do: [ :each | each checksOnly: true ].
+	| definition installed warnings |
+	definition := self definitionCommandFor: request.
+	plans do: [ :each | each definition: definition ].
 	plans do: [ :each |
 			| result |
 			result := self applyUpdate: each of: request.
@@ -90,7 +91,7 @@ MCPToolUpdateClass >> applyCheckedUpdates: plans of: request [
 			result := self applyDefinitionOf: request leaving: (plans copyWithoutAll: installed).
 			result isError ifTrue: [ ^ result ].
 			warnings := self warningsOfResult: result ].
-	(plans copyWithoutAll: installed) do: [ :each | each checksOnly: false ].
+	(plans copyWithoutAll: installed) do: [ :each | each definition: nil ].
 	^ self result: (self applyUpdates: plans of: request) addingWarnings: warnings
 ]
 
@@ -176,7 +177,6 @@ MCPToolUpdateClass >> definitionCommandFor: request [
 	^ (MCPChangeClassDefinitionCommand
 		   className: (request stringArgumentNamed: 'name')
 		   superclassName: (request stringArgumentNamed: 'superclass'))
-		  newClassName: (request stringArgumentNamed: 'newName');
 		  layoutName: (request stringArgumentNamed: 'layout');
 		  slotDelta: (self slotDeltaIn: request side: false);
 		  classSlotDelta: (self slotDeltaIn: request side: true);

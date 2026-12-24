@@ -22,13 +22,26 @@ MCPReplaceClassTraitsCommand class >> className: aClassName traitNames: someTrai
 ]
 
 { #category : 'executing' }
+MCPReplaceClassTraitsCommand >> checkAfter: aDefinitionCommand [
+	"The changes checked next read the traits, whose names are refused here when no trait has them."
+
+	self resolvedTraitsNamed: self traitNames.
+	^ super checkAfter: aDefinitionCommand
+]
+
+{ #category : 'executing' }
 MCPReplaceClassTraitsCommand >> execute [
 	"A trait left out takes its slots with it, and the methods of the class using them are named in a warning first."
 
-	| class |
+	| class traits |
 	class := self currentClass.
+	traits := self resolvedTraitsNamed: self traitNames.
+	(traits anySatisfy: [ :each | each slots isNotEmpty ]) ifTrue: [
+			self
+				refuseSlotsWith: class classLayout class;
+				refuseSlotsBelow: class ].
 	self warnOfMethodsUsing: (self variablesRemovedFrom: class) below: class.
-	self installing: [ class setTraitComposition: (self resolvedTraitsNamed: self traitNames) ].
+	self installing: [ class setTraitComposition: traits ].
 	^ self currentClass
 ]
 
