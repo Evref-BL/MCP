@@ -32,7 +32,10 @@ Metacello new
   load
 ```
 
-For local Tonel, use an absolute `tonel:///.../src` URL.
+For local Tonel, a Git worktree included, use an absolute `tonel:///.../src`
+URL. A load leaves a checkout registered with `repository_attach` where it is:
+when it names another version of that project, it reads that version from Git
+and warns.
 
 ## A Load Longer Than The Call
 
@@ -82,8 +85,9 @@ image in step with the checkout:
    loads the files of the packages the image has and removes what they no
    longer define.
 
-Change code in one image and export it; reload the other. Load with Metacello
-again only for a package or dependency the baseline gained, then reload.
+Change code in one image and export it; reload the other. For a package or
+dependency the baseline gained, reload first, which brings the new baseline,
+then load with Metacello again.
 Loading again is no substitute for reloading: a Tonel package's version name
 never changes, so a repeated Metacello or Monticello load can answer success
 and change nothing, and `MCPackageLoader installSnapshot:` keeps what the
@@ -95,11 +99,16 @@ files dropped.
 - Missing global/class/selector: compare the project API surface with the
   target Pharo version. Version-specific code belongs in a package the
   baseline loads only where it applies.
-- Metacello conflict: reproduce the project's documented or CI conflict policy.
-  An image that runs MCP holds the libraries MCP loads. A project that is one of
-  them, or that uses another version of one, conflicts there and not in a stock
-  image. To take the project's version, send `onConflictUseIncoming` and
-  `onUpgrade: [ :e | e useIncoming ]` before `load`.
+- Metacello conflict: the image holds the project, or a library it depends on,
+  from another repository or at another version. An image that runs MCP holds
+  the libraries MCP loads. Follow the project's documented or CI policy. To take
+  the incoming version, send `onConflictUseIncoming; ignoreImage; get` before
+  `load`: without the last two, the image can keep its old baseline, and miss
+  packages without an error. To keep the image's version, as a library you work
+  on in a worktree, send `onConflictUseLoaded`. An upgrade needs neither.
+- `NotFound` or `KeyNotFound` that names a package, after a conflict: the image
+  kept the old baseline of a library. Load that library by itself first, with
+  the three messages above, then the project.
 - Native or CI-only failure: reproduce once, then use `pharo-ci-repro`.
 
 ## Report
