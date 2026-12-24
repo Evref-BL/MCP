@@ -288,6 +288,28 @@ MCPToolRewriteMethodsTest >> testCollectConversionLeavesHashingUntilAfterTheBloc
 ]
 
 { #category : 'tests' }
+MCPToolRewriteMethodsTest >> testCollectionRulesLeaveUncertainResultsAlone [
+
+	| changes |
+	#( 'unknown: items ^ (items select: #odd) size' 'ordered ^ #(2 1) asOrderedCollection asSortedCollection asArray'
+	   'sorted: log ^ (#(3 1 4 2) asSortedCollection: [ :a :b | log add: a. a <= b ]) asArray'
+	   'filtered: log ^ (#(1 2) select: [ :e | log add: e. true ]) collect: [ :e | log add: e ]'
+	   'returned: log ^ (#(1 2) select: [ :e | e odd ]) do: [ :e | log add: e ]'
+	   'used: log | result | result := (#(1 2) reject: [ :e | e odd ]) do: [ :e | log add: e ]. ^ result size'
+	   'interleaved: log (#(1 2) collect: [ :e | log add: e. 1 ]) do: [ :e | log add: e ]'
+	   'repeated: log (#(1 2) asSet collect: [ :e | 1 ]) do: [ :e | log add: e ]'
+	   'grouped ^ (#(1 2 3) asBag flatCollect: [ :e | { e. 1 } ]) asArray'
+	   'unique ^ (#(1 2) asSet collect: [ :e | 1 ]) asBag' ) do: [ :source |
+		self ensureMethodSource: source protocol: 'tests' on: self targetClass ].
+	changes := (self dataFrom: (self callToolWith: {
+				             (#ruleClasses
+				              -> #( 'MCPCollectConversionRule' 'MCPFilterThenCollectRule' 'MCPCollectionThenDoRule' 'MCPSelectSizeCountRule'
+					                 'MCPSortedCollectionConversionRule' )).
+				             (#scope -> { (#classes -> { self targetClassName }) } asDictionary) } asDictionary)) at: #changes.
+	self assertEmpty: changes
+]
+
+{ #category : 'tests' }
 MCPToolRewriteMethodsTest >> testDenyOfIsEmptyIsLeftAsItIs [
 	"denyEmpty: asks isNotEmpty before Pharo 12 and isEmpty from Pharo 12 on, so an object answering only isEmpty, as many do, fails it on some Pharo."
 

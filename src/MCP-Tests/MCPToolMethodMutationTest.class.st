@@ -1252,7 +1252,7 @@ MCPToolMethodMutationTest >> testCollectionStyleCritiquesProvideAutomaticChanges
 			           MCPDictionaryAtIfPresentRule }.
 		           {
 			           #selectSizeProbe:.
-			           'selectSizeProbe: collection ^ (collection select: [ :each | each odd ]) size'.
+			           'selectSizeProbe: value ^ ({value} select: [ :each | each odd ]) size'.
 			           MCPSelectSizeCountRule }.
 		           {
 			           #filteredEmptinessProbe:.
@@ -1260,11 +1260,11 @@ MCPToolMethodMutationTest >> testCollectionStyleCritiquesProvideAutomaticChanges
 			           MCPFilteredEmptinessRule }.
 		           {
 			           #filterThenCollectProbe:.
-			           'filterThenCollectProbe: collection ^ (collection select: [ :each | each odd ]) collect: [ :each | each asString ]'.
+			           'filterThenCollectProbe: value ^ (#(1 2) select: [ :each | each odd ]) collect: [ :each | each + value ]'.
 			           MCPFilterThenCollectRule }.
 		           {
 			           #collectionThenDoProbe:.
-			           'collectionThenDoProbe: collection | sum | sum := 0. (collection select: [ :each | each odd ]) do: [ :each | sum := sum + each ]. ^ sum'.
+			           'collectionThenDoProbe: value | sum | sum := value. (#(1 2) select: [ :each | each odd ]) do: [ :each | sum := sum + each ]. ^ sum'.
 			           MCPCollectionThenDoRule }.
 		           {
 			           #collectConversionProbe:.
@@ -1272,7 +1272,7 @@ MCPToolMethodMutationTest >> testCollectionStyleCritiquesProvideAutomaticChanges
 			           MCPCollectConversionRule }.
 		           {
 			           #sortedCollectionConversionProbe:.
-			           'sortedCollectionConversionProbe: collection ^ collection asSortedCollection asArray'.
+			           'sortedCollectionConversionProbe: value ^ #(2 1) asSortedCollection asArray includes: value'.
 			           MCPSortedCollectionConversionRule }.
 		           {
 			           #stringConcatenationProbe:.
@@ -2189,7 +2189,7 @@ MCPToolMethodMutationTest >> testCompileReturnsCollectionThenDoCritique [
 		self
 			assertCompileForClass: MCPToolGetMethodTestTarget
 			methodSource:
-			'collectionThenDoProbe: collection | sum | sum := 0. (collection select: [ :each | each odd ]) do: [ :each | sum := sum + each ]. ^ sum'
+			'collectionThenDoProbe: value | sum | sum := value. (#(1 2) select: [ :each | each odd ]) do: [ :each | sum := sum + each ]. ^ sum'
 			protocol: 'tests'
 			returnsSingleCritiqueRuleClass: 'MCPCollectionThenDoRule'
 			titledLike: MCPCollectionThenDoRule ruleName ] ensure: [ self removeSelector: selector from: MCPToolGetMethodTestTarget ]
@@ -2230,7 +2230,7 @@ MCPToolMethodMutationTest >> testCompileReturnsFilterThenCollectCritique [
 		self
 			assertCompileForClass: MCPToolGetMethodTestTarget
 			methodSource:
-			'filterThenCollectProbe: collection ^ (collection select: [ :each | each odd ]) collect: [ :each | each asString ]'
+			'filterThenCollectProbe: value ^ (#(1 2) select: [ :each | each odd ]) collect: [ :each | each + value ]'
 			protocol: 'tests'
 			returnsSingleCritiqueRuleClass: 'MCPFilterThenCollectRule'
 			titledLike: MCPFilterThenCollectRule ruleName ] ensure: [ self removeSelector: selector from: MCPToolGetMethodTestTarget ]
@@ -2322,7 +2322,7 @@ MCPToolMethodMutationTest >> testCompileReturnsSelectSizeCountCritique [
 	[
 		self
 			assertCompileForClass: MCPToolGetMethodTestTarget
-			methodSource: 'selectSizeProbe: collection ^ (collection select: [ :each | each odd ]) size'
+			methodSource: 'selectSizeProbe: value ^ ({value} select: [ :each | each odd ]) size'
 			protocol: 'tests'
 			returnsSingleCritiqueRuleClass: 'MCPSelectSizeCountRule'
 			titledLike: MCPSelectSizeCountRule ruleName ] ensure: [ self removeSelector: selector from: MCPToolGetMethodTestTarget ]
@@ -2362,7 +2362,7 @@ MCPToolMethodMutationTest >> testCompileReturnsSortedCollectionConversionCritiqu
 	[
 		self
 			assertCompileForClass: MCPToolGetMethodTestTarget
-			methodSource: 'sortedCollectionConversionProbe: collection ^ collection asSortedCollection asArray'
+			methodSource: 'sortedCollectionConversionProbe: value ^ #(2 1) asSortedCollection asArray includes: value'
 			protocol: 'tests'
 			returnsSingleCritiqueRuleClass: 'MCPSortedCollectionConversionRule'
 			titledLike: MCPSortedCollectionConversionRule ruleName ] ensure: [

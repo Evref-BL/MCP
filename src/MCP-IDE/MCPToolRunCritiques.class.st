@@ -131,15 +131,14 @@ MCPToolRunCritiques >> countTextForRequest: request page: page [
 { #category : 'private - entries' }
 MCPToolRunCritiques >> critiqueEntryFor: critique rule: rule fallbackEntity: fallbackEntity [
 	"The rule class and its title say which rule this is; its rationale is documentation of the rule,
-	not of the hit, and is the same on every one of them. A fixable hit is one whose rule method_rewrite
-	can apply."
+	not of the hit, and is the same on every one of them. Only advertise a rewrite that compilation also recommends."
 
 	| entry |
 	entry := Dictionary new.
 	entry at: #ruleClass put: rule class name asString.
 	entry at: #title put: rule name asString.
 	rule severity ifNotNil: [ :severity | entry at: #severity put: severity asString ].
-	(MCPMethodRewriteNamedRuleSpec canApplyRuleClass: rule class) ifTrue: [ entry at: #fixable put: true ].
+	(MCPToolMethodMutation new canRecommendRewriteOf: rule) ifTrue: [ entry at: #fixable put: true ].
 	entry at: #hit put: (self hitDataForCritique: critique rule: rule fallbackEntity: fallbackEntity).
 	^ entry
 ]

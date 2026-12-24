@@ -29,6 +29,12 @@ MCPCollectConversionRule class >> isArray: aNode [
 ]
 
 { #category : 'testing' }
+MCPCollectConversionRule class >> isIntegerArray: aNode [
+
+	^ aNode isLiteralNode and: [ aNode value class == Array and: [ aNode value allSatisfy: [ :each | each isInteger ] ] ]
+]
+
+{ #category : 'testing' }
 MCPCollectConversionRule class >> preservesSequence: aNode [
 	"Both collect: and flatCollect: keep order and repetitions for these receivers."
 
