@@ -35,20 +35,20 @@ MCPLostCommentChange >> changeDescription [
 MCPLostCommentChange >> imageHolds: aComment [
 	"A class the image lacks holds no comment, not even the one a lost change gave it."
 
-	^ self imageClassIfPresent: [ :class | class comment = aComment ] ifAbsent: [ false ]
+	^ self imageClassIfPresent: [ :class | class mcpComment = aComment ] ifAbsent: [ false ]
 ]
 
 { #category : 'testing' }
 MCPLostCommentChange >> imageHoldsSavedState [
 	"A comment cannot conflict with a class the image lacks: the lost sessions may have added the class, and restoring its definition first brings it back."
 
-	^ self imageClassIfPresent: [ :class | class comment = savedState ] ifAbsent: [ true ]
+	^ self imageClassIfPresent: [ :class | class mcpComment = savedState ] ifAbsent: [ true ]
 ]
 
 { #category : 'converting' }
 MCPLostCommentChange >> imageVersionIfPresent: presentBlock ifAbsent: absentBlock [
 
-	^ self imageClassIfPresent: [ :class | presentBlock value: class comment ] ifAbsent: absentBlock
+	^ self imageClassIfPresent: [ :class | presentBlock value: class mcpComment ] ifAbsent: absentBlock
 ]
 
 { #category : 'restoring' }
