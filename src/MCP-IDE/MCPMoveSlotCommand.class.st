@@ -29,7 +29,22 @@ MCPMoveSlotCommand class >> className: aClassName slotName: aSlotName direction:
 MCPMoveSlotCommand >> applyToBehavior: aBehavior [
 
 	self validatePullUpInto: aBehavior.
+	self direction = 'pullUpSlot' ifTrue: [
+			self
+				refuseSlotsWith: aBehavior classLayout class;
+				refuseSlotsBelow: aBehavior ].
 	(self refactoringForBehavior: aBehavior) execute
+]
+
+{ #category : 'executing' }
+MCPMoveSlotCommand >> checkAfter: aDefinitionCommand [
+
+	| behavior |
+	behavior := self refactoringBehaviorForClass: self currentClass.
+	self validatePullUpInto: behavior.
+	aDefinitionCommand checkLayoutOf: self currentClass.
+	(self refactoringForBehavior: behavior) checkPreconditions.
+	^ self currentClass
 ]
 
 { #category : 'accessing' }

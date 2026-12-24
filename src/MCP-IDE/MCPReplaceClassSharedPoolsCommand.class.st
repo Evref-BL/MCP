@@ -22,6 +22,14 @@ MCPReplaceClassSharedPoolsCommand class >> className: aClassName sharedPoolNames
 ]
 
 { #category : 'executing' }
+MCPReplaceClassSharedPoolsCommand >> checkAfter: aDefinitionCommand [
+	"The changes checked next read the pools, whose names are refused here when no class has them."
+
+	self resolvedSharedPoolsNamed: self sharedPoolNames.
+	^ super checkAfter: aDefinitionCommand
+]
+
+{ #category : 'executing' }
 MCPReplaceClassSharedPoolsCommand >> execute [
 	"A pool left out goes, and the methods reading its variables are named in a warning first."
 

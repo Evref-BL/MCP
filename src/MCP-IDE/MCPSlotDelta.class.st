@@ -35,6 +35,13 @@ MCPSlotDelta >> added [
 	^ added ifNil: [ #(  ) ]
 ]
 
+{ #category : 'accessing' }
+MCPSlotDelta >> addedNames [
+	"The names of the slots to add, whether add names or defines them."
+
+	^ self added collect: [ :each | (MCPSlotSpec from: each) name ] as: Array
+]
+
 { #category : 'printing' }
 MCPSlotDelta >> asContextValue [
 	"What the requested context reports for this delta: the parts the caller asked for, and nothing else."
@@ -43,10 +50,33 @@ MCPSlotDelta >> asContextValue [
 	context := Dictionary new.
 	self added ifNotEmpty: [ context at: #add put: self added ].
 	self removed ifNotEmpty: [ context at: #remove put: self removed ].
-	self renamed ifNotEmpty: [ context at: #rename put: self renamed ].
+	self renamed ifNotEmpty: [ context at: #rename put: (Dictionary newFrom: self renamed associations) ].
 	self pulledUp ifNotEmpty: [ context at: #pullUp put: self pulledUp ].
 	self pushedDown ifNotEmpty: [ context at: #pushDown put: self pushedDown ].
 	^ context
+]
+
+{ #category : 'checking' }
+MCPSlotDelta >> check [
+	"Refuse, before anything changes, an added definition that defines no slot, and a slot named twice, since the answer would depend on which change came first. A slot named by both add and remove is one change: its definition is replaced."
+
+	self added do: [ :each | (MCPSlotSpec from: each) check ].
+	self checkNoneTwiceIn: self addedNames , self namesMoved.
+	self checkNoneTwiceIn: self removed asArray , self namesMoved
+]
+
+{ #category : 'checking' }
+MCPSlotDelta >> checkNoneTwiceIn: someNames [
+
+	| twice |
+	twice := someNames asSet select: [ :each | (someNames occurrencesOf: each) > 1 ].
+	twice ifEmpty: [ ^ self ].
+	MCPCommandError
+		signalErrorCode: #SlotNamedTwice
+		message: (String streamContents: [ :stream |
+					 stream << 'The slots patch names ' << (', ' join: twice asArray sort)
+					 << ' twice. Name a slot once, or in both remove and add to replace its definition.' ])
+		details: { (#slots -> self asContextValue) } asDictionary
 ]
 
 { #category : 'initialization' }
@@ -64,6 +94,13 @@ MCPSlotDelta >> isEmpty [
 
 	^ self added isEmpty and: [
 		  self removed isEmpty and: [ self renamed isEmpty and: [ self pulledUp isEmpty and: [ self pushedDown isEmpty ] ] ] ]
+]
+
+{ #category : 'accessing' }
+MCPSlotDelta >> namesMoved [
+	"Every name that rename, pullUp and pushDown give, the new names included."
+
+	^ self renamed keys asArray , self renamed values asArray , self pulledUp asArray , self pushedDown asArray
 ]
 
 { #category : 'accessing' }

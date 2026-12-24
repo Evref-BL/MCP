@@ -5,7 +5,8 @@ Class {
 	#name : 'MCPRenameSlotCommand',
 	#superclass : 'MCPClassSlotCommand',
 	#instVars : [
-		'newSlotName'
+		'newSlotName',
+		'nextRenames'
 	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
@@ -37,13 +38,26 @@ MCPRenameSlotCommand >> applyToBehavior: aBehavior [
 	"The same rename on either side: a class-side slot is an instance variable of the metaclass. The methods that refer to the slot are rewritten once before anything changes, since rewriting one can be refused, and again after the accessors are renamed, whose senders that renaming changes, to be compiled once the new slot is there."
 
 	| rewrittenReferences |
-	self validateSlotRenameInBehavior: aBehavior.
+	self
+		validateSlotRenameInBehavior: aBehavior
+		after: (MCPChangeClassDefinitionCommand className: self className superclassName: nil).
 	self rewrittenReferencesInBehavior: aBehavior.
 	self renameAccessorsInBehavior: aBehavior.
 	rewrittenReferences := self rewrittenReferencesInBehavior: aBehavior.
 	self installing: [ aBehavior addInstVarNamed: self newSlotName ].
 	rewrittenReferences do: [ :each | each value ].
 	aBehavior removeInstVarNamed: self slotName
+]
+
+{ #category : 'executing' }
+MCPRenameSlotCommand >> checkAfter: aDefinitionCommand [
+
+	| behavior |
+	behavior := self refactoringBehaviorForClass: self currentClass.
+	self validateSlotRenameInBehavior: behavior after: aDefinitionCommand.
+	self validateNextRenames.
+	self rewrittenReferencesInBehavior: behavior.
+	^ self currentClass
 ]
 
 { #category : 'private' }
@@ -65,10 +79,42 @@ MCPRenameSlotCommand >> newSlotName: aNewSlotName [
 	newSlotName := aNewSlotName
 ]
 
+{ #category : 'accessing' }
+MCPRenameSlotCommand >> nextRenames [
+
+	^ nextRenames ifNil: [ #(  ) ]
+]
+
+{ #category : 'accessing' }
+MCPRenameSlotCommand >> nextRenames: someRenameSlotCommands [
+	"The renames of slots of the other side of the class that the call makes after this one."
+
+	nextRenames := someRenameSlotCommands
+]
+
 { #category : 'private' }
 MCPRenameSlotCommand >> referenceSelectorsInBehavior: aBehavior [
 
 	^ (aBehavior whichMethodsAccess: self slotName) collect: [ :each | each selector ] as: Set
+]
+
+{ #category : 'private' }
+MCPRenameSlotCommand >> refuseAccessorRename: anAssociation takenBy: aMethod [
+
+	RBRefactoringError signal: ('Cannot rename accessor {1} to {2} because {3} already defines {2}.' format: {
+				 anAssociation key.
+				 anAssociation value.
+				 aMethod methodClass name })
+]
+
+{ #category : 'checking' }
+MCPRenameSlotCommand >> refuseAccessorsGivenBy: someBehaviors to: aBehavior [
+	"Refuse the rename when a method named after the slot, at or below aBehavior, would take a selector that someBehaviors, which aBehavior is about to inherit from or to use, give it."
+
+	self accessorRenames do: [ :each |
+			(self hierarchyImplementorsOf: each key inBehavior: aBehavior) ifNotEmpty: [
+					someBehaviors do: [ :giver |
+						(giver lookupSelector: each value) ifNotNil: [ :method | self refuseAccessorRename: each takenBy: method ] ] ] ]
 ]
 
 { #category : 'private' }
@@ -102,6 +148,15 @@ MCPRenameSlotCommand >> renameAccessorsInBehavior: aBehavior [
 						 to: each value
 						 argumentNames: #(  )
 						 environment: RBBrowserEnvironment new) execute ] ]
+]
+
+{ #category : 'private' }
+MCPRenameSlotCommand >> renamedAccessors [
+	"The renames of the methods named after the slot that there are to rename."
+
+	| behavior |
+	behavior := self refactoringBehaviorForClass: self currentClass.
+	^ self accessorRenames select: [ :each | (self hierarchyImplementorsOf: each key inBehavior: behavior) isNotEmpty ]
 ]
 
 { #category : 'private' }
@@ -144,28 +199,48 @@ MCPRenameSlotCommand >> slotNameBeforeChange: aSlotName [
 ]
 
 { #category : 'private' }
-MCPRenameSlotCommand >> validateAccessorRenamesInBehavior: aBehavior [
-	"Checked before anything changes: a refusal met while renaming the accessors would come after the new slot was added and the senders rewritten. An accessor is renamed with its senders across the image, which a class outside the slot's hierarchy implementing the same selector would share: its method and its sends would be renamed too."
+MCPRenameSlotCommand >> validateAccessorRenamesInBehavior: aBehavior after: aDefinitionCommand [
+	"Checked before anything changes: a refusal met while renaming the accessors would come after one of them, or the slot, was renamed. An accessor cannot take a selector that its class understands once aDefinitionCommand has changed the definition: the renamed method would override it. Pharo warns of it only at the accessor that takes the selector. An accessor is renamed with its senders across the image, which a class outside the slot's hierarchy implementing the same selector would share: its method and its sends would be renamed too."
 
 	self accessorRenames do: [ :each |
 			| implementors |
 			implementors := self hierarchyImplementorsOf: each key inBehavior: aBehavior.
-			implementors detect: [ :implementor | implementor includesLocalSelector: each value ] ifFound: [ :implementor |
-					RBRefactoringError signal: ('Cannot rename accessor {1} to {2} because {3} already defines {2}.' format: {
-								 each key.
-								 each value.
-								 implementor name }) ].
+			implementors do: [ :implementor |
+					(implementor lookupSelector: each value) ifNotNil: [ :method |
+						(aDefinitionCommand keepsMethod: method in: aBehavior) ifTrue: [ self refuseAccessorRename: each takenBy: method ] ] ].
 			implementors ifNotEmpty: [ self refuseOtherImplementorsOf: each key inBehavior: aBehavior ] ]
 ]
 
 { #category : 'private' }
-MCPRenameSlotCommand >> validateSlotRenameInBehavior: aBehavior [
+MCPRenameSlotCommand >> validateNextRenames [
+	"An accessor that takes the name of one the call renames after it would make that one's senders impossible to tell from its own, and Pharo would refuse the second rename once the first is made."
+
+	| nextNames |
+	nextNames := self nextRenames flatCollect: [ :each | each renamedAccessors collect: [ :accessor | accessor key ] ].
+	self renamedAccessors
+		detect: [ :each | nextNames includes: each value ]
+		ifFound: [ :each |
+				RBRefactoringError signal:
+					('Cannot rename accessor {1} to {2} because the same call renames the accessor {2} of the other side. Rename that slot in a call of its own first.'
+						 format: {
+								 each key.
+								 each value }) ]
+		ifNone: [ ]
+]
+
+{ #category : 'private' }
+MCPRenameSlotCommand >> validateSlotRenameInBehavior: aBehavior after: aDefinitionCommand [
+	"Pharo adds a slot under a name that is not one without a word: an empty one adds none, and one with a space adds two, neither of them holding the value. The new name must be free once aDefinitionCommand has changed the definition."
 
 	self validateSlotIsDefinedIn: aBehavior.
-	(self hierarchyDefinesSlotNamed: self newSlotName inBehavior: aBehavior) ifTrue: [
+	(RBCondition checkInstanceVariableName: self newSlotName in: aBehavior) ifFalse: [
+			RBRefactoringError signal:
+				(String streamContents: [ :stream | stream << '"' << self newSlotName << '" is not a valid instance variable name' ]) ].
+	((aDefinitionCommand slotNamesOf: aBehavior) includes: self newSlotName)
+	| (aBehavior allSubclasses anySatisfy: [ :each | self definesSlotNamed: self newSlotName in: each ]) ifTrue: [
 			RBRefactoringError signal: (String streamContents: [ :stream |
 					 stream << self newSlotName << ' is already defined in the class ' << self className << ' or its hierarchy.' ]) ].
-	self validateAccessorRenamesInBehavior: aBehavior
+	self validateAccessorRenamesInBehavior: aBehavior after: aDefinitionCommand
 ]
 
 { #category : 'private' }

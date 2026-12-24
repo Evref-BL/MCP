@@ -1986,7 +1986,7 @@ MCPToolClassMutationTest >> testUpdateReadsASlotPatch [
 	self assertEmpty: delta added.
 	self
 		assert: ((tool requestedContextFor: request checked: true) at: #classSlots)
-		equals: (Dictionary with: #rename -> delta renamed).
+		equals: (Dictionary with: #rename -> (Dictionary with: 'oldName' -> 'newName')).
 	plan := (tool updatePlansFor: request) first.
 	self assert: plan updateAction equals: 'renameSlot'.
 	self assert: plan slotName equals: 'oldName'.

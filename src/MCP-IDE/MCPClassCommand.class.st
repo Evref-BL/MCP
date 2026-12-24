@@ -20,6 +20,13 @@ MCPClassCommand class >> isAbstract [
 	^ self == MCPClassCommand
 ]
 
+{ #category : 'executing' }
+MCPClassCommand >> checkAfter: aDefinitionCommand [
+	"Refuse what execute would refuse once aDefinitionCommand has changed the definition of the class, without changing the image, and answer the class. A call that asks for several changes checks each one before it makes the first. A command whose own refusals all come before its first change, or that refuses nothing, needs no check of its own."
+
+	^ self currentClass
+]
+
 { #category : 'introspection' }
 MCPClassCommand >> className [
 
@@ -46,13 +53,15 @@ MCPClassCommand >> installing: aBlock [
 
 { #category : 'private' }
 MCPClassCommand >> installing: aBlock under: aSuperclass [
-	"Pharo migrates the instances of each class it reshapes inside a block that stops any unwinding through it: an exception there reaches the handler around the call, whose answer is dropped, and Pharo goes on without installing that new class, which it has already listed among the subclasses of its superclass, aSuperclass for the class the command names. The first exception whose handling unwinds is noted, and if Pharo goes on, the subclass links are repaired once it is done and the change fails, naming the classes Pharo abandoned. Pharo reshapes the classes one at a time, so it may have changed the class the command names before abandoning a subclass, which keeps its old shape. One a handler resumes is no failure."
+	"Pharo migrates the instances of each class it reshapes inside a block that stops any unwinding through it: an exception there reaches the handler around the call, whose answer is dropped, and Pharo goes on without installing that new class, which it has already listed among the subclasses of its superclass, aSuperclass for the class the command names. The first exception whose handling unwinds is noted, and if Pharo goes on, the subclass links are repaired once it is done and the change fails, naming the classes Pharo abandoned. Pharo reshapes the classes one at a time, so it may have changed the class the command names before abandoning a subclass, which keeps its old shape. One a handler resumes is no failure. An exception that ends the install, as when a subclass cannot follow a new layout, can leave the same links broken, which are repaired on its way out."
 
 	| failure reshaped value |
 	reshaped := self currentClass withAllSubclasses.
-	value := aBlock
-		         on: Exception
-		         do: [ :exception | exception resume: ([ exception outer ] ifCurtailed: [ failure ifNil: [ failure := exception ] ]) ].
+	value := [
+		         aBlock
+			         on: Exception
+			         do: [ :exception | exception resume: ([ exception outer ] ifCurtailed: [ failure ifNil: [ failure := exception ] ]) ] ]
+		         ifCurtailed: [ self restoreHierarchyOf: reshaped afterAbandonedInstallUnder: aSuperclass ].
 	failure ifNotNil: [
 			| abandoned named |
 			abandoned := self restoreHierarchyOf: reshaped afterAbandonedInstallUnder: aSuperclass.
@@ -81,6 +90,24 @@ MCPClassCommand >> methodsUsing: someVariables below: aClass [
 							   collect: [ :node | node name ]
 							   as: Set) ]
 				  thenSelect: [ :each | each value isNotEmpty ] ]
+]
+
+{ #category : 'private - checking' }
+MCPClassCommand >> refuseSlotsBelow: aBehavior [
+	"Pharo finds a subclass whose layout holds no slots, inherited ones included, only after it has replaced the class."
+
+	aBehavior allSubclasses detect: [ :each | (each classLayout class includesBehavior: PointerLayout) not ] ifFound: [ :each |
+			RBRefactoringError signal: (String streamContents: [ :stream |
+					 stream << 'With ' << each classLayout class name << ', the subclass ' << each name << ' can inherit no slots' ]) ]
+]
+
+{ #category : 'private - checking' }
+MCPClassCommand >> refuseSlotsWith: aLayoutClass [
+	"Pharo drops the slots of a class whose layout holds none without a word."
+
+	(aLayoutClass includesBehavior: PointerLayout) ifTrue: [ ^ self ].
+	RBRefactoringError signal:
+		(String streamContents: [ :stream | stream << 'With ' << aLayoutClass name << ', the class can have no slots' ])
 ]
 
 { #category : 'private - resolving' }

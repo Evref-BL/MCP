@@ -22,6 +22,15 @@ MCPReparentClassCommand class >> className: aClassName superclassName: aSupercla
 ]
 
 { #category : 'executing' }
+MCPReparentClassCommand >> checkAfter: aDefinitionCommand [
+	"The changes checked next read the superclass. So a name that no class has is refused here, and so is a superclass that would close a circle, which reading would never leave and Pharo refuses only as it installs the class."
+
+	((self resolvedSuperclassNamed: self superclassName) includesBehavior: self currentClass) ifTrue: [
+		RBRefactoringError signal: 'Trying to build a circular hierarchy' ].
+	^ super checkAfter: aDefinitionCommand
+]
+
+{ #category : 'executing' }
 MCPReparentClassCommand >> execute [
 	"A class already under the superclass asked for is not rebuilt. The methods at or below the class that use a variable the old superclass gave and the new one does not are named in a warning first."
 
@@ -30,6 +39,7 @@ MCPReparentClassCommand >> execute [
 	currentSuperclassName := currentClass superclass ifNil: [ '' ] ifNotNil: [ :aSuperclass | aSuperclass name asString ].
 	currentSuperclassName = self superclassName ifTrue: [ ^ currentClass ].
 	superclass := self resolvedSuperclassNamed: self superclassName.
+	superclass allSlots ifNotEmpty: [ self refuseSlotsBelow: currentClass ].
 	kept := self variablesInheritedFrom: superclass.
 	self
 		warnOfMethodsUsing: ((self variablesInheritedFrom: currentClass superclass) reject: [ :each | kept includes: each ])
