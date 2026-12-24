@@ -29,7 +29,7 @@ MCPToolRepositoryOperationTest >> assertALoadOfVersionOneLeavesProject: aProject
 				 stream << 'MCPCheckoutLeftInPlace: The load read v1 of ' << aProjectName << ' from Git, and the checkout stays on ' << branch
 				 << ' in ' << aLocation fullName
 				 <<
-				 '. The packages it loaded are those of v1, not of the checkout''s files: an export would write them over the files, and repository_reload loads the files again.' ]) }.
+				 '. The packages it loaded are those of v1, not of the checkout''s files: an export would write them over the files. Before you work on that project again, load the files with repository_reload: loading its baseline is not enough.' ]) }.
 	self assert: (self git: 'symbolic-ref --short HEAD' in: aLocation) equals: branch.
 	self assert: (self git: 'rev-parse HEAD' in: aLocation) equals: head.
 	self assert: notes contents equals: 'uncommitted'.

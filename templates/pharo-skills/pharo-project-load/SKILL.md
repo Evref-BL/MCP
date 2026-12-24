@@ -35,7 +35,7 @@ Metacello new
 For local Tonel, a Git worktree included, use an absolute `tonel:///.../src`
 URL. A load leaves a checkout registered with `repository_attach` where it is:
 when it names another version of that project, it reads that version from Git
-and warns.
+and warns. `repository_reload` brings the checkout's version back.
 
 ## A Load Longer Than The Call
 
