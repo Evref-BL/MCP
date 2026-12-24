@@ -172,3 +172,9 @@ MCPTestIceRepository >> subdirectory [
 
 	^ ''
 ]
+
+{ #category : 'accessing' }
+MCPTestIceRepository >> subdirectoryPath [
+
+	^ Path from: self subdirectory
+]

@@ -447,10 +447,7 @@ MCPCreateRepositoryCommand >> takePackagesOfSourceDirectoryOf: aRepository [
 	packagesFound := self withoutLeavingFiletreeMarkerIn: sourceDirectory do: [
 			                 (self sourceRepositoryFor: aRepository writer: (self sourceWriterClassFor: aRepository))
 				                 packageDescriptionsFromReadableFileNames collect: [ :each | each first asString ] ].
-	(self sortedStringsFrom: aRepository workingCopy packageNames)
-		reject: [ :each | packagesFound includes: each ]
-		thenDo: [ :each | self removePackageNamed: each from: aRepository ].
-	packagesFound do: [ :each | self addPackageNamed: each to: aRepository ]
+	self setPackageNames: packagesFound on: aRepository
 ]
 
 { #category : 'accessing' }

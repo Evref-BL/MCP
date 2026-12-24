@@ -320,7 +320,7 @@ MCPToolRepositoryOperationTest >> testACreatedRepositoryReattachesWithItsPackage
 							self assert: repository properties writerClass id asString equals: 'tonel' ] ] ]
 ]
 
-{ #category : 'tests - create' }
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testALoadOfAnotherVersionLeavesACreatedCheckoutWhereItIs [
 	"A repository repository_create started is the user's own, as an attached one is."
 
@@ -329,7 +329,7 @@ MCPToolRepositoryOperationTest >> testALoadOfAnotherVersionLeavesACreatedCheckou
 		do: [ :location | self assertALoadOfVersionOneLeavesProject: 'MCPCreatedLoadTest' at: location ]
 ]
 
-{ #category : 'tests - attach' }
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testALoadOfAnotherVersionLeavesAnAttachedCheckoutWhereItIs [
 	"A load reads the version it names from its commit. The checkout keeps its branch, its commits and its uncommitted changes, and evaluate says that the image has another version than the files."
 
@@ -340,7 +340,7 @@ MCPToolRepositoryOperationTest >> testALoadOfAnotherVersionLeavesAnAttachedCheck
 			self assertALoadOfVersionOneLeavesProject: 'MCPAttachedLoadTest' at: location ]
 ]
 
-{ #category : 'tests - attach' }
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testALoadReadsAVersionThatKeptItsSourcesElsewhere [
 
 	| location notes packageName repository repositoryName |
@@ -389,6 +389,35 @@ MCPToolRepositoryOperationTest >> testAdoptHeadAdoptsRepositoryHeadAndReportsBef
 			self assertCollection: data keys hasSameElements: #( unmarkedPackages modifiedPackages ).
 			self assert: (data at: #unmarkedPackages) equals: #( 'MCP' ).
 			self assert: (data at: #modifiedPackages) equals: #( 'MCP-Tests' ) ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAdoptHeadAndReloadKeepTheSourceDirectoryAttachWasGiven [
+	"The .project at HEAD names src, and the repository was attached with the other source directory. It stays there when git moves HEAD, so that the next export still writes its packages."
+
+	| location repository repositoryName result |
+	repositoryName := 'MCP Keep Source Directory Test'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestKeepSourceDirectory'.
+	self withTwoSourceDirectoriesIn: location repositoryNamed: repositoryName do: [
+			self removeRegisteredRepositoriesNamed: repositoryName.
+			self callToolNamed: 'repository_attach' withArguments: {
+					(#repository -> repositoryName).
+					(#location -> location pathString).
+					(#subdirectory -> 'interop/src') } asDictionary.
+			repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+			#( 'repository_head_adopt' 'repository_reload' ) do: [ :toolName |
+					self write: toolName to: location / 'notes.txt'.
+					self commitAllIn: location message: 'Move HEAD'.
+					result := self callToolNamed: toolName withArguments: { (#repository -> repositoryName) } asDictionary.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					self assert: repository subdirectory equals: 'interop/src'.
+					self assert: (self packageNamesIn: repository) equals: { 'MCPToolRepositoryOperationInterop' } ].
+
+			(self classNamed: 'MCPToolRepositoryOperationInteropClass') compile: 'changed ^ true' classified: 'accessing'.
+			result := self callToolNamed: 'repository_export' withArguments: { (#repository -> repositoryName) } asDictionary.
+			self
+				assertCollection: ((self dataFrom: result) at: #written)
+				includesAll: #( 'interop/src/MCPToolRepositoryOperationInterop/MCPToolRepositoryOperationInteropClass.class.st' ) ]
 ]
 
 { #category : 'tests' }
@@ -465,6 +494,40 @@ MCPToolRepositoryOperationTest >> testAdoptHeadKeepsTheMarkOfAChangeHeadLacks [
 					self assert: (repository modifiedPackages collect: [ :each | each name ] as: Array) equals: { packageName }.
 					self assert: ((self dataFrom: result) at: #modifiedPackages) equals: { packageName }.
 					self assert: (repository workingCopy diffToReferenceCommit includesPackageNamed: packageName) ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAdoptHeadKeepsThePackagesAddedAndRemovedSinceItsCommit [
+	"Two packages are committed. One is then removed from the repository and another added to it, neither committed, while a commit made with git brings a fourth: the repository keeps both changes and takes the fourth."
+
+	| location names packageDirectory repository repositoryName result |
+	repositoryName := 'MCP Adopt Keeps Packages Test'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAdoptKeepsPackages'.
+	names := #( 'MCPAdoptRemovedPackage' 'MCPAdoptKeptPackage' 'MCPAdoptAddedPackage' ).
+	self withExportPackageNamed: names first className: 'MCPAdoptRemovedClass' do: [
+			self withExportPackageNamed: names second className: 'MCPAdoptKeptClass' do: [
+					self withExportPackageNamed: names third className: 'MCPAdoptAddedClass' do: [
+							self withCleanRepositoryNamed: repositoryName location: location do: [
+									self
+										createRepositoryNamed: repositoryName
+										location: location
+										subdirectory: 'src'
+										packages: (names first: 2).
+									self commitRepositoryNamed: repositoryName message: 'Two packages'.
+									self callToolNamed: 'repository_update' withArguments: {
+											(#repository -> repositoryName).
+											(#addPackages -> { names third }).
+											(#removePackages -> { names first }) } asDictionary.
+									packageDirectory := location / 'src' / 'MCPAdoptPulledPackage'.
+									self write: 'Package { #name : ''MCPAdoptPulledPackage'' }' to: packageDirectory / 'package.st'.
+									self commitAllIn: location message: 'A package from elsewhere'.
+
+									result := self callToolNamed: 'repository_head_adopt' withArguments: { (#repository -> repositoryName) } asDictionary.
+									self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+									repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+									self
+										assertCollection: (self packageNamesIn: repository)
+										hasSameElements: #( 'MCPAdoptKeptPackage' 'MCPAdoptAddedPackage' 'MCPAdoptPulledPackage' ) ] ] ] ]
 ]
 
 { #category : 'tests' }
