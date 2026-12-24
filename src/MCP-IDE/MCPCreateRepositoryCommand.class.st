@@ -1,11 +1,12 @@
 "
 Creates or attaches a repository, for repository_create and repository_attach.
 
-execute starts a repository with no history where nothing is yet: Iceberg's creator makes a location that does not exist; a directory that holds no file gets git init; and that directory, like a Git repository with no commit that holds no file, is then registered as attach registers a checkout, with a source directory made for it. Before writing anything it refuses a relative location, a name or location already registered, a package the image lacks, and any other location.
+execute starts a repository with no history where nothing is yet: a location that does not exist is made; a directory that holds no file gets git init; and that directory, like a Git repository with no commit that holds no file, is then registered as attach registers a checkout, with a source directory made for it. Before writing anything it refuses a relative location, a name or location already registered, a package the image lacks, and any other location.
 
 attach registers an existing Git checkout as it is, without writing to it, after the first two refusals and those of a location that does not exist or is no Git root. The registrations of its name that have no checkout, as a load from a remote leaves, do not refuse it: it takes their place, and replacedRepositories names them. Without a subdirectory, a checkout whose HEAD holds no .project takes its project from the .project it holds, and uncommittedProjectFile says what came of that. A checkout with no commit has the packages its source directory holds, and so does one attached with a subdirectory other than the one the .project at HEAD names.
 
 Each adds the requested packages to the repository and answers it.
+
 "
 Class {
 	#name : 'MCPCreateRepositoryCommand',
@@ -108,25 +109,14 @@ MCPCreateRepositoryCommand >> checkoutHasNoCommit: aLocation [
 
 { #category : 'private - creating' }
 MCPCreateRepositoryCommand >> createRepositoryIn: aLocationState [
-	"Iceberg's creator makes a location that does not exist; an empty directory gets git init and is then registered as an empty Git repository is."
+	"A location that does not exist is made, an empty directory gets git init, and the empty Git repository is then registered as a checkout is."
 
 	| reference |
 	reference := location asFileReference.
-	aLocationState = #absent ifTrue: [ ^ self createRepositoryWithIcebergAt: reference ].
-	aLocationState = #empty ifTrue: [ self initializeGitAt: reference ].
+	aLocationState = #emptyCheckout ifFalse: [
+			reference ensureCreateDirectory.
+			self initializeGitAt: reference ].
 	^ self registerEmptyCheckoutAt: reference
-]
-
-{ #category : 'private - creating' }
-MCPCreateRepositoryCommand >> createRepositoryWithIcebergAt: aLocation [
-
-	| creator repository |
-	creator := IceRepositoryCreator new.
-	creator location: aLocation.
-	subdirectory ifNotNil: [ :value | creator subdirectory: value ].
-	repository := creator createNewRepositoryNamed: name.
-	repository register.
-	^ repository
 ]
 
 { #category : 'executing' }
@@ -182,7 +172,7 @@ MCPCreateRepositoryCommand >> firstFilesIn: aLocation ignoringGit: ignoresGit [
 
 { #category : 'private - creating' }
 MCPCreateRepositoryCommand >> initializeGitAt: aLocation [
-	"git init, as Iceberg's creator runs it."
+	"git init, as Iceberg's own creator of repositories runs it."
 
 	(IceLibgitRepository new
 		 location: aLocation;
@@ -312,7 +302,7 @@ MCPCreateRepositoryCommand >> refuseRelativeLocation [
 
 { #category : 'private - creating' }
 MCPCreateRepositoryCommand >> registerCheckoutAt: aLocation during: aBlock [
-	"Register the Git checkout at aLocation without writing to it, letting aBlock set the repository up before it is announced. It is an MCPAttachedRepository, which a Metacello load does not check out over uncommitted changes."
+	"Register the Git checkout at aLocation without writing to it, letting aBlock set the repository up before it is announced. It is an MCPAttachedRepository, whose checkout a Metacello load leaves where it is."
 
 	| repository |
 	repository := MCPAttachedRepository new
