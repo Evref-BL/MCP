@@ -34,20 +34,23 @@ MCPSettlingRewriter >> executeTree: aMethodNode [
 	"A match alone is not progress. Compare the exact source the next pass will parse, before any changes reach the image."
 
 	| current passes seen source |
-	tree := current := aMethodNode.
+	"A copy of a cached method tree can share its list of source replacements. Start with a fresh parse so a preview cannot affect the next call."
+	tree := aMethodNode.
+	source := aMethodNode source.
 	passes := 0.
 	seen := Set new.
-	[ rewriter executeTree: current ] whileTrue: [
+	[
+		current := aMethodNode methodClass compiler
+			           source: source;
+			           parse.
+		rewriter executeTree: current ] whileTrue: [
 			passes = self passLimit ifTrue: [ self refuse: aMethodNode after: passes because: #passLimit ].
 			passes := passes + 1.
 			tree := rewriter tree.
 			source := tree newSource.
 			source = current source ifTrue: [ self refuse: aMethodNode after: passes because: #unchangedSource ].
 			seen add: current source.
-			(seen includes: source) ifTrue: [ self refuse: aMethodNode after: passes because: #cycle ].
-			current := aMethodNode methodClass compiler
-				           source: source;
-				           parse ].
+			(seen includes: source) ifTrue: [ self refuse: aMethodNode after: passes because: #cycle ] ].
 	^ passes > 0
 ]
 

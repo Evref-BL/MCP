@@ -338,6 +338,20 @@ MCPToolRewriteMethodsTest >> testCollectionRulesLeaveUncertainResultsAlone [
 ]
 
 { #category : 'tests' }
+MCPToolRewriteMethodsTest >> testConfirmationWritesThePreviewEvenWithACachedTree [
+	"Keep the original layout distinct from a formatted copy of the whole method."
+
+	| proposed rule source |
+	source := 'previewTarget ^ self oldValue'.
+	self targetClass compile: source classified: 'tests'.
+	rule := self rewriteRuleFrom: 'self oldValue' to: 'self newValue'.
+	proposed := ((self dataFrom: (self callToolWith: (self previewArgumentsForRule: rule))) at: #changes) first at: #newSource.
+	self assert: (self sourceForSelector: #previewTarget) equals: source.
+	self dataFrom: (self callToolWith: (self applyArgumentsForRule: rule)).
+	self assert: (self sourceForSelector: #previewTarget) equals: proposed
+]
+
+{ #category : 'tests' }
 MCPToolRewriteMethodsTest >> testDenyOfIsEmptyIsLeftAsItIs [
 	"denyEmpty: asks isNotEmpty before Pharo 12 and isEmpty from Pharo 12 on, so an object answering only isEmpty, as many do, fails it on some Pharo."
 
