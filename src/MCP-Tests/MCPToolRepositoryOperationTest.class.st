@@ -321,6 +321,32 @@ MCPToolRepositoryOperationTest >> testACreatedRepositoryReattachesWithItsPackage
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testALoadOfAConflictingVersionTakesWhatItsErrorSays [
+	"Version 2 is held, and version 1 comes from a Git worktree of the same clone. The call the error names loads version 1, its baseline too."
+
+	| baselineName code load result |
+	self withCheckoutOfTwoVersionsOfProject: 'MCPConflictLoadTest' do: [ :location |
+			baselineName := 'BaselineOfMCPConflictLoadTest'.
+			self git: 'worktree add v1 v1' in: location.
+			self removeClassNamed: baselineName.
+			self removePackageNamed: baselineName.
+			load := [ :directory :options |
+				        code := 'Metacello new baseline: ''MCPConflictLoadTest''; repository: ''tonel://{1}''; {2} load' format: {
+						                (directory / 'src') pathString.
+						                options }.
+				        self callToolNamed: 'evaluate' withArguments: { (#code -> code) } asDictionary ].
+			self deny: (self resultIndicatesError: (load value: location value: '')).
+			self assert: ((self classNamed: baselineName) includesSelector: #version).
+
+			result := load value: location / 'v1' value: ''.
+			self assert: ((self errorFrom: result) at: #errorClass) equals: 'MetacelloConflictingProjectError'.
+
+			result := load value: location / 'v1' value: 'onConflictUseIncoming; ignoreImage; get;'.
+			self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+			self deny: ((self classNamed: baselineName) includesSelector: #version) ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testALoadOfAnotherVersionLeavesACreatedCheckoutWhereItIs [
 	"A repository repository_create started is the user's own, as an attached one is."
 
