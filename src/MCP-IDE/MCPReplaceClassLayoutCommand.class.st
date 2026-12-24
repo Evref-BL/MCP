@@ -24,7 +24,10 @@ MCPReplaceClassLayoutCommand class >> className: aClassName layout: aLayoutName 
 { #category : 'executing' }
 MCPReplaceClassLayoutCommand >> execute [
 
-	^ self installing: [ self replaceLayoutOn: self currentClass ]
+	| class |
+	class := self currentClass.
+	self refuseSlotsWith: (self resolvedLayoutClassNamed: self layout) losing: (class slots collect: [ :each | each name ]).
+	^ self installing: [ self replaceLayoutOn: class ]
 ]
 
 { #category : 'accessing' }
