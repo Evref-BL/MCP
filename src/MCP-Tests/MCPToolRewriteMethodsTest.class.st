@@ -27,6 +27,23 @@ MCPToolRewriteMethodsTest >> applyArgumentsForRule: aRule [
 		  (#confirm -> true) } asDictionary
 ]
 
+{ #category : 'asserting' }
+MCPToolRewriteMethodsTest >> assertRefuses: rules after: passes because: reason [
+
+	| before error result |
+	before := self targetClass methods collect: [ :method | method selector -> method sourceCode ].
+	result := self callToolWith: {
+			          (#rules -> rules).
+			          (#scope -> { (#classes -> { self targetClassName }) } asDictionary).
+			          (#confirm -> true) } asDictionary.
+	self assert: (result at: #isError).
+	error := self errorFrom: result.
+	self assert: (error at: #errorCode) equals: 'RewriteDoesNotSettle'.
+	self assert: (error at: #passes) equals: passes.
+	self assert: (error at: #reason) equals: reason.
+	before do: [ :each | self assert: (self sourceForSelector: each key) equals: each value ]
+]
+
 { #category : 'private' }
 MCPToolRewriteMethodsTest >> classSideSourceForSelector: aSelector [
 
@@ -151,6 +168,17 @@ MCPToolRewriteMethodsTest >> testAPreviewRepeatsTheScopeUnderTheKeysTheCallUsed 
 	self assert: ((data at: #scope) at: #subclassesOf) equals: { self targetClassName }.
 	#( 'hierarchyClasses' 'subclassClasses' 'parentClasses' ) do: [ :each |
 		self deny: ((self textFrom: result) includesSubstring: each) ]
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testARewriteCanStallAfterMakingProgress [
+
+	self
+		assertRefuses: {
+				(self rewriteRuleFrom: 'self oldValue' to: 'self newValue').
+				(self rewriteRuleFrom: 'self newValue' to: 'self newValue') }
+		after: 2
+		because: 'unchangedSource'
 ]
 
 { #category : 'tests' }
@@ -317,6 +345,17 @@ MCPToolRewriteMethodsTest >> testDenyOfIsEmptyIsLeftAsItIs [
 	self assertEmpty: ((self dataFrom: (self callToolWith: {
 					   (#ruleClasses -> { MCPCollectionAssertionRule name }).
 					   (#scope -> { (#classes -> { self targetClassName }) } asDictionary) } asDictionary)) at: #changes)
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testIdentityAlongsideAChangeRefusesBoth [
+
+	self
+		assertRefuses: {
+				(self rewriteRuleFrom: 'self oldValue' to: 'self newValue').
+				(self rewriteRuleFrom: 'self otherValue' to: 'self otherValue') }
+		after: 1
+		because: 'unchangedSource'
 ]
 
 { #category : 'tests' }
@@ -532,6 +571,33 @@ MCPToolRewriteMethodsTest >> testPreviewReturnsChangesWithoutMutatingMethod [
 ]
 
 { #category : 'tests' }
+MCPToolRewriteMethodsTest >> testRedundantParenthesesDoNotProgress [
+
+	| expression |
+	expression := 'matched + 1 * aStep + origin'.
+	self
+		ensureMethodSource: 'step: matched by: aStep from: origin ^ matched + 1 * aStep + origin'
+		protocol: 'tests'
+		on: self targetClass.
+	self
+		assertRefuses: { (self rewriteRuleFrom: expression to: '(matched + 1) * aStep + origin') }
+		after: 1
+		because: 'unchangedSource'.
+	self assertRefuses: { (self rewriteRuleFrom: 'self oldValue' to: '(self oldValue)') } after: 1 because: 'unchangedSource'
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testRewriteCycleIsRefused [
+
+	self
+		assertRefuses: {
+				(self rewriteRuleFrom: 'self oldValue' to: 'self newValue').
+				(self rewriteRuleFrom: 'self newValue' to: 'self oldValue') }
+		after: 2
+		because: 'cycle'
+]
+
+{ #category : 'tests' }
 MCPToolRewriteMethodsTest >> testRewriteLeavesAMethodInstalledFromATraitToItsOrigin [
 
 	| data result |
@@ -580,6 +646,8 @@ MCPToolRewriteMethodsTest >> testRewriteThatKeepsMatchingIsRefused [
 	self assert: (result at: #isError).
 	self assert: (error at: #errorCode) equals: 'RewriteDoesNotSettle'.
 	self assert: (error at: #method) equals: self targetClassName , '>>previewTarget'.
+	self assert: (error at: #passes) equals: MCPSettlingRewriter new passLimit.
+	self assert: (error at: #reason) equals: 'passLimit'.
 	self deny: ((self sourceForSelector: #previewTarget) includesSubstring: 'yourself')
 ]
 
