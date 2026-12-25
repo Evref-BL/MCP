@@ -248,6 +248,21 @@ MCPToolLostChangesTest >> testANameNoLostChangeHasIsNotRestored [
 ]
 
 { #category : 'tests' }
+MCPToolLostChangesTest >> testAReadingAnotherVersionMadeStopsNoChange [
+	"Loading another version of MCP over the one that made the reading leaves the variables its query gained as nil. A change is logged all the same, and the next call reads again."
+
+	| class reading |
+	class := self savedClass.
+	reading := MCPSessionLostChanges current.
+	reading query instVarNamed: #loadsInProgress put: nil.
+
+	class compile: 'value ^ 3'.
+
+	self assert: (class >> #value) sourceCode equals: 'value ^ 3'.
+	self deny: MCPSessionLostChanges current identicalTo: reading
+]
+
+{ #category : 'tests' }
 MCPToolLostChangesTest >> testClassGetSaysWhatTheClassLostOnEveryPage [
 
 	self loseAMethod.
@@ -391,6 +406,19 @@ MCPToolLostChangesTest >> testListsWhatASessionStoppedWithoutSavingAdded [
 	self assert: (change at: #protocol) equals: 'rescuing'.
 	self assert: (change at: #source) equals: 'rescuedValue ^ 42'.
 	self deny: (change includesKey: #conflict)
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testLoadingItsClassForgetsTheReading [
+	"The version being loaded may read otherwise than the one that made the reading, and a load logs no change on some Pharo versions."
+
+	| reading |
+	reading := MCPSessionLostChanges current.
+	self assert: MCPSessionLostChanges current identicalTo: reading.
+
+	MCPSessionLostChanges initialize.
+
+	self deny: MCPSessionLostChanges current identicalTo: reading
 ]
 
 { #category : 'tests' }

@@ -42,6 +42,13 @@ MCPSessionLostChanges class >> current [
 	^ current := self log: log file: file
 ]
 
+{ #category : 'class initialization' }
+MCPSessionLostChanges class >> initialize [
+	"A reading another version of MCP made is not used: it is made again when it is next asked for."
+
+	current := nil
+]
+
 { #category : 'instance creation' }
 MCPSessionLostChanges class >> log: anEpLog file: aFileReference [
 	"The lost changes of the session that logs to aFileReference through anEpLog, read now, before anything shares them."
@@ -66,10 +73,13 @@ MCPSessionLostChanges >> changesByPackageName [
 
 { #category : 'announcement handling' }
 MCPSessionLostChanges >> entryAdded: anEntryAdded [
-	"A save without quitting moves the save point, so this reading no longer holds. A change the session makes to an element tells the reading that the image went on without the lost change to it."
+	"A save without quitting moves the save point, so this reading no longer holds. A change the session makes to an element tells the reading that the image went on without the lost change to it. Another version of MCP loaded over the one that made this reading may be unable to use it: it no longer holds then, rather than stopping the change being logged."
 
 	anEntryAdded entry content mcpIsImageSave ifTrue: [ wasSaved := true ].
-	query ifNotNil: [ query noteEntryOfSessionInProgress: anEntryAdded entry ]
+	query ifNotNil: [
+			[ query noteEntryOfSessionInProgress: anEntryAdded entry ]
+				on: Error
+				do: [ :error | wasSaved := true ] ]
 ]
 
 { #category : 'testing' }
