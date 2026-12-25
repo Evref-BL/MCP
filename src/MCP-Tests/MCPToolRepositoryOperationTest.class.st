@@ -322,6 +322,40 @@ MCPToolRepositoryOperationTest >> testACreatedRepositoryReattachesWithItsPackage
 
 { #category : 'tests' }
 MCPToolRepositoryOperationTest >> testALoadOfAConflictingVersionTakesWhatItsErrorSays [
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testALoadFindsAnOlderVersionsSourcesWithoutAProjectFile [
+	"The load names the directory in its URL, which Iceberg does not hand over, so the package is looked for in the commit. In two directories, there is no telling which is meant."
+
+	| location packageName repository repositoryName |
+	repositoryName := 'MCP Attach Undeclared Sources Test'.
+	packageName := 'MCPToolRepositoryOperationUndeclaredSourcesPackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestUndeclaredSources'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationUndeclaredSourcesClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self commitCheckoutNamed: repositoryName at: location holding: packageName.
+					self git: 'branch latest' in: location.
+					(location / 'code') ensureCreateDirectory.
+					self git: 'mv src code/pharo' in: location.
+					(location / '.project') delete.
+					self commitAllIn: location message: 'Older sources'.
+					self git: 'tag v1' in: location.
+					location / 'code' / 'pharo' copyAllTo: location / 'copy'.
+					self commitAllIn: location message: 'Twice the sources'.
+					self git: 'tag v2' in: location.
+					self git: 'checkout latest' in: location.
+					self attachRepositoryNamed: repositoryName location: location pathString packages: #(  ).
+					repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+					self assert: repository subdirectory equals: 'src'.
+
+					self assert: ((repository metacelloAdapter: 'v1') packageNamed: packageName) package name equals: packageName.
+					self
+						should: [ (repository metacelloAdapter: 'v2') packageNamed: packageName ]
+						raise: NotFound
+						whoseDescriptionIncludes:
+						packageName , ', which v2 of ' , repositoryName , ' holds in several directories: code/pharo, copy'
+						description: 'It names the directories' ] ]
+]
+
 	"Version 2 is held, and version 1 comes from a Git worktree of the same clone. The call the error names loads version 1, its baseline too."
 
 	| baselineName code load result |
