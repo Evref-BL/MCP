@@ -48,5 +48,6 @@ MCPCheckoutLeftInPlace >> messageText [
 			  stream << 'The load read ' << version << ' of ' << repository name << ' from Git, and the checkout stays on '
 			  << repository head description << ' in ' << repository location fullName << '. The packages it loaded are those of '
 			  << version
-			  << ', not of the checkout''s files: an export would write them over the files. Before you work on that project again, load the files with repository_reload: loading its baseline is not enough.' ]
+			  <<
+			  ', not of the checkout''s files: an export would write them over the files. Before you work on that project again, load the files with repository_reload: loading its baseline is not enough. The reload drops the changes that only the image holds, so first read the source of those you want to keep, and compile them again after it.' ]
 ]

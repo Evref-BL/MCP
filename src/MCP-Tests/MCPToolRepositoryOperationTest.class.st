@@ -10,7 +10,7 @@ Class {
 
 { #category : 'asserting' }
 MCPToolRepositoryOperationTest >> assertALoadOfVersionOneLeavesProject: aProjectName at: aLocation [
-	"A Metacello load of version 1 of the project over its checkout, registered at version 2, gets version 1 and leaves the checkout as it is, with its uncommitted file. A reload then brings version 2 back."
+	"A Metacello load of version 1 of the project over its checkout, registered at version 2, gets version 1 and leaves the checkout as it is, with its uncommitted file. A reload then brings version 2 back, and drops a change that only the image holds, as the warning says."
 
 	| baselineName branch code head notes result |
 	baselineName := 'BaselineOf' , aProjectName.
@@ -29,14 +29,16 @@ MCPToolRepositoryOperationTest >> assertALoadOfVersionOneLeavesProject: aProject
 				 stream << 'MCPCheckoutLeftInPlace: The load read v1 of ' << aProjectName << ' from Git, and the checkout stays on ' << branch
 				 << ' in ' << aLocation fullName
 				 <<
-				 '. The packages it loaded are those of v1, not of the checkout''s files: an export would write them over the files. Before you work on that project again, load the files with repository_reload: loading its baseline is not enough.' ]) }.
+				 '. The packages it loaded are those of v1, not of the checkout''s files: an export would write them over the files. Before you work on that project again, load the files with repository_reload: loading its baseline is not enough. The reload drops the changes that only the image holds, so first read the source of those you want to keep, and compile them again after it.' ]) }.
 	self assert: (self git: 'symbolic-ref --short HEAD' in: aLocation) equals: branch.
 	self assert: (self git: 'rev-parse HEAD' in: aLocation) equals: head.
 	self assert: notes contents equals: 'uncommitted'.
 
+	(self classNamed: baselineName) compile: 'inTheImageOnly ^ 1' classified: 'accessing'.
 	result := self callToolNamed: 'repository_reload' withArguments: { (#repository -> aProjectName) } asDictionary.
 	self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
-	self assert: ((self classNamed: baselineName) includesSelector: #version)
+	self assert: ((self classNamed: baselineName) includesSelector: #version).
+	self deny: ((self classNamed: baselineName) includesSelector: #inTheImageOnly)
 ]
 
 { #category : 'tests' }
@@ -321,8 +323,6 @@ MCPToolRepositoryOperationTest >> testACreatedRepositoryReattachesWithItsPackage
 ]
 
 { #category : 'tests' }
-MCPToolRepositoryOperationTest >> testALoadOfAConflictingVersionTakesWhatItsErrorSays [
-{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testALoadFindsAnOlderVersionsSourcesWithoutAProjectFile [
 	"The load names the directory in its URL, which Iceberg does not hand over, so the package is looked for in the commit. In two directories, there is no telling which is meant."
 
@@ -356,6 +356,8 @@ MCPToolRepositoryOperationTest >> testALoadFindsAnOlderVersionsSourcesWithoutAPr
 						description: 'It names the directories' ] ]
 ]
 
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testALoadOfAConflictingVersionTakesWhatItsErrorSays [
 	"Version 2 is held, and version 1 comes from a Git worktree of the same clone. The call the error names loads version 1, its baseline too."
 
 	| baselineName code load result |
