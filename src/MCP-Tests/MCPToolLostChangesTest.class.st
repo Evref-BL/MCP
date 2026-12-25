@@ -1056,6 +1056,29 @@ MCPToolLostChangesTest >> testRestoresOverWhatTheSessionInProgressLoaded [
 ]
 
 { #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresTheLastNameThatTwoSessionsGaveAClass [
+
+	| class data |
+	class := self savedClass.
+	self inSessionNamed: 'first' do: [
+			class rename: self renamedClassName.
+			class compile: 'first ^ 1' classified: 'accessing' ].
+	self removeFixtureClasses.
+	class := self savedClass.
+	self inSessionNamed: 'second' do: [ class rename: self addedClassName ].
+	self removeFixtureClasses.
+	class := self savedClass.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assert: (self classNamed: self addedClassName) identicalTo: class.
+	self deny: (self class environment includesKey: self renamedClassName asSymbol).
+	self assertCollection: class localSelectors hasSameElements: #( value first ).
+	self assert: ((self summaryFrom: self list) beginsWith: 'Nothing is lost')
+]
+
+{ #category : 'tests' }
 MCPToolLostChangesTest >> testRestoresTwoClassesThatExchangedTheirNames [
 	"Neither can take its new name before the other gives it away. Each keeps its own methods and comment."
 
@@ -1080,6 +1103,38 @@ MCPToolLostChangesTest >> testRestoresTwoClassesThatExchangedTheirNames [
 	self assertCollection: other localSelectors hasSameElements: #( value other ).
 	self assert: other comment equals: 'Other.'.
 	self assertNothingIsLost
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresWhatALaterSessionMadeOfAClassAnEarlierOneRenamed [
+	"The later session started from the same save, so it knows the class by its saved name."
+
+	| class data |
+	class := self savedClass.
+	self inSessionNamed: 'first' do: [
+			class rename: self renamedClassName.
+			class compile: 'first ^ 1' classified: 'accessing' ].
+	self removeFixtureClasses.
+	class := self savedClass.
+	self inSessionNamed: 'second' do: [
+			class compile: 'value ^ 2' classified: 'accessing'.
+			class class compile: 'second ^ 2' classified: 'accessing'.
+			class comment: 'Second.'.
+			self addSlot: 'more' toClassNamed: self savedClassName ].
+	self removeFixtureClasses.
+	class := self savedClass.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assert: (self classNamed: self renamedClassName) identicalTo: class.
+	self deny: (self class environment includesKey: self savedClassName asSymbol).
+	self assertCollection: class localSelectors hasSameElements: #( value first ).
+	self assert: (class >> #value) sourceCode equals: 'value ^ 2'.
+	self assertCollection: class class localSelectors hasSameElements: #( second ).
+	self assert: class comment equals: 'Second.'.
+	self assert: class slotNames asArray equals: #( more ).
+	self assert: ((self summaryFrom: self list) beginsWith: 'Nothing is lost')
 ]
 
 { #category : 'tests' }

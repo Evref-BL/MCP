@@ -17,6 +17,40 @@ Class {
 	#tag : 'Queries'
 }
 
+{ #category : 'renaming' }
+MCPLostClassChange class >> giveNamesTo: aClassDefinition from: aBlock [
+	"Have aClassDefinition name itself and each class by the name that aBlock answers for it. The definition comes from an entry read for one change alone, so it is changed in place."
+
+	| newName oldName |
+	{
+		aClassDefinition.
+		aClassDefinition classSide } do: [ :each | each definitionSource: (self source: each definitionSource naming: aBlock) ].
+	aClassDefinition superclassName ifNotNil: [ :superclassName |
+		aClassDefinition superclassName: (aBlock value: superclassName asString) asSymbol ].
+	oldName := aClassDefinition name asString.
+	newName := aBlock value: oldName.
+	oldName = newName ifTrue: [ ^ self ].
+	aClassDefinition
+		name: newName asSymbol;
+		definitionSource: (aClassDefinition definitionSource copyReplaceTokens: '#' , oldName with: '#' , newName)
+]
+
+{ #category : 'renaming' }
+MCPLostClassChange class >> source: aString naming: aBlock [
+	"aString, a definition, with each class it names under the name that aBlock answers for it. Read as code, so that a slot, a shared variable or a package of that name keeps it."
+
+	| next variables |
+	variables := (OCParser parseExpression: aString onError: [ :message :errorPosition | ^ aString ]) allChildren
+		             select: [ :each | each isVariable ]
+		             thenCollect: [ :each | each start -> each name asString ].
+	next := 1.
+	^ String streamContents: [ :stream |
+			  (variables asSet asSortedCollection: [ :first :second | first key < second key ]) do: [ :each |
+					  stream << (aString copyFrom: next to: each key - 1) << (aBlock value: each value).
+					  next := each key + each value size ].
+			  stream << (aString copyFrom: next to: aString size) ]
+]
+
 { #category : 'restoring' }
 MCPLostClassChange >> addDefinitionTo: classChangesByName [
 
@@ -216,11 +250,11 @@ MCPLostClassChange >> rename: aClassName to: anotherClassName in: aClassDefiniti
 ]
 
 { #category : 'initialization' }
-MCPLostClassChange >> renamings: someAssociations [
-	"The renamings read so far, old name -> new name, a collection that grows as others are read. The change that gave the saved state was logged after them, so its definition names the classes as they were by then."
+MCPLostClassChange >> renamings: someAssociations inSession: someOfThem [
+	"The renamings read so far, old name -> new name, a collection that grows as others are read. The change that gave the saved state was logged after those of its session, someOfThem, so its definition names the classes as they were by then."
 
 	renamings := someAssociations.
-	savedState ifNotNil: [ renamings reverseDo: [ :each | self rename: each value to: each key in: savedState ] ]
+	savedState ifNotNil: [ someOfThem reverseDo: [ :each | self rename: each value to: each key in: savedState ] ]
 ]
 
 { #category : 'restoring' }
@@ -267,19 +301,14 @@ MCPLostClassChange >> restorePhase [
 
 { #category : 'private - renaming' }
 MCPLostClassChange >> source: aString renaming: aClassName to: anotherClassName [
-	"Read as code, so that a slot, a shared variable or a package of that name keeps it."
 
-	| next starts |
-	(aString includesSubstring: aClassName) ifFalse: [ ^ aString ].
-	starts := (OCParser parseExpression: aString onError: [ :message :errorPosition | ^ aString ]) allChildren
-		          select: [ :each | each isVariable and: [ each name = aClassName ] ]
-		          thenCollect: [ :each | each start ].
-	next := 1.
-	^ String streamContents: [ :stream |
-			  starts asSet sorted do: [ :start |
-					  stream << (aString copyFrom: next to: start - 1) << anotherClassName.
-					  next := start + aClassName size ].
-			  stream << (aString copyFrom: next to: aString size) ]
+	^ (aString includesSubstring: aClassName)
+		  ifTrue: [
+				  self class source: aString naming: [ :name |
+						  name = aClassName
+							  ifTrue: [ anotherClassName ]
+							  ifFalse: [ name ] ] ]
+		  ifFalse: [ aString ]
 ]
 
 { #category : 'private - renaming' }

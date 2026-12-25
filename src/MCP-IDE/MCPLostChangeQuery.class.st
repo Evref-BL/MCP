@@ -26,7 +26,8 @@ Class {
 		'renamings',
 		'renamedClasses',
 		'displacedRemovals',
-		'justAddedAt'
+		'justAddedAt',
+		'renamingsInSession'
 	],
 	#category : 'MCP-IDE-Queries',
 	#package : 'MCP-IDE',
@@ -47,6 +48,16 @@ MCPLostChangeQuery class >> ofSessionInProgress [
 	"The changes the image running now lost: those of the sessions since its last save, as MCPSessionLostChanges keeps them for the image session."
 
 	^ MCPSessionLostChanges current query
+]
+
+{ #category : 'private - recording' }
+MCPLostChangeQuery >> behaviorNameOf: aChange [
+	"The name of the class that aChange is about, with ' class' for a class side. An earlier session that started from the same save may have renamed the class since."
+
+	| behaviorName className |
+	behaviorName := aChange behaviorAffectedName asString.
+	className := MCPImageLookup baseNameOf: behaviorName.
+	^ (renamedClasses lastNameOf: className) , (behaviorName allButFirst: className size)
 ]
 
 { #category : 'accessing' }
@@ -72,7 +83,7 @@ MCPLostChangeQuery >> changesNeedingALoadAmong: someLostChanges [
 MCPLostChangeQuery >> classChangeNamed: aClassName saved: aClassDefinition [
 
 	^ self ofItsClass: ((MCPLostClassChange className: aClassName saved: aClassDefinition)
-			   renamings: renamings;
+			   renamings: renamings inSession: renamingsInSession;
 			   yourself)
 ]
 
@@ -87,12 +98,14 @@ MCPLostChangeQuery >> displaceRemovalOf: aClassName [
 	"Another class takes the name of one that the lost sessions removed. The removal goes on under the name that class had at the save, and the changes made to its methods and comment are moot."
 
 	| removal removedClass |
-	removal := classChanges removeKey: aClassName ifAbsent: [ ^ self ].
+	removal := classChanges at: aClassName ifAbsent: [ ^ self ].
+	removal isRemoval ifFalse: [ ^ self ].
+	classChanges removeKey: aClassName.
 	commentChanges removeKey: aClassName ifAbsent: [ ].
 	methodChanges associations
 		select: [ :each | each value isOfClassNamed: aClassName ]
 		thenDo: [ :each | methodChanges removeKey: each key ].
-	(removal isRemoval and: [ removal isAddition not ]) ifFalse: [ ^ self ].
+	removal isAddition ifTrue: [ ^ self ].
 	removedClass := (renamedClasses named: aClassName) ifNil: [ renamedClasses addSavedAs: aClassName ].
 	removedClass newName: nil.
 	removal
@@ -133,6 +146,7 @@ MCPLostChangeQuery >> initialize [
 	displacedRemovals := OrderedCollection new.
 	renamedClasses := MCPLostRenamedClasses new.
 	renamings := OrderedCollection new.
+	renamingsInSession := OrderedCollection new.
 	justAdded := Set new.
 	changedInSessionInProgress := Set new.
 	loadsInProgress := Set new.
@@ -149,6 +163,15 @@ MCPLostChangeQuery >> isLoad: anEntry orMadeByOneOf: someLoadReferences [
 			someLoadReferences add: (anEntry tags at: OmStore selfReferenceKey).
 			^ true ].
 	^ someLoadReferences includes: (anEntry tags at: EpLog triggererReferenceKey ifAbsent: [ nil ])
+]
+
+{ #category : 'private - recording' }
+MCPLostChangeQuery >> lastNamesIn: aClassDefinition [
+	"aClassDefinition, naming the classes by the last names the lost sessions gave them."
+
+	renamedClasses hasNamesOfEarlierSessions ifTrue: [
+		MCPLostClassChange giveNamesTo: aClassDefinition from: [ :name | renamedClasses lastNameOf: name ] ].
+	^ aClassDefinition
 ]
 
 { #category : 'accessing' }
@@ -239,6 +262,8 @@ MCPLostChangeQuery >> readEntriesOf: aFile after: aCount [
 	store := (EpLog fromFile: aFile) store.
 	count := aCount.
 	loads := Set new.
+	renamedClasses startSession.
+	renamingsInSession removeAll.
 	[
 		self entriesOf: store after: aCount do: [ :entry |
 				count := count + 1.
@@ -262,14 +287,14 @@ MCPLostChangeQuery >> recordClassesBuiltAgainFor: aClassModification [
 	"Pharo 13 builds a class and its subclasses again to change its slots, and logs each one it built as added just before it logs the change: a class seen first then was there at the save. The change says what the class was. It does not for a subclass, which the image has below the class."
 
 	| name |
-	name := aClassModification behaviorAffectedName asString.
+	name := self behaviorNameOf: aClassModification.
 	justAdded do: [ :each |
 			| change |
 			change := classChanges at: each.
 			(each = name and: [ change hasTarget: aClassModification newClass ]) ifTrue: [
 					change
 						savedState: aClassModification oldClass;
-						renamings: renamings ].
+						renamings: renamings inSession: renamingsInSession ].
 			(renamedClasses imageHasClassNamed: each below: name) ifTrue: [ change savedStateIsUnknown ] ]
 ]
 
@@ -277,9 +302,9 @@ MCPLostChangeQuery >> recordClassesBuiltAgainFor: aClassModification [
 MCPLostChangeQuery >> recordDefinitionChange: aChange from: aClassDefinition to: anotherClassDefinition [
 	"aClassDefinition is the class before aChange, nil where it did not exist, anotherClassDefinition after it. Only the first change to the class says what it was at the save."
 
-	(classChanges
-		 at: aChange behaviorAffectedName asString
-		 ifAbsentPut: [ self classChangeNamed: aChange behaviorAffectedName saved: aClassDefinition ])
+	| name |
+	name := self behaviorNameOf: aChange.
+	(classChanges at: name ifAbsentPut: [ self classChangeNamed: name saved: aClassDefinition ])
 		becomes: anotherClassDefinition at: position;
 		packageName: (self packageNameOf: aChange)
 ]
@@ -288,14 +313,13 @@ MCPLostChangeQuery >> recordDefinitionChange: aChange from: aClassDefinition to:
 MCPLostChangeQuery >> recordMethodChange: aChange from: aMethodDefinition to: anotherMethodDefinition [
 	"aMethodDefinition is the method before aChange, anotherMethodDefinition after it, nil where it does not exist. Only the first change to the method says what it was at the save."
 
+	| behaviorName |
+	behaviorName := self behaviorNameOf: aChange.
 	(methodChanges
-		 at: (MCPLostMethodChange elementForBehaviorNamed: aChange behaviorAffectedName selector: aChange methodAffectedSelector)
+		 at: (MCPLostMethodChange elementForBehaviorNamed: behaviorName selector: aChange methodAffectedSelector)
 		 ifAbsentPut: [
 				 self ofItsClass:
-						 (MCPLostMethodChange
-							  behaviorName: aChange behaviorAffectedName
-							  selector: aChange methodAffectedSelector
-							  saved: aMethodDefinition) ])
+						 (MCPLostMethodChange behaviorName: behaviorName selector: aChange methodAffectedSelector saved: aMethodDefinition) ])
 		becomes: anotherMethodDefinition at: position;
 		packageName: (self packageNameOf: aChange)
 ]
@@ -304,24 +328,28 @@ MCPLostChangeQuery >> recordMethodChange: aChange from: aMethodDefinition to: an
 MCPLostChangeQuery >> recordRemoval: aChange of: aClassDefinition [
 	"A class removed takes its methods and comment with it, so the changes made to them before are moot. Epicea records a removed class once Pharo has renamed it obsolete, and patches its definition back, which before Pharo 12 does not read as the class did: when the removal is the first change read, the definition at the save is not known."
 
-	(classChanges at: aChange behaviorAffectedName asString ifAbsentPut: [
-				 (self classChangeNamed: aChange behaviorAffectedName saved: aClassDefinition)
+	| name |
+	name := self behaviorNameOf: aChange.
+	(classChanges at: name ifAbsentPut: [
+				 (self classChangeNamed: name saved: aClassDefinition)
 					 savedStateIsUnknown;
 					 yourself ])
 		becomes: nil at: position;
 		packageName: (self packageNameOf: aChange).
-	self supersedeMembersOf: aChange behaviorAffectedName asString
+	self supersedeMembersOf: name
 ]
 
 { #category : 'private - recording' }
 MCPLostChangeQuery >> recordRepackaging: aChange [
 	"A move records the whole definition after it, so restoring it restores what earlier changes to the definition made too. It does not record the definition before it."
 
-	(classChanges at: aChange behaviorAffectedName asString ifAbsentPut: [
-				 (self classChangeNamed: aChange behaviorAffectedName saved: nil)
+	| name |
+	name := self behaviorNameOf: aChange.
+	(classChanges at: name ifAbsentPut: [
+				 (self classChangeNamed: name saved: nil)
 					 savedStateIsUnknown;
 					 yourself ])
-		becomes: aChange behaviorAffected at: position;
+		becomes: (self lastNamesIn: aChange behaviorAffected) at: position;
 		packageName: (self packageNameOf: aChange)
 ]
 
@@ -428,19 +456,19 @@ MCPLostChangeQuery >> visitBehaviorCategoryChange: aChange [
 { #category : 'visitor' }
 MCPLostChangeQuery >> visitBehaviorCommentChange: aChange [
 
-	(commentChanges
-		 at: aChange behaviorAffectedName asString
-		 ifAbsentPut: [ self ofItsClass: (MCPLostCommentChange className: aChange behaviorAffectedName saved: aChange oldComment) ])
+	| name |
+	name := self behaviorNameOf: aChange.
+	(commentChanges at: name ifAbsentPut: [ self ofItsClass: (MCPLostCommentChange className: name saved: aChange oldComment) ])
 		becomes: aChange newComment stamped: aChange newStamp at: position;
 		packageName: (self packageNameOf: aChange)
 ]
 
 { #category : 'visitor' }
 MCPLostChangeQuery >> visitBehaviorNameChange: aChange [
-	"The class goes on under its new name with the changes made to it before, and the image may still have it under the old one. The definitions recorded so far that name it follow: Epicea logs nothing for its subclasses."
+	"The class goes on under its new name with the changes made to it before, and the image may still have it under the old one. The definitions recorded so far that name it follow: Epicea logs nothing for its subclasses. The old name is the one an earlier session gave the class, when one did."
 
 	| change newName oldName renamedClass |
-	oldName := aChange oldName asString.
+	oldName := renamedClasses lastNameOf: aChange oldName asString.
 	newName := aChange newName asString.
 	self displaceRemovalOf: newName.
 	change := classChanges removeKey: oldName ifAbsent: [
@@ -451,12 +479,13 @@ MCPLostChangeQuery >> visitBehaviorNameChange: aChange [
 	(renamedClass isNil and: [ change isAddition not ]) ifTrue: [ renamedClass := renamedClasses addSavedAs: oldName ].
 	renamedClass ifNotNil: [ renamedClass newName: newName ].
 	change
-		becomes: aChange behaviorAffected at: position;
+		becomes: (self lastNamesIn: aChange behaviorAffected) at: position;
 		packageName: (self packageNameOf: aChange).
 	self rename: change in: classChanges to: newName.
 	self renameMembersOf: oldName to: newName.
 
 	renamings add: oldName -> newName.
+	renamingsInSession add: aChange oldName asString -> newName.
 	classChanges do: [ :each | each referToClassNamed: newName insteadOf: oldName ]
 ]
 
@@ -472,20 +501,22 @@ MCPLostChangeQuery >> visitClassAddition: aChange [
 	"justAdded keeps the names of the additions that follow one another, each the first change to its class."
 
 	| name |
-	name := aChange behaviorAffectedName asString.
+	name := self behaviorNameOf: aChange.
 	justAddedAt = (position - 1) ifFalse: [ justAdded removeAll ].
 	(classChanges includesKey: name)
 		ifTrue: [ justAdded remove: name ifAbsent: [ ] ]
 		ifFalse: [ justAdded add: name ].
 	justAddedAt := position.
-	self recordDefinitionChange: aChange from: nil to: aChange classAdded
+	self recordDefinitionChange: aChange from: nil to: (self lastNamesIn: aChange classAdded)
 ]
 
 { #category : 'visitor' }
 MCPLostChangeQuery >> visitClassModification: aChange [
 
+	| definition |
+	definition := self lastNamesIn: aChange newClass.
 	justAddedAt = (position - 1) ifTrue: [ self recordClassesBuiltAgainFor: aChange ].
-	self recordDefinitionChange: aChange from: aChange oldClass to: aChange newClass
+	self recordDefinitionChange: aChange from: aChange oldClass to: definition
 ]
 
 { #category : 'visitor' }
@@ -522,13 +553,13 @@ MCPLostChangeQuery >> visitMethodRemoval: aChange [
 { #category : 'visitor' }
 MCPLostChangeQuery >> visitTraitAddition: aChange [
 
-	self recordDefinitionChange: aChange from: nil to: aChange traitAdded
+	self recordDefinitionChange: aChange from: nil to: (self lastNamesIn: aChange traitAdded)
 ]
 
 { #category : 'visitor' }
 MCPLostChangeQuery >> visitTraitModification: aChange [
 
-	self recordDefinitionChange: aChange from: aChange oldTrait to: aChange newTrait
+	self recordDefinitionChange: aChange from: aChange oldTrait to: (self lastNamesIn: aChange newTrait)
 ]
 
 { #category : 'visitor' }

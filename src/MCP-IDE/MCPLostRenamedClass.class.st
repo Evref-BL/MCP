@@ -1,13 +1,15 @@
 "
 One class that the lost sessions renamed: the name it had at the save and the last name they gave it. The new name is nil when they removed the class and then renamed another one to that name.
 
+Several sessions may have started from the same save, one after the other. Each one had the class under its saved name at first, whatever name an earlier one gave it, so I also know the name it has in the session being read.
+
 I keep the class itself once I find it in the image under its saved name, so I still know it when another class takes that name. I may find it late: when a load brought the class after the save, the image has it only once that load is done again.
 
 I give the class its new name. When another renamed class still has that name, that one gives it away first. For two classes that exchanged their names, A and B:
 
 	(renamedClasses named: 'B') restoreNameOf: a
 
-B has to become A first, so a becomes BRenamed for a moment, then B becomes A, then a becomes B.
+B has to become A first, so a becomes ARenamed for a moment, then B becomes A, then a becomes B.
 "
 Class {
 	#name : 'MCPLostRenamedClass',
@@ -17,7 +19,8 @@ Class {
 		'newName',
 		'savedClass',
 		'renamedClasses',
-		'isBeingRenamed'
+		'isBeingRenamed',
+		'nameInSession'
 	],
 	#category : 'MCP-IDE-Queries',
 	#package : 'MCP-IDE',
@@ -75,16 +78,24 @@ MCPLostRenamedClass >> leavesNameOf: aClass [
 ]
 
 { #category : 'accessing' }
+MCPLostRenamedClass >> nameInSession [
+
+	^ nameInSession
+]
+
+{ #category : 'accessing' }
 MCPLostRenamedClass >> newName [
 	"The last name the lost sessions gave the class, nil when another class took it once they removed this one."
 
 	^ newName
 ]
 
-{ #category : 'accessing' }
+{ #category : 'updating' }
 MCPLostRenamedClass >> newName: aClassName [
+	"A lost session gave the class that name, the last one so far."
 
-	newName := aClassName
+	newName := aClassName.
+	nameInSession := aClassName
 ]
 
 { #category : 'restoring' }
@@ -120,4 +131,11 @@ MCPLostRenamedClass >> setSavedName: aClassName among: someRenamedClasses [
 	savedName := aClassName.
 	renamedClasses := someRenamedClasses.
 	isBeingRenamed := false
+]
+
+{ #category : 'updating' }
+MCPLostRenamedClass >> startSession [
+	"The next session to read started from the save, where the class has its saved name."
+
+	nameInSession := savedName
 ]

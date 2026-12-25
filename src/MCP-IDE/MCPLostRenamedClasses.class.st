@@ -71,6 +71,13 @@ MCPLostRenamedClasses >> hasInImage: aClass [
 	^ (self class environment at: aClass name asSymbol ifAbsent: [ nil ]) == aClass
 ]
 
+{ #category : 'reading' }
+MCPLostRenamedClasses >> hasNamesOfEarlierSessions [
+	"Whether the session being read knows a class by another name than its last one."
+
+	^ renamedClasses anySatisfy: [ :each | each newName isNotNil and: [ each nameInSession ~= each newName ] ]
+]
+
 { #category : 'testing' }
 MCPLostRenamedClasses >> hasRestored: aNameChange [
 	"Whether aNameChange, which the session in progress just logged, gave a class the name the lost sessions gave it."
@@ -134,6 +141,16 @@ MCPLostRenamedClasses >> isEmpty [
 	^ renamedClasses isEmpty
 ]
 
+{ #category : 'reading' }
+MCPLostRenamedClasses >> lastNameOf: aClassName [
+	"The name the lost sessions gave last to the class that the session being read knows by aClassName: another one only when an earlier session renamed the class."
+
+	^ renamedClasses
+		  detect: [ :each | each nameInSession = aClassName ]
+		  ifFound: [ :each | each newName ifNil: [ aClassName ] ]
+		  ifNone: [ aClassName ]
+]
+
 { #category : 'accessing' }
 MCPLostRenamedClasses >> named: aClassName [
 	"The renamed class that the lost sessions left with that name, nil when there is none."
@@ -157,6 +174,13 @@ MCPLostRenamedClasses >> savedClassNamed: aClassName [
 	"The class the image had at the save, and that the lost sessions, as read so far, left with that name. Nil when it has none."
 
 	^ (self named: aClassName) ifNil: [ self imageClassSavedAs: aClassName ] ifNotNil: [ :renamedClass | renamedClass savedClass ]
+]
+
+{ #category : 'reading' }
+MCPLostRenamedClasses >> startSession [
+	"The next session to read started from the save too, and knows nothing of the names an earlier one gave."
+
+	renamedClasses do: [ :each | each startSession ]
 ]
 
 { #category : 'private - recording' }
