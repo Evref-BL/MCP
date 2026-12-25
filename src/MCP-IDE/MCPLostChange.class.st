@@ -3,7 +3,7 @@ One element the sessions since the image's last save changed, and the image may 
 
 It keeps two states of the element, as Epicea recorded them. The saved state is what the element was at the save, the old side of the first change those sessions made to it; the target state is what their last change made it. A state is nil where the element did not exist. Comparing both with the image tells a lost change (the image still holds the saved state) from one the image holds already, and from a conflict, where the image changed the element since and restoring would discard that.
 
-The element is of a class the image may have under another name. When the lost sessions renamed Foo to Bar and then made another Foo, the image still has the first one as Foo. A change to Bar finds it there, as its saved class. A change to the new Foo does not: the saved class is the former bearer of its name.
+The element is of a class the image may have under another name. When the lost sessions renamed Foo to Bar and then made another Foo, the image still has the first one as Foo. A change to Bar finds it there, through the MCPLostRenamedClass it holds. A change to the new Foo does not: the MCPLostRenamedClasses that all the changes share tells that the Foo of the image is the class that becomes Bar.
 
 A subclass says how its kind of element is found in the image, compared and installed.
 "
@@ -19,10 +19,8 @@ Class {
 		'packageName',
 		'isChangedInSessionInProgress',
 		'affectedClassName',
-		'savedClassName',
-		'formerBearerName',
-		'formerBearer',
-		'savedClass'
+		'renamedClass',
+		'renamedClasses'
 	],
 	#category : 'MCP-IDE-Queries',
 	#package : 'MCP-IDE',
@@ -131,20 +129,9 @@ MCPLostChange >> element [
 MCPLostChange >> imageClassIfPresent: presentBlock ifAbsent: absentBlock [
 	"The class goes by the name it was saved under until its renaming is restored, and another that took this name is not in the image until then."
 
-	self imageHasFormerBearer ifTrue: [ ^ absentBlock value ].
-	self class environment at: affectedClassName asSymbol ifPresent: [ :class | ^ presentBlock value: class ].
-	savedClassName ifNil: [ ^ absentBlock value ].
-	self class environment
-		at: savedClassName asSymbol
-		ifPresent: [ :class | (savedClass isNil or: [ savedClass == class ]) ifTrue: [ ^ presentBlock value: class ] ].
-	^ absentBlock value
-]
-
-{ #category : 'private - image' }
-MCPLostChange >> imageHasFormerBearer [
-	"Whether the class the image has by that name is still the one the lost sessions renamed."
-
-	^ formerBearer isNotNil and: [ (self class environment at: affectedClassName asSymbol ifAbsent: [ nil ]) == formerBearer ]
+	| class |
+	class := renamedClass ifNil: [ renamedClasses imageClassNamed: affectedClassName ] ifNotNil: [ renamedClass imageClass ].
+	^ class ifNil: [ absentBlock value ] ifNotNil: [ presentBlock value: class ]
 ]
 
 { #category : 'testing' }
@@ -220,6 +207,13 @@ MCPLostChange >> isNamedBy: anElementName [
 ]
 
 { #category : 'testing' }
+MCPLostChange >> isOfARenamedClass [
+	"Whether the change is to a class that was there at the save, or that a load brought since, and that the lost sessions renamed."
+
+	^ renamedClass isNotNil
+]
+
+{ #category : 'testing' }
 MCPLostChange >> isSuperseded [
 
 	^ isSuperseded
@@ -229,7 +223,7 @@ MCPLostChange >> isSuperseded [
 MCPLostChange >> neededClassName [
 	"The class the image must have before the change can be restored, by the name it was saved under, nil for none."
 
-	^ savedClassName ifNil: [ affectedClassName ]
+	^ renamedClass ifNil: [ affectedClassName ] ifNotNil: [ renamedClass savedName ]
 ]
 
 { #category : 'restoring' }
@@ -266,6 +260,20 @@ MCPLostChange >> renameClassTo: aClassName [
 	affectedClassName := aClassName asString
 ]
 
+{ #category : 'updating' }
+MCPLostChange >> renamedClass: aRenamedClass [
+	"What tells the class in the image, nil when no lost session renamed it since the save."
+
+	renamedClass := aRenamedClass
+]
+
+{ #category : 'initialization' }
+MCPLostChange >> renamedClasses: someRenamedClasses [
+	"Every class the lost sessions renamed, which the changes of one reading share: one of them may have in the image the name of the class of this change."
+
+	renamedClasses := someRenamedClasses
+]
+
 { #category : 'restoring' }
 MCPLostChange >> restoreDepthAmong: classChangesByName [
 	"Where the change goes within its phase, before its position: only a class definition depends on another change of its phase."
@@ -285,20 +293,6 @@ MCPLostChange >> restorePhase [
 	"Changes restore in phases, so each finds what it needs: definitions, traits first, then comments, methods, method removals and class removals last."
 
 	^ self subclassResponsibility
-]
-
-{ #category : 'updating' }
-MCPLostChange >> savedClass: aClass [
-	"The class the image has under the name it was saved under. Another one may have that name later."
-
-	savedClass := aClass
-]
-
-{ #category : 'updating' }
-MCPLostChange >> savedClassName: aClassName [
-	"The name the class had at the save, nil when no lost session renamed it since."
-
-	savedClassName := aClassName
 ]
 
 { #category : 'initialization' }
@@ -337,12 +331,4 @@ MCPLostChange >> supersede [
 	"Removing the element's class removes the element with it, so restoring the class removal restores this change too, until a later change makes the element again."
 
 	isSuperseded := true
-]
-
-{ #category : 'updating' }
-MCPLostChange >> takesNameOf: aClass renamedTo: aClassName [
-	"The lost sessions renamed aClass, which the image still has under its name at the save, then made a class of that name, the one of this change."
-
-	formerBearer := aClass.
-	formerBearerName := aClassName
 ]

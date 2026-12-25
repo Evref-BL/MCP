@@ -19,3 +19,10 @@ EpEvent >> mcpIsMethodRemoval [
 
 	^ false
 ]
+
+{ #category : '*MCP-IDE' }
+EpEvent >> mcpRestoresNameAmong: someRenamedClasses [
+	"Whether the event gave one of someRenamedClasses, an MCPLostRenamedClasses, the name the lost sessions had given it."
+
+	^ false
+]

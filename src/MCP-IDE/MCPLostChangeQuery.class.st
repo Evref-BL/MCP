@@ -20,11 +20,12 @@ Class {
 		'files',
 		'warnings',
 		'changes',
-		'savedClassNames',
 		'changedInSessionInProgress',
 		'loadsInProgress',
 		'justAdded',
-		'renamings'
+		'renamings',
+		'renamedClasses',
+		'displacedRemovals'
 	],
 	#category : 'MCP-IDE-Queries',
 	#package : 'MCP-IDE',
@@ -56,27 +57,47 @@ MCPLostChangeQuery >> changes [
 
 { #category : 'accessing' }
 MCPLostChangeQuery >> changesNeedingALoadAmong: someLostChanges [
-	"Those that need a class neither the image nor the lost sessions give: a load brought it after the save, and the history does not hold what a load brings. A class the session in progress removed is not waited for."
+	"Those that need a class neither the image nor the lost sessions give: a load brought it after the save, and the history does not hold what a load brings. A class the session in progress removed is not waited for. A new class that took the name of a renamed one is not the class the changes to that one need."
 
 	| broughtNames |
 	broughtNames := someLostChanges select: [ :each | each bringsAClass ] thenCollect: [ :each | each affectedClassName ].
 	^ someLostChanges select: [ :each |
 			  each imageLacksNeededClass and: [
-				  (broughtNames includes: each neededClassName) not and: [ (changedInSessionInProgress includes: each neededClassName) not ] ] ]
+					  (changedInSessionInProgress includes: each neededClassName) not and: [
+						  each isOfARenamedClass or: [ (broughtNames includes: each neededClassName) not ] ] ] ]
 ]
 
 { #category : 'private - recording' }
 MCPLostChangeQuery >> classChangeNamed: aClassName saved: aClassDefinition [
 
-	^ (MCPLostClassChange className: aClassName saved: aClassDefinition)
-		  renamings: renamings;
-		  yourself
+	^ self ofItsClass: ((MCPLostClassChange className: aClassName saved: aClassDefinition)
+			   renamings: renamings;
+			   yourself)
 ]
 
 { #category : 'accessing' }
 MCPLostChangeQuery >> directory [
 
 	^ currentFile parent
+]
+
+{ #category : 'private - recording' }
+MCPLostChangeQuery >> displaceRemovalOf: aClassName [
+	"Another class takes the name of one that the lost sessions removed. The removal goes on under the name that class had at the save, and the changes made to its methods and comment are moot."
+
+	| removal removedClass |
+	removal := classChanges removeKey: aClassName ifAbsent: [ ^ self ].
+	commentChanges removeKey: aClassName ifAbsent: [ ].
+	methodChanges associations
+		select: [ :each | each value isOfClassNamed: aClassName ]
+		thenDo: [ :each | methodChanges removeKey: each key ].
+	(removal isRemoval and: [ removal isAddition not ]) ifFalse: [ ^ self ].
+	removedClass := (renamedClasses named: aClassName) ifNil: [ renamedClasses addSavedAs: aClassName ].
+	removedClass newName: nil.
+	removal
+		renameClassTo: removedClass savedName;
+		renamedClass: removedClass.
+	displacedRemovals add: removal
 ]
 
 { #category : 'private - reading' }
@@ -108,7 +129,8 @@ MCPLostChangeQuery >> initialize [
 	methodChanges := Dictionary new.
 	classChanges := Dictionary new.
 	commentChanges := Dictionary new.
-	savedClassNames := Dictionary new.
+	displacedRemovals := OrderedCollection new.
+	renamedClasses := MCPLostRenamedClasses new.
 	renamings := OrderedCollection new.
 	changedInSessionInProgress := Set new.
 	loadsInProgress := Set new.
@@ -136,40 +158,46 @@ MCPLostChangeQuery >> lostChanges [
 
 { #category : 'private - recording' }
 MCPLostChangeQuery >> noteChangeInSessionInProgressTo: anElementName [
-	"The session in progress changed the element: a lost change to it is no longer the image's latest word on it."
+	"The session in progress changed the element: a lost change to it is no longer the image's latest word on it. A class that the lost sessions renamed still has its name at the save there."
 
 	changedInSessionInProgress add: anElementName.
 	{
 		methodChanges.
 		classChanges.
-		commentChanges } do: [ :each | each at: anElementName ifPresent: [ :change | change beChangedInSessionInProgress ] ]
+		commentChanges } do: [ :each | each at: anElementName ifPresent: [ :change | change beChangedInSessionInProgress ] ].
+	(renamedClasses waitingFor: anElementName) ifNotNil: [ :renamedClass |
+			classChanges values , displacedRemovals
+				select: [ :each | each isOf: renamedClass ]
+				thenDo: [ :each | each beChangedInSessionInProgress ] ]
 ]
 
 { #category : 'updating' }
 MCPLostChangeQuery >> noteEntryOfSessionInProgress: anEntry [
-	"What a load of the session in progress changed is no work of its own, which restoring would discard: loading again what an earlier session had loaded is how its lost changes find their classes."
+	"What a load of the session in progress changed is no work of its own, which restoring would discard: loading again what an earlier session had loaded is how its lost changes find their classes. Nor is a renaming that the lost sessions had made, which leaves nothing to discard."
 
 	(self isLoad: anEntry orMadeByOneOf: loadsInProgress) ifTrue: [ ^ self ].
-	self elementNameOf: anEntry content ifPresent: [ :name | self noteChangeInSessionInProgressTo: name ]
+	self noteNameTakenBy: anEntry content.
+	self elementNameOf: anEntry content ifPresent: [ :name |
+			(anEntry content mcpRestoresNameAmong: renamedClasses)
+				ifTrue: [ changedInSessionInProgress add: name ]
+				ifFalse: [ self noteChangeInSessionInProgressTo: name ] ]
 ]
 
 { #category : 'private - recording' }
-MCPLostChangeQuery >> noteRenamed: aClass to: aClassName [
+MCPLostChangeQuery >> noteNameTakenBy: anEvent [
+	"The session in progress may give a class of its own the name that a renamed one had at the save."
 
-	self changes do: [ :each |
-			each affectedClassName = aClassName ifTrue: [ each savedClass: aClass ].
-			each affectedClassName = aClass name asString ifTrue: [ each takesNameOf: aClass renamedTo: aClassName ] ]
+	anEvent isCodeChange ifTrue: [ anEvent accept: renamedClasses ]
 ]
 
 { #category : 'private - recording' }
-MCPLostChangeQuery >> noteRenamedClasses [
-	"A class the lost sessions renamed is in the image under its saved name, unless its renaming was restored, or the session in progress made another one of that name."
+MCPLostChangeQuery >> ofItsClass: aLostChange [
+	"aLostChange, told which class of the image it is about."
 
-	savedClassNames keysAndValuesDo: [ :newName :savedName |
-			(savedName isNil or: [
-					 savedName = newName or: [
-						 (self class environment includesKey: newName asSymbol) or: [ changedInSessionInProgress includes: savedName ] ] ])
-				ifFalse: [ self class environment at: savedName asSymbol ifPresent: [ :class | self noteRenamed: class to: newName ] ] ]
+	^ aLostChange
+		  renamedClasses: renamedClasses;
+		  renamedClass: (renamedClasses named: aLostChange affectedClassName);
+		  yourself
 ]
 
 { #category : 'private - recording' }
@@ -197,8 +225,8 @@ MCPLostChangeQuery >> readChanges [
 
 	self readSavedSession.
 	self sessionsSinceSave do: [ :each | self readEntriesOf: each after: 0 ].
-	^ (methodChanges values , classChanges values , commentChanges values reject: [ :each | each isSuperseded ]) sort: [ :first :second |
-		  first position < second position ]
+	^ (methodChanges values , classChanges values , displacedRemovals , commentChanges values reject: [ :each | each isSuperseded ])
+		  sort: [ :first :second | first position < second position ]
 ]
 
 { #category : 'private - reading' }
@@ -245,12 +273,11 @@ MCPLostChangeQuery >> recordMethodChange: aChange from: aMethodDefinition to: an
 	(methodChanges
 		 at: (MCPLostMethodChange elementForBehaviorNamed: aChange behaviorAffectedName selector: aChange methodAffectedSelector)
 		 ifAbsentPut: [
-				 (MCPLostMethodChange
-					  behaviorName: aChange behaviorAffectedName
-					  selector: aChange methodAffectedSelector
-					  saved: aMethodDefinition)
-					 savedClassName: (self savedNameOf: aChange behaviorAffectedName);
-					 yourself ])
+				 self ofItsClass:
+						 (MCPLostMethodChange
+							  behaviorName: aChange behaviorAffectedName
+							  selector: aChange methodAffectedSelector
+							  saved: aMethodDefinition) ])
 		becomes: anotherMethodDefinition at: position;
 		packageName: (self packageNameOf: aChange)
 ]
@@ -283,10 +310,8 @@ MCPLostChangeQuery >> recordRepackaging: aChange [
 { #category : 'private - recording' }
 MCPLostChangeQuery >> rename: aLostChange in: changesByElement to: aClassName [
 
-	aLostChange
-		renameClassTo: aClassName;
-		savedClassName: (self savedNameOf: aClassName).
-	changesByElement at: aLostChange element put: aLostChange
+	aLostChange renameClassTo: aClassName.
+	changesByElement at: aLostChange element put: (self ofItsClass: aLostChange)
 ]
 
 { #category : 'private - recording' }
@@ -319,19 +344,13 @@ MCPLostChangeQuery >> savePointOf: anEpLog notingChangesIn: someElementNames [
 				count = 1 ifTrue: [ first := entry ].
 				entry content mcpIsImageSave ifTrue: [ save := entry tags at: OmStore selfReferenceKey ].
 				(self isLoad: entry orMadeByOneOf: loadsInProgress) ifFalse: [
-					self elementNameOf: entry content ifPresent: [ :name | someElementNames add: name ] ] ] ]
+						self noteNameTakenBy: entry content.
+						self elementNameOf: entry content ifPresent: [ :name | someElementNames add: name ] ] ] ]
 		on: Error
 		do: [ :error | warnings add: (self warningForFile: currentFile readUpTo: count error: error) ].
 	save ifNotNil: [ ^ save ].
 	first ifNil: [ ^ anEpLog headReference ].
 	^ anEpLog priorReferenceAt: first
-]
-
-{ #category : 'private - recording' }
-MCPLostChangeQuery >> savedNameOf: aBehaviorName [
-	"The name the class had at the save, nil when no session read so far renamed it."
-
-	^ savedClassNames at: (MCPImageLookup baseNameOf: aBehaviorName asString) ifAbsent: [ nil ]
 ]
 
 { #category : 'accessing' }
@@ -361,8 +380,8 @@ MCPLostChangeQuery >> setLog: anEpLog file: aFileReference [
 	changedInSession := Set new.
 	savePoint := self savePointOf: anEpLog notingChangesIn: changedInSession.
 	self changes.
-	changedInSession do: [ :each | self noteChangeInSessionInProgressTo: each ].
-	self noteRenamedClasses
+	renamedClasses findClasses.
+	changedInSession do: [ :each | self noteChangeInSessionInProgressTo: each ]
 ]
 
 { #category : 'private - reading' }
@@ -391,10 +410,9 @@ MCPLostChangeQuery >> visitBehaviorCategoryChange: aChange [
 { #category : 'visitor' }
 MCPLostChangeQuery >> visitBehaviorCommentChange: aChange [
 
-	(commentChanges at: aChange behaviorAffectedName asString ifAbsentPut: [
-				 (MCPLostCommentChange className: aChange behaviorAffectedName saved: aChange oldComment)
-					 savedClassName: (self savedNameOf: aChange behaviorAffectedName);
-					 yourself ])
+	(commentChanges
+		 at: aChange behaviorAffectedName asString
+		 ifAbsentPut: [ self ofItsClass: (MCPLostCommentChange className: aChange behaviorAffectedName saved: aChange oldComment) ])
 		becomes: aChange newComment stamped: aChange newStamp at: position;
 		packageName: (self packageNameOf: aChange)
 ]
@@ -403,15 +421,17 @@ MCPLostChangeQuery >> visitBehaviorCommentChange: aChange [
 MCPLostChangeQuery >> visitBehaviorNameChange: aChange [
 	"The class goes on under its new name with the changes made to it before, and the image may still have it under the old one. The definitions recorded so far that name it follow: Epicea logs nothing for its subclasses."
 
-	| change newName oldName savedName |
+	| change newName oldName renamedClass |
 	oldName := aChange oldName asString.
 	newName := aChange newName asString.
+	self displaceRemovalOf: newName.
 	change := classChanges removeKey: oldName ifAbsent: [
 			          (self classChangeNamed: oldName saved: nil)
 				          savedStateIsUnknown;
 				          yourself ].
-	savedName := savedClassNames removeKey: oldName ifAbsent: [ change isAddition ifFalse: [ oldName ] ].
-	savedClassNames at: newName put: savedName.
+	renamedClass := renamedClasses named: oldName.
+	(renamedClass isNil and: [ change isAddition not ]) ifTrue: [ renamedClass := renamedClasses addSavedAs: oldName ].
+	renamedClass ifNotNil: [ renamedClass newName: newName ].
 	change
 		becomes: aChange behaviorAffected at: position;
 		packageName: (self packageNameOf: aChange).

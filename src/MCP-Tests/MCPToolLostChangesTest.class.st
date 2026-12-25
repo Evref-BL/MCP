@@ -21,6 +21,14 @@ MCPToolLostChangesTest >> addedClassName [
 ]
 
 { #category : 'private - asserting' }
+MCPToolLostChangesTest >> assertNothingIsLost [
+
+	self
+		assert: (self summaryFrom: self list)
+		equals: 'Nothing is lost: the image holds every change of the 1 session since it was last saved.'
+]
+
+{ #category : 'private - asserting' }
 MCPToolLostChangesTest >> assertNoticeAboutSavedClass [
 
 	self assert:
@@ -56,6 +64,7 @@ MCPToolLostChangesTest >> fixtureClassNames [
 
 	^ {
 		  self savedClassName.
+		  self otherSavedClassName.
 		  self addedClassName.
 		  self renamedClassName.
 		  self subclassName }
@@ -133,6 +142,25 @@ MCPToolLostChangesTest >> noticeOfOneChangeTo: aName [
 ]
 
 { #category : 'private - classes' }
+MCPToolLostChangesTest >> otherSavedClass [
+	"Another class the image had at its save, with a comment and a method of its own, created without logging it."
+
+	| class |
+	class := self savedClassNamed: self otherSavedClassName.
+	self withoutEpiceaDuring: [
+			class compile: 'other ^ 0' classified: 'accessing'.
+			class comment: 'Other.' ].
+	^ class
+]
+
+{ #category : 'private - classes' }
+MCPToolLostChangesTest >> otherSavedClassName [
+	"Another class the image had when it was saved."
+
+	^ 'MCPToolLostChangesTempOther'
+]
+
+{ #category : 'private - classes' }
 MCPToolLostChangesTest >> renamedClassName [
 	"The name a lost session gave a class."
 
@@ -149,14 +177,7 @@ MCPToolLostChangesTest >> restore: someArguments [
 MCPToolLostChangesTest >> savedClass [
 	"The class the image had at its save, with one method, created without logging it."
 
-	| class |
-	class := self
-		         createClassNamed: self savedClassName
-		         superclassName: 'Object'
-		         slots: #(  )
-		         classSlots: #(  ).
-	self withoutEpiceaDuring: [ class compile: 'value ^ 0' classified: 'accessing' ].
-	^ class
+	^ self savedClassNamed: self savedClassName
 ]
 
 { #category : 'private - classes' }
@@ -164,6 +185,19 @@ MCPToolLostChangesTest >> savedClassName [
 	"A class the image had when it was saved."
 
 	^ 'MCPToolLostChangesTempSaved'
+]
+
+{ #category : 'private - classes' }
+MCPToolLostChangesTest >> savedClassNamed: aClassName [
+
+	| class |
+	class := self
+		         createClassNamed: aClassName
+		         superclassName: 'Object'
+		         slots: #(  )
+		         classSlots: #(  ).
+	self withoutEpiceaDuring: [ class compile: 'value ^ 0' classified: 'accessing' ].
+	^ class
 ]
 
 { #category : 'running' }
@@ -323,6 +357,23 @@ MCPToolLostChangesTest >> testCountsWhatTheImageAlreadyHolds [
 		assert: (self summaryFrom: result)
 		equals: 'Nothing is lost: the image holds every change of the 1 session since it was last saved.'.
 	self assert: ((self dataFrom: result) at: #alreadyInImageCount) equals: 1
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testDoesNotRenameAClassTheImageMadeSince [
+	"The session in progress removed the class that a lost session had renamed, and made another one of its name."
+
+	| class |
+	class := self savedClass.
+	self inSessionNamed: 'lost' do: [ class rename: self renamedClassName ].
+	self removeFixtureClasses.
+	self savedClass removeFromSystem.
+	class := self createLoggedClassNamed: self savedClassName.
+
+	self restore: { (#force -> true) }.
+
+	self assert: (self classNamed: self savedClassName) identicalTo: class.
+	self deny: (self classNamed: self renamedClassName) identicalTo: class
 ]
 
 { #category : 'tests' }
@@ -727,6 +778,82 @@ MCPToolLostChangesTest >> testRestoresARenamedClassWithTheChangesMadeBeforeAndAf
 ]
 
 { #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresARenamingOfAClassTheImageChangedOnlyWhenForced [
+	"The image changed the class under its name at the save. It is still the class to rename, not the new one of that name."
+
+	| class data |
+	class := self savedClass.
+	self inSessionNamed: 'lost' do: [
+			class rename: self renamedClassName.
+			self createLoggedClassNamed: self savedClassName ].
+	self removeFixtureClasses.
+	class := self savedClass.
+	self callToolNamed: 'class_update' withArguments: {
+			(#name -> self savedClassName).
+			(#slots -> { (#add -> #( more )) } asDictionary) } asDictionary.
+
+	self assert: ((self errorFrom: (self restore: #(  ))) at: #errorCode) equals: 'LostChangesNotRestored'.
+	self assert: (self classNamed: self savedClassName) identicalTo: class.
+
+	data := self dataFrom: (self restore: { (#force -> true) }).
+	self assertEmpty: (data at: #notRestored).
+	self assert: (self classNamed: self renamedClassName) identicalTo: class.
+	self assertEmpty: (self classNamed: self savedClassName) localSelectors.
+	self assertNothingIsLost
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresASavedClassThatTookTheNameOfARemovedOne [
+	"The class removed is not the one that has its name now."
+
+	| class data other |
+	class := self savedClass.
+	other := self otherSavedClass.
+	self inSessionNamed: 'lost' do: [
+			class compile: 'value ^ 1' classified: 'accessing'.
+			class removeFromSystem.
+			other rename: self savedClassName.
+			other compile: 'taken ^ 1' classified: 'accessing' ].
+	self removeFixtureClasses.
+	self savedClass.
+	other := self otherSavedClass.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assert: (self classNamed: self savedClassName) identicalTo: other.
+	self assertCollection: other localSelectors hasSameElements: #( value other taken ).
+	self assert: (other >> #value) sourceCode equals: 'value ^ 0'.
+	self deny: (self class environment includesKey: self otherSavedClassName asSymbol).
+	self assertNothingIsLost
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresASavedClassThatTookTheNameOfARenamedOne [
+	"The image has both classes, each under a name that another one had or has."
+
+	| class data other |
+	class := self savedClass.
+	other := self otherSavedClass.
+	self inSessionNamed: 'lost' do: [
+			class rename: self renamedClassName.
+			other rename: self savedClassName.
+			other compile: 'taken ^ 1' classified: 'accessing' ].
+	self removeFixtureClasses.
+	class := self savedClass.
+	other := self otherSavedClass.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assert: (self classNamed: self renamedClassName) identicalTo: class.
+	self assert: (self classNamed: self savedClassName) identicalTo: other.
+	self assertCollection: class localSelectors hasSameElements: #( value ).
+	self assertCollection: other localSelectors hasSameElements: #( value other taken ).
+	self assertNothingIsLost
+]
+
+{ #category : 'tests' }
 MCPToolLostChangesTest >> testRestoresASlotAddedToASavedClass [
 	"Pharo 13 logs the class it builds for that as added, just before it logs the change: the class was in the image all along, and nothing conflicts."
 
@@ -864,6 +991,60 @@ MCPToolLostChangesTest >> testRestoresOverWhatTheSessionInProgressLoaded [
 ]
 
 { #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresTwoClassesThatExchangedTheirNames [
+	"Neither can take its new name before the other gives it away. Each keeps its own methods and comment."
+
+	| class data other |
+	class := self savedClass.
+	other := self otherSavedClass.
+	self inSessionNamed: 'lost' do: [
+			class rename: self renamedClassName.
+			other rename: self savedClassName.
+			class rename: self otherSavedClassName.
+			class compile: 'taken ^ 1' classified: 'accessing' ].
+	self removeFixtureClasses.
+	class := self savedClass.
+	other := self otherSavedClass.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assert: (self classNamed: self otherSavedClassName) identicalTo: class.
+	self assert: (self classNamed: self savedClassName) identicalTo: other.
+	self assertCollection: class localSelectors hasSameElements: #( value taken ).
+	self assertCollection: other localSelectors hasSameElements: #( value other ).
+	self assert: other comment equals: 'Other.'.
+	self assertNothingIsLost
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testRestoringOneOfTwoClassesThatMovedLeavesNoConflict [
+	"The class that had the name goes under its own new one, as the lost session left it, which is no change of the image to discard."
+
+	| class data other |
+	class := self savedClass.
+	other := self otherSavedClass.
+	self inSessionNamed: 'lost' do: [
+			self callToolNamed: 'class_update' withArguments: {
+					(#name -> self savedClassName).
+					(#slots -> { (#add -> #( more )) } asDictionary) } asDictionary.
+			class rename: self renamedClassName.
+			other rename: self savedClassName ].
+	self removeFixtureClasses.
+	class := self savedClass.
+	other := self otherSavedClass.
+
+	self restore: { (#elements -> { self savedClassName }) }.
+
+	self assert: (self classNamed: self savedClassName) identicalTo: other.
+	self assert: (self classNamed: self renamedClassName) identicalTo: class.
+	data := self dataFrom: (self restore: #(  )).
+	self assertEmpty: (data at: #notRestored).
+	self assertCollection: class slotNames hasSameElements: #( more ).
+	self assertNothingIsLost
+]
+
+{ #category : 'tests' }
 MCPToolLostChangesTest >> testSaysWhatTheImageAlreadyHolds [
 
 	| class result |
@@ -912,6 +1093,31 @@ MCPToolLostChangesTest >> testSaysWhatToLoadBeforeRestoring [
 	self assert: (self summaryFrom: result) equals: 'Restored 1 of 3 lost changes; 2 could not be.'.
 	self withoutEpiceaDuring: [ self savedClass ].
 	self assert: (self summaryFrom: (self restore: #(  ))) equals: 'Restored 2 lost changes.'
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testSaysWhatToLoadWhenAnotherClassTookTheName [
+	"A load brought the class after the save, and a lost session renamed it, then made another class of its name. The other one does not hold what the load brought."
+
+	| class result |
+	self inSessionNamed: 'lost' do: [
+			self savedClass
+				rename: self renamedClassName;
+				compile: 'more ^ 2' classified: 'accessing'.
+			self createLoggedClassNamed: self savedClassName ].
+	self removeFixtureClasses.
+
+	result := self restore: #(  ).
+
+	self assert: ((self errorFrom: result) at: #errorCode) equals: 'LoadComesFirst'.
+	self assert:
+		((self summaryFrom: result) includesSubstring: ('2 of them need {1}, which the image lacks' format: { self savedClassName })).
+	class := self savedClass.
+	self assert: (self summaryFrom: (self restore: #(  ))) equals: 'Restored 3 lost changes.'.
+	self assert: (self classNamed: self renamedClassName) identicalTo: class.
+	self assertCollection: class localSelectors hasSameElements: #( value more ).
+	self assertEmpty: (self classNamed: self savedClassName) localSelectors.
+	self assertNothingIsLost
 ]
 
 { #category : 'tests' }
