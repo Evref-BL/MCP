@@ -135,6 +135,22 @@ MCPToolEvaluateTest >> stoppedTextUnwindingBrieflyOf: aString deferringInto: act
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testErrorOfAGitlocalUrlSaysWhichUrlReadsTheFiles [
+	"Iceberg says that it finds no .git/config, which a Git worktree does not have, and not what loads the files there."
+
+	| error result |
+	result := self
+		          callToolNamed: 'evaluate'
+		          withArguments: { (#code -> 'Iceberg mcRepositoryFor: ''gitlocal:///mcp-tests/worktree/src''') } asDictionary.
+	error := self errorFrom: result.
+	self
+		assert: (error at: #note)
+		equals:
+		'Iceberg reads a gitlocal:// URL in a clone only. To load the files of a Git worktree, or files in no repository, use tonel:///mcp-tests/worktree/src.'.
+	self assert: ((self textFrom: result) lines includes: (error at: #note))
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testErrorOfANotificationsDefaultActionIsTheCodesOwn [
 	"Metacello signals a notification for a conflict, and raises an error when nobody answers it: the code failed, not the tool, and the answer says in its text how to load either version."
 
