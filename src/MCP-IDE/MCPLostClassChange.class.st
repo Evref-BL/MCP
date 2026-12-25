@@ -189,13 +189,6 @@ MCPLostClassChange >> isRemoval [
 	^ targetState isNil
 ]
 
-{ #category : 'testing' }
-MCPLostClassChange >> isWaitingFor: aRenamedClass [
-	"Whether the change is to that class, which the image still has under its name at the save."
-
-	^ renamedClass == aRenamedClass
-]
-
 { #category : 'accessing' }
 MCPLostClassChange >> kindName [
 	"What the element is, from a definition the changes recorded."
