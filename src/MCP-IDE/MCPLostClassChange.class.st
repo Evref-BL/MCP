@@ -262,10 +262,7 @@ MCPLostClassChange >> restoreDepthAmong: classChangesByName [
 	"A superclass defined among the changes installs before its subclasses. A removal goes the other way: the deepest class first, as the image has it."
 
 	targetState ifNil: [ ^ self imageClassIfPresent: [ :class | class allSuperclasses size negated ] ifAbsent: [ 0 ] ].
-	^ classChangesByName
-		  at: targetState superclassName asString
-		  ifPresent: [ :superclassChange | (superclassChange restoreDepthAmong: classChangesByName) + 1 ]
-		  ifAbsent: [ 0 ]
+	^ (self superclassChangesAmong: classChangesByName) size
 ]
 
 { #category : 'restoring' }
@@ -315,6 +312,26 @@ MCPLostClassChange >> source: aString renaming: aClassName to: anotherClassName 
 MCPLostClassChange >> sourceAfterRenamings: aDefinition [
 
 	^ renamings inject: aDefinition definition into: [ :source :each | self source: source renaming: each key to: each value ]
+]
+
+{ #category : 'restoring' }
+MCPLostClassChange >> superclassChangeAmong: classChangesByName [
+	"The change to the superclass that the last definition names, nil when it has none there."
+
+	^ classChangesByName at: targetState superclassName asString ifAbsent: [ nil ]
+]
+
+{ #category : 'restoring' }
+MCPLostClassChange >> superclassChangesAmong: classChangesByName [
+	"The changes to the superclass that the last definition names, to the superclass of that one, and so on. Two sessions may each have put one class below the other, so each class counts once."
+
+	| change superclassChanges |
+	superclassChanges := IdentitySet new.
+	change := self superclassChangeAmong: classChangesByName.
+	[ change isNil or: [ change == self or: [ superclassChanges includes: change ] ] ] whileFalse: [
+			superclassChanges add: change.
+			change := change superclassChangeAmong: classChangesByName ].
+	^ superclassChanges
 ]
 
 { #category : 'testing' }

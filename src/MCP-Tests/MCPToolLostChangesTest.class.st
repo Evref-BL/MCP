@@ -222,6 +222,14 @@ MCPToolLostChangesTest >> savedSubclass [
 	^ class
 ]
 
+{ #category : 'tests' }
+MCPToolLostChangesTest >> setSuperclassOf: aClassName to: aSuperclassName [
+
+	self callToolNamed: 'class_update' withArguments: {
+			(#name -> aClassName).
+			(#superclass -> aSuperclassName) } asDictionary
+]
+
 { #category : 'running' }
 MCPToolLostChangesTest >> setUp [
 
@@ -1135,6 +1143,31 @@ MCPToolLostChangesTest >> testRestoresWhatALaterSessionMadeOfAClassAnEarlierOneR
 	self assert: class comment equals: 'Second.'.
 	self assert: class slotNames asArray equals: #( more ).
 	self assert: ((self summaryFrom: self list) beginsWith: 'Nothing is lost')
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresWhatItCanWhenTwoSessionsPutEachClassBelowTheOther [
+	"Each session started from the same save. Pharo refuses a class below itself, so the later one is named as not restored."
+
+	| class data other result |
+	self savedClass.
+	self otherSavedClass.
+	self inSessionNamed: 'first' do: [ self setSuperclassOf: self savedClassName to: self otherSavedClassName ].
+	self removeFixtureClasses.
+	self savedClass.
+	self otherSavedClass.
+	self inSessionNamed: 'second' do: [ self setSuperclassOf: self otherSavedClassName to: self savedClassName ].
+	self removeFixtureClasses.
+	class := self savedClass.
+	other := self otherSavedClass.
+
+	result := self restore: #(  ).
+
+	data := self dataFrom: result.
+	self assert: (self summaryFrom: result) equals: 'Restored 1 of 2 lost changes; 1 could not be.'.
+	self assert: ((data at: #notRestored) collect: [ :each | each at: #element ] as: Array) equals: { self otherSavedClassName }.
+	self assert: class superclass identicalTo: other.
+	self assert: other superclass identicalTo: Object
 ]
 
 { #category : 'tests' }
