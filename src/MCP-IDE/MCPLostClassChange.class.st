@@ -1,9 +1,17 @@
 "
 A lost change to the definition of one class or trait. Its states are Epicea's class definitions, compared with the image's definitions on both sides, and installed the way Epicea installs a recorded one, so a definition reads back in the syntax this Pharo recorded it in.
+
+A definition names other classes: its superclass, its traits, the classes of its slots. Epicea logs nothing for a class when one of those is renamed, so the reading gives me the renamings of the lost sessions, old name -> new name, in the order they were made. The saved state names those classes as they were at the save, the target state as they are named last:
+
+	RootA << #Sub		""the saved state""
+	RootNew << #Sub		""the target state, once a lost session renamed RootA to RootNew""
 "
 Class {
 	#name : 'MCPLostClassChange',
 	#superclass : 'MCPLostChange',
+	#instVars : [
+		'renamings'
+	],
 	#category : 'MCP-IDE-Queries',
 	#package : 'MCP-IDE',
 	#tag : 'Queries'
@@ -77,6 +85,19 @@ MCPLostClassChange >> imageHolds: aClassDefinition [
 ]
 
 { #category : 'testing' }
+MCPLostClassChange >> imageHoldsSavedState [
+	"Restoring the renaming of a class changes the definitions that name it, and nothing else in them."
+
+	super imageHoldsSavedState ifTrue: [ ^ true ].
+	(savedState isNil or: [ renamings isEmpty ]) ifTrue: [ ^ false ].
+	^ self
+		  imageClassIfPresent: [ :class |
+				  class definitionString = (self sourceAfterRenamings: savedState) and: [
+					  class classSide definitionString = (self sourceAfterRenamings: savedState classSide) ] ]
+		  ifAbsent: [ false ]
+]
+
+{ #category : 'testing' }
 MCPLostClassChange >> imageLacksNeededClass [
 
 	self isAddition ifFalse: [ ^ super imageLacksNeededClass ].
@@ -87,6 +108,13 @@ MCPLostClassChange >> imageLacksNeededClass [
 MCPLostClassChange >> imageVersionIfPresent: presentBlock ifAbsent: absentBlock [
 
 	^ self imageClassIfPresent: [ :class | presentBlock value: class definitionString ] ifAbsent: absentBlock
+]
+
+{ #category : 'initialization' }
+MCPLostClassChange >> initialize [
+
+	super initialize.
+	renamings := #(  )
 ]
 
 { #category : 'testing' }
@@ -131,6 +159,39 @@ MCPLostClassChange >> neededPackageName [
 	^ self isAddition ifFalse: [ packageName ]
 ]
 
+{ #category : 'updating' }
+MCPLostClassChange >> referToClassNamed: aClassName insteadOf: anotherClassName [
+	"A lost session renamed a class that the definition may name."
+
+	targetState ifNotNil: [ self rename: anotherClassName to: aClassName in: targetState ]
+]
+
+{ #category : 'private - renaming' }
+MCPLostClassChange >> rename: aClassName to: anotherClassName in: aClassDefinition [
+	"The definition comes from an entry read for this change alone, so it is changed in place."
+
+	{
+		aClassDefinition.
+		aClassDefinition classSide } do: [ :each |
+		each definitionSource: (self source: each definitionSource renaming: aClassName to: anotherClassName) ].
+	aClassDefinition superclassName = aClassName ifTrue: [ aClassDefinition superclassName: anotherClassName asSymbol ]
+]
+
+{ #category : 'private - renaming' }
+MCPLostClassChange >> renameFormerBearer [
+	"The class of this name in the image is the one the lost sessions renamed before they made this one, which would replace it. Its own change may come later: it may even be a subclass of this one."
+
+	self imageHasFormerBearer ifTrue: [ formerBearer rename: formerBearerName ]
+]
+
+{ #category : 'initialization' }
+MCPLostClassChange >> renamings: someAssociations [
+	"The renamings read so far, old name -> new name, a collection that grows as others are read. The change that gave the saved state was logged after them, so its definition names the classes as they were by then."
+
+	renamings := someAssociations.
+	savedState ifNotNil: [ renamings reverseDo: [ :each | self rename: each value to: each key in: savedState ] ]
+]
+
 { #category : 'restoring' }
 MCPLostClassChange >> restoreDepthAmong: classChangesByName [
 	"A superclass defined among the changes installs before its subclasses. A removal goes the other way: the deepest class first, as the image has it."
@@ -155,6 +216,7 @@ MCPLostClassChange >> restoreIfImpossible: aBlock [
 				(self superclassIsInImage or: [ targetState isTrait ]) ifFalse: [
 						^ aBlock value:
 							  (String streamContents: [ :stream | stream << 'Its superclass ' << targetState superclassName << ' is not in the image.' ]) ].
+				self renameFormerBearer.
 				self addition applyCodeChange ]
 ]
 
@@ -165,6 +227,29 @@ MCPLostClassChange >> restorePhase [
 	^ targetState isTrait
 		  ifTrue: [ 1 ]
 		  ifFalse: [ 2 ]
+]
+
+{ #category : 'private - renaming' }
+MCPLostClassChange >> source: aString renaming: aClassName to: anotherClassName [
+	"Read as code, so that a slot, a shared variable or a package of that name keeps it."
+
+	| next starts |
+	(aString includesSubstring: aClassName) ifFalse: [ ^ aString ].
+	starts := (OCParser parseExpression: aString onError: [ :message :errorPosition | ^ aString ]) allChildren
+		          select: [ :each | each isVariable and: [ each name = aClassName ] ]
+		          thenCollect: [ :each | each start ].
+	next := 1.
+	^ String streamContents: [ :stream |
+			  starts asSet sorted do: [ :start |
+					  stream << (aString copyFrom: next to: start - 1) << anotherClassName.
+					  next := start + aClassName size ].
+			  stream << (aString copyFrom: next to: aString size) ]
+]
+
+{ #category : 'private - renaming' }
+MCPLostClassChange >> sourceAfterRenamings: aDefinition [
+
+	^ renamings inject: aDefinition definition into: [ :source :each | self source: source renaming: each key to: each value ]
 ]
 
 { #category : 'testing' }

@@ -23,7 +23,8 @@ Class {
 		'savedClassNames',
 		'changedInSessionInProgress',
 		'loadsInProgress',
-		'justAdded'
+		'justAdded',
+		'renamings'
 	],
 	#category : 'MCP-IDE-Queries',
 	#package : 'MCP-IDE',
@@ -64,6 +65,14 @@ MCPLostChangeQuery >> changesNeedingALoadAmong: someLostChanges [
 				  (broughtNames includes: each neededClassName) not and: [ (changedInSessionInProgress includes: each neededClassName) not ] ] ]
 ]
 
+{ #category : 'private - recording' }
+MCPLostChangeQuery >> classChangeNamed: aClassName saved: aClassDefinition [
+
+	^ (MCPLostClassChange className: aClassName saved: aClassDefinition)
+		  renamings: renamings;
+		  yourself
+]
+
 { #category : 'accessing' }
 MCPLostChangeQuery >> directory [
 
@@ -100,6 +109,7 @@ MCPLostChangeQuery >> initialize [
 	classChanges := Dictionary new.
 	commentChanges := Dictionary new.
 	savedClassNames := Dictionary new.
+	renamings := OrderedCollection new.
 	changedInSessionInProgress := Set new.
 	loadsInProgress := Set new.
 	position := 0.
@@ -141,6 +151,25 @@ MCPLostChangeQuery >> noteEntryOfSessionInProgress: anEntry [
 
 	(self isLoad: anEntry orMadeByOneOf: loadsInProgress) ifTrue: [ ^ self ].
 	self elementNameOf: anEntry content ifPresent: [ :name | self noteChangeInSessionInProgressTo: name ]
+]
+
+{ #category : 'private - recording' }
+MCPLostChangeQuery >> noteRenamed: aClass to: aClassName [
+
+	self changes do: [ :each |
+			each affectedClassName = aClassName ifTrue: [ each savedClass: aClass ].
+			each affectedClassName = aClass name asString ifTrue: [ each takesNameOf: aClass renamedTo: aClassName ] ]
+]
+
+{ #category : 'private - recording' }
+MCPLostChangeQuery >> noteRenamedClasses [
+	"A class the lost sessions renamed is in the image under its saved name, unless its renaming was restored, or the session in progress made another one of that name."
+
+	savedClassNames keysAndValuesDo: [ :newName :savedName |
+			(savedName isNil or: [
+					 savedName = newName or: [
+						 (self class environment includesKey: newName asSymbol) or: [ changedInSessionInProgress includes: savedName ] ] ])
+				ifFalse: [ self class environment at: savedName asSymbol ifPresent: [ :class | self noteRenamed: class to: newName ] ] ]
 ]
 
 { #category : 'private - recording' }
@@ -204,7 +233,7 @@ MCPLostChangeQuery >> recordDefinitionChange: aChange from: aClassDefinition to:
 
 	(classChanges
 		 at: aChange behaviorAffectedName asString
-		 ifAbsentPut: [ MCPLostClassChange className: aChange behaviorAffectedName saved: aClassDefinition ])
+		 ifAbsentPut: [ self classChangeNamed: aChange behaviorAffectedName saved: aClassDefinition ])
 		becomes: anotherClassDefinition at: position;
 		packageName: (self packageNameOf: aChange)
 ]
@@ -231,7 +260,7 @@ MCPLostChangeQuery >> recordRemoval: aChange of: aClassDefinition [
 	"A class removed takes its methods and comment with it, so the changes made to them before are moot. Epicea records a removed class once Pharo has renamed it obsolete, and patches its definition back, which before Pharo 12 does not read as the class did: when the removal is the first change read, the definition at the save is not known."
 
 	(classChanges at: aChange behaviorAffectedName asString ifAbsentPut: [
-				 (MCPLostClassChange className: aChange behaviorAffectedName saved: aClassDefinition)
+				 (self classChangeNamed: aChange behaviorAffectedName saved: aClassDefinition)
 					 savedStateIsUnknown;
 					 yourself ])
 		becomes: nil at: position;
@@ -244,7 +273,7 @@ MCPLostChangeQuery >> recordRepackaging: aChange [
 	"A move records the whole definition after it, so restoring it restores what earlier changes to the definition made too. It does not record the definition before it."
 
 	(classChanges at: aChange behaviorAffectedName asString ifAbsentPut: [
-				 (MCPLostClassChange className: aChange behaviorAffectedName saved: nil)
+				 (self classChangeNamed: aChange behaviorAffectedName saved: nil)
 					 savedStateIsUnknown;
 					 yourself ])
 		becomes: aChange behaviorAffected at: position;
@@ -258,6 +287,16 @@ MCPLostChangeQuery >> rename: aLostChange in: changesByElement to: aClassName [
 		renameClassTo: aClassName;
 		savedClassName: (self savedNameOf: aClassName).
 	changesByElement at: aLostChange element put: aLostChange
+]
+
+{ #category : 'private - recording' }
+MCPLostChangeQuery >> renameMembersOf: aClassName to: anotherClassName [
+
+	(commentChanges removeKey: aClassName ifAbsent: [ nil ]) ifNotNil: [ :comment |
+		self rename: comment in: commentChanges to: anotherClassName ].
+	methodChanges associations select: [ :each | each value isOfClassNamed: aClassName ] thenDo: [ :each |
+			methodChanges removeKey: each key.
+			self rename: each value in: methodChanges to: anotherClassName ]
 ]
 
 { #category : 'accessing' }
@@ -322,7 +361,8 @@ MCPLostChangeQuery >> setLog: anEpLog file: aFileReference [
 	changedInSession := Set new.
 	savePoint := self savePointOf: anEpLog notingChangesIn: changedInSession.
 	self changes.
-	changedInSession do: [ :each | self noteChangeInSessionInProgressTo: each ]
+	changedInSession do: [ :each | self noteChangeInSessionInProgressTo: each ].
+	self noteRenamedClasses
 ]
 
 { #category : 'private - reading' }
@@ -361,13 +401,13 @@ MCPLostChangeQuery >> visitBehaviorCommentChange: aChange [
 
 { #category : 'visitor' }
 MCPLostChangeQuery >> visitBehaviorNameChange: aChange [
-	"The class goes on under its new name with the changes made to it before, and the image may still have it under the old one."
+	"The class goes on under its new name with the changes made to it before, and the image may still have it under the old one. The definitions recorded so far that name it follow: Epicea logs nothing for its subclasses."
 
 	| change newName oldName savedName |
 	oldName := aChange oldName asString.
 	newName := aChange newName asString.
 	change := classChanges removeKey: oldName ifAbsent: [
-			          (MCPLostClassChange className: oldName saved: nil)
+			          (self classChangeNamed: oldName saved: nil)
 				          savedStateIsUnknown;
 				          yourself ].
 	savedName := savedClassNames removeKey: oldName ifAbsent: [ change isAddition ifFalse: [ oldName ] ].
@@ -376,11 +416,10 @@ MCPLostChangeQuery >> visitBehaviorNameChange: aChange [
 		becomes: aChange behaviorAffected at: position;
 		packageName: (self packageNameOf: aChange).
 	self rename: change in: classChanges to: newName.
+	self renameMembersOf: oldName to: newName.
 
-	(commentChanges removeKey: oldName ifAbsent: [ nil ]) ifNotNil: [ :comment | self rename: comment in: commentChanges to: newName ].
-	methodChanges associations select: [ :each | each value isOfClassNamed: oldName ] thenDo: [ :each |
-			methodChanges removeKey: each key.
-			self rename: each value in: methodChanges to: newName ]
+	renamings add: oldName -> newName.
+	classChanges do: [ :each | each referToClassNamed: newName insteadOf: oldName ]
 ]
 
 { #category : 'visitor' }
@@ -402,9 +441,11 @@ MCPLostChangeQuery >> visitClassModification: aChange [
 	"Pharo 13 builds a class again to change its slots, and logs the class it built as added just before it logs the change: a class seen first then was there at the save."
 
 	justAdded = (position - 1) ifTrue: [
-			classChanges
-				at: aChange behaviorAffectedName asString
-				ifPresent: [ :change | (change hasTarget: aChange newClass) ifTrue: [ change savedState: aChange oldClass ] ] ].
+			classChanges at: aChange behaviorAffectedName asString ifPresent: [ :change |
+					(change hasTarget: aChange newClass) ifTrue: [
+							change
+								savedState: aChange oldClass;
+								renamings: renamings ] ] ].
 	self recordDefinitionChange: aChange from: aChange oldClass to: aChange newClass
 ]
 
