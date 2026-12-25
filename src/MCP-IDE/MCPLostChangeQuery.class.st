@@ -25,7 +25,8 @@ Class {
 		'justAdded',
 		'renamings',
 		'renamedClasses',
-		'displacedRemovals'
+		'displacedRemovals',
+		'justAddedAt'
 	],
 	#category : 'MCP-IDE-Queries',
 	#package : 'MCP-IDE',
@@ -132,6 +133,7 @@ MCPLostChangeQuery >> initialize [
 	displacedRemovals := OrderedCollection new.
 	renamedClasses := MCPLostRenamedClasses new.
 	renamings := OrderedCollection new.
+	justAdded := Set new.
 	changedInSessionInProgress := Set new.
 	loadsInProgress := Set new.
 	position := 0.
@@ -253,6 +255,22 @@ MCPLostChangeQuery >> readSavedSession [
 	self savePoint isNull ifTrue: [ ^ self ].
 	file := OmFileStore fileReferenceForStoreNamed: self savePoint globalName inDirectory: self directory.
 	(file exists and: [ file ~= currentFile ]) ifTrue: [ self readEntriesOf: file after: self savePoint localName asInteger ]
+]
+
+{ #category : 'private - recording' }
+MCPLostChangeQuery >> recordClassesBuiltAgainFor: aClassModification [
+	"Pharo 13 builds a class and its subclasses again to change its slots, and logs each one it built as added just before it logs the change: a class seen first then was there at the save. The change says what the class was. It does not for a subclass, which the image has below the class."
+
+	| name |
+	name := aClassModification behaviorAffectedName asString.
+	justAdded do: [ :each |
+			| change |
+			change := classChanges at: each.
+			(each = name and: [ change hasTarget: aClassModification newClass ]) ifTrue: [
+					change
+						savedState: aClassModification oldClass;
+						renamings: renamings ].
+			(renamedClasses imageHasClassNamed: each below: name) ifTrue: [ change savedStateIsUnknown ] ]
 ]
 
 { #category : 'private - recording' }
@@ -451,21 +469,22 @@ MCPLostChangeQuery >> visitBehaviorRepackagedChange: aChange [
 
 { #category : 'visitor' }
 MCPLostChangeQuery >> visitClassAddition: aChange [
+	"justAdded keeps the names of the additions that follow one another, each the first change to its class."
 
-	justAdded := (classChanges includesKey: aChange behaviorAffectedName asString) ifFalse: [ position ].
+	| name |
+	name := aChange behaviorAffectedName asString.
+	justAddedAt = (position - 1) ifFalse: [ justAdded removeAll ].
+	(classChanges includesKey: name)
+		ifTrue: [ justAdded remove: name ifAbsent: [ ] ]
+		ifFalse: [ justAdded add: name ].
+	justAddedAt := position.
 	self recordDefinitionChange: aChange from: nil to: aChange classAdded
 ]
 
 { #category : 'visitor' }
 MCPLostChangeQuery >> visitClassModification: aChange [
-	"Pharo 13 builds a class again to change its slots, and logs the class it built as added just before it logs the change: a class seen first then was there at the save."
 
-	justAdded = (position - 1) ifTrue: [
-			classChanges at: aChange behaviorAffectedName asString ifPresent: [ :change |
-					(change hasTarget: aChange newClass) ifTrue: [
-							change
-								savedState: aChange oldClass;
-								renamings: renamings ] ] ].
+	justAddedAt = (position - 1) ifTrue: [ self recordClassesBuiltAgainFor: aChange ].
 	self recordDefinitionChange: aChange from: aChange oldClass to: aChange newClass
 ]
 

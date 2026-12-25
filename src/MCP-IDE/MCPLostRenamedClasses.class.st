@@ -18,7 +18,8 @@ Class {
 	#instVars : [
 		'renamedClasses',
 		'takenNames',
-		'lastDefinitionAdded'
+		'freedNames',
+		'justTakenNames'
 	],
 	#category : 'MCP-IDE-Queries',
 	#package : 'MCP-IDE',
@@ -107,12 +108,24 @@ MCPLostRenamedClasses >> imageClassSavedAs: aClassName [
 	^ nil
 ]
 
+{ #category : 'testing' }
+MCPLostRenamedClasses >> imageHasClassNamed: aClassName below: anotherClassName [
+	"Whether the image has both classes from the save, the first one below the other, by the names the lost sessions gave them so far."
+
+	| class superclass |
+	class := (self savedClassNamed: aClassName) ifNil: [ ^ false ].
+	superclass := (self savedClassNamed: anotherClassName) ifNil: [ ^ false ].
+	^ class inheritsFrom: superclass
+]
+
 { #category : 'initialization' }
 MCPLostRenamedClasses >> initialize [
 
 	super initialize.
 	renamedClasses := OrderedCollection new.
-	takenNames := Set new
+	takenNames := Set new.
+	freedNames := Set new.
+	justTakenNames := Set new
 ]
 
 { #category : 'testing' }
@@ -139,20 +152,30 @@ MCPLostRenamedClasses >> restoreName: aClassName [
 		ifFalse: [ self freeName: aClassName ]
 ]
 
+{ #category : 'accessing' }
+MCPLostRenamedClasses >> savedClassNamed: aClassName [
+	"The class the image had at the save, and that the lost sessions, as read so far, left with that name. Nil when it has none."
+
+	^ (self named: aClassName) ifNil: [ self imageClassSavedAs: aClassName ] ifNotNil: [ :renamedClass | renamedClass savedClass ]
+]
+
 { #category : 'private - recording' }
 MCPLostRenamedClasses >> takeNameOf: aClassDefinition [
-	"The session in progress made a class of its own under that name."
+	"The session in progress made a class of its own under that name. When it had not freed the name before, the class may be one that Pharo 13 built again, as visitClassModification: tells."
 
 	| name |
 	name := aClassDefinition name asString.
-	lastDefinitionAdded := (takenNames includes: name) ifFalse: [ aClassDefinition ].
+	((takenNames includes: name) or: [ freedNames includes: name ])
+		ifTrue: [ justTakenNames remove: name ifAbsent: [ ] ]
+		ifFalse: [ justTakenNames add: name ].
 	takenNames add: name
 ]
 
 { #category : 'visitor' }
 MCPLostRenamedClasses >> visitBehaviorNameChange: aChange [
 
-	lastDefinitionAdded := nil.
+	justTakenNames removeAll.
+	freedNames add: aChange oldName asString.
 	takenNames add: aChange newName asString
 ]
 
@@ -164,28 +187,41 @@ MCPLostRenamedClasses >> visitClassAddition: aChange [
 
 { #category : 'visitor' }
 MCPLostRenamedClasses >> visitClassModification: aChange [
-	"Pharo 13 builds a class again to change its slots, and logs the class it built as added just before it logs the change: that class keeps its name, and takes none."
+	"Pharo 13 builds a class and its subclasses again to change its slots, and logs each one it built as added just before it logs the change: those keep their names, and take none."
 
-	| definition |
-	definition := aChange newClass.
-	(lastDefinitionAdded isNotNil and: [
-			 lastDefinitionAdded definition = definition definition and: [
-				 lastDefinitionAdded classSide definition = definition classSide definition ] ]) ifTrue: [
-		takenNames remove: definition name asString ifAbsent: [ ] ].
-	lastDefinitionAdded := nil
+	self class environment at: aChange newClass name asSymbol ifPresent: [ :changedClass |
+			justTakenNames do: [ :each |
+					self class environment
+						at: each asSymbol
+						ifPresent: [ :class | (class includesBehavior: changedClass) ifTrue: [ takenNames remove: each ] ] ] ].
+	justTakenNames removeAll
+]
+
+{ #category : 'visitor' }
+MCPLostRenamedClasses >> visitClassRemoval: aChange [
+
+	justTakenNames removeAll.
+	freedNames add: aChange classRemoved name asString
 ]
 
 { #category : 'visitor' }
 MCPLostRenamedClasses >> visitCodeChange: aChange [
 	"Any other change gives no name to a class."
 
-	lastDefinitionAdded := nil
+	justTakenNames removeAll
 ]
 
 { #category : 'visitor' }
 MCPLostRenamedClasses >> visitTraitAddition: aChange [
 
 	self takeNameOf: aChange traitAdded
+]
+
+{ #category : 'visitor' }
+MCPLostRenamedClasses >> visitTraitRemoval: aChange [
+
+	justTakenNames removeAll.
+	freedNames add: aChange traitRemoved name asString
 ]
 
 { #category : 'accessing' }

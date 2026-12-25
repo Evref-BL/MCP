@@ -14,6 +14,14 @@ Class {
 }
 
 { #category : 'private - classes' }
+MCPToolLostChangesTest >> addSlot: aSlotName toClassNamed: aClassName [
+
+	self callToolNamed: 'class_update' withArguments: {
+			(#name -> aClassName).
+			(#slots -> { (#add -> { aSlotName }) } asDictionary) } asDictionary
+]
+
+{ #category : 'private - classes' }
 MCPToolLostChangesTest >> addedClassName [
 	"A class a lost session added."
 
@@ -197,6 +205,20 @@ MCPToolLostChangesTest >> savedClassNamed: aClassName [
 		         slots: #(  )
 		         classSlots: #(  ).
 	self withoutEpiceaDuring: [ class compile: 'value ^ 0' classified: 'accessing' ].
+	^ class
+]
+
+{ #category : 'private - classes' }
+MCPToolLostChangesTest >> savedSubclass [
+	"A subclass the saved class had at the save, with a method of its own, created without logging it."
+
+	| class |
+	class := self
+		         createClassNamed: self subclassName
+		         superclassName: self savedClassName
+		         slots: #(  )
+		         classSlots: #(  ).
+	self withoutEpiceaDuring: [ class compile: 'other ^ 0' classified: 'accessing' ].
 	^ class
 ]
 
@@ -778,6 +800,27 @@ MCPToolLostChangesTest >> testRestoresARenamedClassWithTheChangesMadeBeforeAndAf
 ]
 
 { #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresARenamedSubclassOnceTheImageChangedItsSuperclass [
+	"Pharo 13 logs the subclass as added when it changes the slots of its superclass. It is still the class to rename."
+
+	| class data |
+	self savedClass.
+	class := self savedSubclass.
+	self inSessionNamed: 'lost' do: [ class rename: self renamedClassName ].
+	self removeFixtureClasses.
+	self savedClass.
+	class := self savedSubclass.
+	self addSlot: 'more' toClassNamed: self savedClassName.
+
+	data := self dataFrom: (self restore: { (#force -> true) }).
+
+	self assertEmpty: (data at: #notRestored).
+	self assert: (self classNamed: self renamedClassName) identicalTo: class.
+	self assertCollection: class localSelectors hasSameElements: #( other ).
+	self assertNothingIsLost
+]
+
+{ #category : 'tests' }
 MCPToolLostChangesTest >> testRestoresARenamingOfAClassTheImageChangedOnlyWhenForced [
 	"The image changed the class under its name at the save. It is still the class to rename, not the new one of that name."
 
@@ -788,9 +831,7 @@ MCPToolLostChangesTest >> testRestoresARenamingOfAClassTheImageChangedOnlyWhenFo
 			self createLoggedClassNamed: self savedClassName ].
 	self removeFixtureClasses.
 	class := self savedClass.
-	self callToolNamed: 'class_update' withArguments: {
-			(#name -> self savedClassName).
-			(#slots -> { (#add -> #( more )) } asDictionary) } asDictionary.
+	self addSlot: 'more' toClassNamed: self savedClassName.
 
 	self assert: ((self errorFrom: (self restore: #(  ))) at: #errorCode) equals: 'LostChangesNotRestored'.
 	self assert: (self classNamed: self savedClassName) identicalTo: class.
@@ -871,6 +912,30 @@ MCPToolLostChangesTest >> testRestoresASlotAddedToASavedClass [
 		equals: { (self savedClassName -> 'class modified') }.
 	class := self classNamed: self savedClassName.
 	self assert: class slotNames equals: #( #rescued )
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresASubclassChangedAfterItsSuperclass [
+	"Pharo 13 logs the subclass as added when it changes the slots of its superclass. The image had it at the save."
+
+	| class data |
+	self savedClass.
+	class := self savedSubclass.
+	self inSessionNamed: 'lost' do: [
+			self addSlot: 'more' toClassNamed: self savedClassName.
+			self addSlot: 'own' toClassNamed: self subclassName.
+			class rename: self renamedClassName ].
+	self removeFixtureClasses.
+	self savedClass.
+	class := self savedSubclass.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assert: (self classNamed: self renamedClassName) identicalTo: class.
+	self assertCollection: class localSelectors hasSameElements: #( other ).
+	self assert: (class allSlots collect: [ :each | each name ] as: Array) equals: #( more own ).
+	self assertNothingIsLost
 ]
 
 { #category : 'tests' }
@@ -1025,9 +1090,7 @@ MCPToolLostChangesTest >> testRestoringOneOfTwoClassesThatMovedLeavesNoConflict 
 	class := self savedClass.
 	other := self otherSavedClass.
 	self inSessionNamed: 'lost' do: [
-			self callToolNamed: 'class_update' withArguments: {
-					(#name -> self savedClassName).
-					(#slots -> { (#add -> #( more )) } asDictionary) } asDictionary.
+			self addSlot: 'more' toClassNamed: self savedClassName.
 			class rename: self renamedClassName.
 			other rename: self savedClassName ].
 	self removeFixtureClasses.
