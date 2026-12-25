@@ -758,6 +758,28 @@ MCPToolLostChangesTest >> testRestoresAClassThatTookTheNameOfARenamedOne [
 ]
 
 { #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresANewClassChangedAsSoonAsItWasMade [
+	"Pharo 13 logs the class as added a second time before the change of its superclass. The image did not have it at the save."
+
+	| class data |
+	self savedClass.
+	self inSessionNamed: 'lost' do: [
+			self createLoggedClassNamed: self addedClassName superclassName: self savedClassName slots: #(  ).
+			self setSuperclassOf: self addedClassName to: 'Object'.
+			self addSlot: 'own' toClassNamed: self addedClassName ].
+	self removeFixtureClasses.
+	self savedClass.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	class := self classNamed: self addedClassName.
+	self assert: class superclass identicalTo: Object.
+	self assert: class slotNames equals: #( own ).
+	self assertNothingIsLost
+]
+
+{ #category : 'tests' }
 MCPToolLostChangesTest >> testRestoresARemoval [
 
 	| class data result |
@@ -920,6 +942,60 @@ MCPToolLostChangesTest >> testRestoresASlotAddedToASavedClass [
 		equals: { (self savedClassName -> 'class modified') }.
 	class := self classNamed: self savedClassName.
 	self assert: class slotNames equals: #( #rescued )
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresASubclassALaterSessionLeftAsItWas [
+	"Pharo 13 logs the subclass as added when it changes the slots of its superclass, which changes nothing of what the earlier session made of the subclass."
+
+	| class data subclass |
+	self savedClass.
+	self savedSubclass.
+	self inSessionNamed: 'first' do: [ self addSlot: 'own' toClassNamed: self subclassName ].
+	self removeFixtureClasses.
+	self savedClass.
+	self savedSubclass.
+	self inSessionNamed: 'second' do: [ self addSlot: 'more' toClassNamed: self savedClassName ].
+	self removeFixtureClasses.
+	class := self savedClass.
+	subclass := self savedSubclass.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assertCollection: class slotNames hasSameElements: #( more ).
+	self assertCollection: subclass slotNames hasSameElements: #( own ).
+	self assert: ((self summaryFrom: self list) beginsWith: 'Nothing is lost')
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresASubclassALaterSessionMovedWithItsSuperclass [
+	"Pharo 13 logs the subclass as added when it changes a class that the later session put above it, and the image has that class elsewhere."
+
+	| other subclass data |
+	self savedClass.
+	self savedSubclass.
+	self otherSavedClass.
+	self inSessionNamed: 'first' do: [ self addSlot: 'own' toClassNamed: self subclassName ].
+	self removeFixtureClasses.
+	self savedClass.
+	self savedSubclass.
+	self otherSavedClass.
+	self inSessionNamed: 'second' do: [
+			self setSuperclassOf: self savedClassName to: self otherSavedClassName.
+			self addSlot: 'more' toClassNamed: self otherSavedClassName ].
+	self removeFixtureClasses.
+	self savedClass.
+	subclass := self savedSubclass.
+	other := self otherSavedClass.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assert: subclass superclass superclass identicalTo: other.
+	self assertCollection: other slotNames hasSameElements: #( more ).
+	self assertCollection: subclass slotNames hasSameElements: #( own ).
+	self assert: ((self summaryFrom: self list) beginsWith: 'Nothing is lost')
 ]
 
 { #category : 'tests' }
@@ -1167,6 +1243,64 @@ MCPToolLostChangesTest >> testRestoresWhatALaterSessionMadeOfAClassAnEarlierOneR
 	self assertCollection: class class localSelectors hasSameElements: #( second ).
 	self assert: class comment equals: 'Second.'.
 	self assert: class slotNames asArray equals: #( more ).
+	self assert: ((self summaryFrom: self list) beginsWith: 'Nothing is lost')
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresWhatALaterSessionMadeOfAClassThatExchangedItsName [
+	"The class exchanged its name with its subclass in the earlier session."
+
+	| class data subclass |
+	class := self savedClass.
+	subclass := self savedSubclass.
+	self inSessionNamed: 'first' do: [
+			class rename: self renamedClassName.
+			subclass rename: self savedClassName.
+			class rename: self subclassName ].
+	self removeFixtureClasses.
+	self savedClass.
+	self savedSubclass.
+	self inSessionNamed: 'second' do: [ self addSlot: 'more' toClassNamed: self savedClassName ].
+	self removeFixtureClasses.
+	class := self savedClass.
+	subclass := self savedSubclass.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assert: (self classNamed: self subclassName) identicalTo: class.
+	self assert: (self classNamed: self savedClassName) identicalTo: subclass.
+	self assert: subclass superclass identicalTo: class.
+	self assertCollection: class slotNames hasSameElements: #( more ).
+	self assertEmpty: subclass slotNames.
+	self assert: ((self summaryFrom: self list) beginsWith: 'Nothing is lost')
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresWhatALaterSessionMadeOfAClassThatTookAName [
+	"The earlier session gave the class the saved name of another one, which the later session still knew by that name."
+
+	| class data other |
+	class := self savedClass.
+	other := self otherSavedClass.
+	self inSessionNamed: 'first' do: [
+			class rename: self renamedClassName.
+			other rename: self savedClassName ].
+	self removeFixtureClasses.
+	self savedClass.
+	self otherSavedClass.
+	self inSessionNamed: 'second' do: [ self addSlot: 'more' toClassNamed: self otherSavedClassName ].
+	self removeFixtureClasses.
+	class := self savedClass.
+	other := self otherSavedClass.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assert: (self classNamed: self renamedClassName) identicalTo: class.
+	self assert: (self classNamed: self savedClassName) identicalTo: other.
+	self assertEmpty: class slotNames.
+	self assertCollection: other slotNames hasSameElements: #( more ).
 	self assert: ((self summaryFrom: self list) beginsWith: 'Nothing is lost')
 ]
 

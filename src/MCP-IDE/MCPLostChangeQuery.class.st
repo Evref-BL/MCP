@@ -147,7 +147,7 @@ MCPLostChangeQuery >> initialize [
 	renamedClasses := MCPLostRenamedClasses new.
 	renamings := OrderedCollection new.
 	renamingsInSession := OrderedCollection new.
-	justAdded := Set new.
+	justAdded := Dictionary new.
 	changedInSessionInProgress := Set new.
 	loadsInProgress := Set new.
 	position := 0.
@@ -167,7 +167,7 @@ MCPLostChangeQuery >> isLoad: anEntry orMadeByOneOf: someLoadReferences [
 
 { #category : 'private - recording' }
 MCPLostChangeQuery >> lastNamesIn: aClassDefinition [
-	"aClassDefinition, naming the classes by the last names the lost sessions gave them."
+	"aClassDefinition, naming the classes by the last names the lost sessions gave them. It is changed in place, and with it what its change answers to behaviorNameOf:, so that is asked first."
 
 	renamedClasses hasNamesOfEarlierSessions ifTrue: [
 		MCPLostClassChange giveNamesTo: aClassDefinition from: [ :name | renamedClasses lastNameOf: name ] ].
@@ -283,28 +283,30 @@ MCPLostChangeQuery >> readSavedSession [
 ]
 
 { #category : 'private - recording' }
-MCPLostChangeQuery >> recordClassesBuiltAgainFor: aClassModification [
-	"Pharo 13 builds a class and its subclasses again to change its slots, and logs each one it built as added just before it logs the change: a class seen first then was there at the save. The change says what the class was. It does not for a subclass, which the image has below the class."
+MCPLostChangeQuery >> recordClassesBuiltAgainFor: aClassName from: aClassDefinition to: anotherClassDefinition [
+	"Pharo 13 builds a class and its subclasses again to change its definition, and logs each one it built as added just before it logs the change: a class seen first then was there at the save. The change says what the class was. It does not for a subclass, which these additions put below the class. Nothing changed the subclass, so what was made of it before stands."
 
-	| name |
-	name := self behaviorNameOf: aClassModification.
-	justAdded do: [ :each |
-			| change |
-			change := classChanges at: each.
-			(each = name and: [ change hasTarget: aClassModification newClass ]) ifTrue: [
-					change
-						savedState: aClassModification oldClass;
-						renamings: renamings inSession: renamingsInSession ].
-			(renamedClasses imageHasClassNamed: each below: name) ifTrue: [ change savedStateIsUnknown ] ]
+	| additions change |
+	additions := Dictionary new.
+	justAdded keysDo: [ :each | additions at: each put: (classChanges at: each) ].
+	change := additions at: aClassName ifAbsent: [ ^ self ].
+	(change hasTarget: anotherClassDefinition) ifFalse: [ ^ self ].
+	(justAdded at: aClassName) ifNil: [
+			change
+				savedState: aClassDefinition;
+				renamings: renamings inSession: renamingsInSession ].
+	additions keysAndValuesDo: [ :each :addition |
+			((addition superclassChangesAmong: additions) includes: change) ifTrue: [
+					(justAdded at: each)
+						ifNil: [ addition savedStateIsUnknown ]
+						ifNotNil: [ :previousChange | classChanges at: each put: previousChange ] ] ]
 ]
 
 { #category : 'private - recording' }
-MCPLostChangeQuery >> recordDefinitionChange: aChange from: aClassDefinition to: anotherClassDefinition [
-	"aClassDefinition is the class before aChange, nil where it did not exist, anotherClassDefinition after it. Only the first change to the class says what it was at the save."
+MCPLostChangeQuery >> recordDefinitionOf: aClassName from: aClassDefinition to: anotherClassDefinition by: aChange [
+	"aClassDefinition is the class before aChange, nil where it did not exist, anotherClassDefinition after it, by the last names of the classes. Only the first change to the class says what it was at the save."
 
-	| name |
-	name := self behaviorNameOf: aChange.
-	(classChanges at: name ifAbsentPut: [ self classChangeNamed: name saved: aClassDefinition ])
+	(classChanges at: aClassName ifAbsentPut: [ self classChangeNamed: aClassName saved: aClassDefinition ])
 		becomes: anotherClassDefinition at: position;
 		packageName: (self packageNameOf: aChange)
 ]
@@ -498,25 +500,32 @@ MCPLostChangeQuery >> visitBehaviorRepackagedChange: aChange [
 
 { #category : 'visitor' }
 MCPLostChangeQuery >> visitClassAddition: aChange [
-	"justAdded keeps the names of the additions that follow one another, each the first change to its class."
+	"justAdded keeps the names of the additions that follow one another, each with the change the class had before its last one, nil when there was none. A new class that Pharo 13 builds again at once is added twice."
 
 	| name |
 	name := self behaviorNameOf: aChange.
-	justAddedAt = (position - 1) ifFalse: [ justAdded removeAll ].
-	(classChanges includesKey: name)
-		ifTrue: [ justAdded remove: name ifAbsent: [ ] ]
-		ifFalse: [ justAdded add: name ].
+	justAddedAt = (position - 1) ifFalse: [ justAdded := Dictionary new ].
+	justAdded at: name put: (classChanges at: name ifAbsent: [ nil ]) copy.
 	justAddedAt := position.
-	self recordDefinitionChange: aChange from: nil to: (self lastNamesIn: aChange classAdded)
+	self
+		recordDefinitionOf: name
+		from: nil
+		to: (self lastNamesIn: aChange classAdded)
+		by: aChange
 ]
 
 { #category : 'visitor' }
 MCPLostChangeQuery >> visitClassModification: aChange [
 
-	| definition |
+	| definition name |
+	name := self behaviorNameOf: aChange.
 	definition := self lastNamesIn: aChange newClass.
-	justAddedAt = (position - 1) ifTrue: [ self recordClassesBuiltAgainFor: aChange ].
-	self recordDefinitionChange: aChange from: aChange oldClass to: definition
+	justAddedAt = (position - 1) ifTrue: [ self recordClassesBuiltAgainFor: name from: aChange oldClass to: definition ].
+	self
+		recordDefinitionOf: name
+		from: aChange oldClass
+		to: definition
+		by: aChange
 ]
 
 { #category : 'visitor' }
@@ -553,13 +562,25 @@ MCPLostChangeQuery >> visitMethodRemoval: aChange [
 { #category : 'visitor' }
 MCPLostChangeQuery >> visitTraitAddition: aChange [
 
-	self recordDefinitionChange: aChange from: nil to: (self lastNamesIn: aChange traitAdded)
+	| name |
+	name := self behaviorNameOf: aChange.
+	self
+		recordDefinitionOf: name
+		from: nil
+		to: (self lastNamesIn: aChange traitAdded)
+		by: aChange
 ]
 
 { #category : 'visitor' }
 MCPLostChangeQuery >> visitTraitModification: aChange [
 
-	self recordDefinitionChange: aChange from: aChange oldTrait to: (self lastNamesIn: aChange newTrait)
+	| name |
+	name := self behaviorNameOf: aChange.
+	self
+		recordDefinitionOf: name
+		from: aChange oldTrait
+		to: (self lastNamesIn: aChange newTrait)
+		by: aChange
 ]
 
 { #category : 'visitor' }

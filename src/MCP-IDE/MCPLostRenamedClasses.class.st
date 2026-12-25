@@ -113,16 +113,6 @@ MCPLostRenamedClasses >> imageClassSavedAs: aClassName [
 	^ nil
 ]
 
-{ #category : 'testing' }
-MCPLostRenamedClasses >> imageHasClassNamed: aClassName below: anotherClassName [
-	"Whether the image has both classes from the save, the first one below the other, by the names the lost sessions gave them so far."
-
-	| class superclass |
-	class := (self savedClassNamed: aClassName) ifNil: [ ^ false ].
-	superclass := (self savedClassNamed: anotherClassName) ifNil: [ ^ false ].
-	^ class inheritsFrom: superclass
-]
-
 { #category : 'initialization' }
 MCPLostRenamedClasses >> initialize [
 
@@ -175,13 +165,6 @@ MCPLostRenamedClasses >> restoreName: aClassName [
 	(renamedClass isNotNil and: [ renamedClass imageClass isNotNil ])
 		ifTrue: [ renamedClass restoreNameOf: renamedClass imageClass ]
 		ifFalse: [ self freeName: aClassName ]
-]
-
-{ #category : 'accessing' }
-MCPLostRenamedClasses >> savedClassNamed: aClassName [
-	"The class the image had at the save, and that the lost sessions, as read so far, left with that name. Nil when it has none."
-
-	^ (self named: aClassName) ifNil: [ self imageClassSavedAs: aClassName ] ifNotNil: [ :renamedClass | renamedClass savedClass ]
 ]
 
 { #category : 'reading' }
