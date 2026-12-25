@@ -98,10 +98,8 @@ MCPLostRenamedClasses >> hasTaken: aClassName [
 MCPLostRenamedClasses >> imageClassNamed: aClassName [
 	"The class of the image that a lost change means by aClassName, nil when the image lacks it. A class the lost sessions renamed keeps its saved name until its renaming is restored, and is not the one meant by that name."
 
-	self class environment
-		at: aClassName asSymbol
-		ifPresent: [ :class | (renamedClasses anySatisfy: [ :each | each leavesNameOf: class ]) ifFalse: [ ^ class ] ].
-	^ nil
+	(self isLeavingName: aClassName) ifTrue: [ ^ nil ].
+	^ self class environment at: aClassName asSymbol ifAbsent: [ nil ]
 ]
 
 { #category : 'accessing' }
@@ -139,6 +137,16 @@ MCPLostRenamedClasses >> initialize [
 MCPLostRenamedClasses >> isEmpty [
 
 	^ renamedClasses isEmpty
+]
+
+{ #category : 'testing' }
+MCPLostRenamedClasses >> isLeavingName: aClassName [
+	"Whether the image has under that name a class that the lost sessions renamed, and whose renaming is not restored."
+
+	self class environment
+		at: aClassName asSymbol
+		ifPresent: [ :class | ^ renamedClasses anySatisfy: [ :each | each leavesNameOf: class ] ].
+	^ false
 ]
 
 { #category : 'reading' }

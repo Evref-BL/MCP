@@ -998,6 +998,31 @@ MCPToolLostChangesTest >> testRestoresASubclassUnderTheNewNameOfItsSuperclass [
 ]
 
 { #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresASuperclassThatTookTheNameOfTheOneBefore [
+	"The definition reads as the one the image has, and names another class."
+
+	| data other subclass |
+	self savedClass.
+	self savedSubclass.
+	self otherSavedClass.
+	self inSessionNamed: 'lost' do: [
+			(self classNamed: self savedClassName) rename: self renamedClassName.
+			(self classNamed: self otherSavedClassName) rename: self savedClassName.
+			self setSuperclassOf: self subclassName to: self savedClassName ].
+	self removeFixtureClasses.
+	self savedClass.
+	subclass := self savedSubclass.
+	other := self otherSavedClass.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assert: other name equals: self savedClassName asSymbol.
+	self assert: subclass superclass identicalTo: other.
+	self assertNothingIsLost
+]
+
+{ #category : 'tests' }
 MCPToolLostChangesTest >> testRestoresEveryLostChangeInAnOrderThatWorks [
 	"The class added is defined before its comment is set and its method compiled, whatever order they were made in."
 

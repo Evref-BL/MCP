@@ -177,6 +177,16 @@ MCPLostClassChange >> isAddition [
 ]
 
 { #category : 'testing' }
+MCPLostClassChange >> isInImage [
+	"A definition that reads the same means another class when it names one whose name the image still gives to a class that the lost sessions renamed."
+
+	super isInImage ifFalse: [ ^ false ].
+	(targetState isNil or: [ renamedClasses isEmpty ]) ifTrue: [ ^ true ].
+	^ (self classNamesIn: targetState) , (self classNamesIn: targetState classSide) noneSatisfy: [ :each |
+		  renamedClasses isLeavingName: each ]
+]
+
+{ #category : 'testing' }
 MCPLostClassChange >> isOf: aRenamedClass [
 	"Whether the change is to that class, one the lost sessions renamed."
 
