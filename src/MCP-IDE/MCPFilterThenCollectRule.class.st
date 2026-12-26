@@ -15,6 +15,7 @@ MCPFilterThenCollectRule class >> canInterleave: aNode [
 
 	| firstPass |
 	firstPass := aNode parent.
+	aNode parent parent isCascaded ifTrue: [ ^ false ].
 	firstPass parent arguments first isBlock ifFalse: [ ^ false ].
 	^ (MCPCollectConversionRule isIntegerArray: aNode) and: [ self isSimpleTest: firstPass arguments first ]
 ]

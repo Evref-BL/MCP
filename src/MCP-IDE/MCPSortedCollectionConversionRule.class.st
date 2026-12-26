@@ -9,6 +9,13 @@ Class {
 	#tag : 'Critiques'
 }
 
+{ #category : 'testing' }
+MCPSortedCollectionConversionRule class >> canSort: aNode [
+	"In a cascade the next message still needs the SortedCollection."
+
+	^ aNode parent parent isCascaded not and: [ MCPCollectConversionRule isIntegerArray: aNode ]
+]
+
 { #category : 'accessing' }
 MCPSortedCollectionConversionRule class >> rationale [
 
@@ -26,12 +33,12 @@ MCPSortedCollectionConversionRule >> initialize [
 
 	super initialize.
 	self
-		replace: '`@collection `{ :node | MCPCollectConversionRule isIntegerArray: node } asSortedCollection asArray'
+		replace: '`@collection `{ :node | MCPSortedCollectionConversionRule canSort: node } asSortedCollection asArray'
 		with: '`@collection sorted';
 		replace:
-			'(`@collection `{ :node | MCPCollectConversionRule isIntegerArray: node } asSortedCollection: [ :`a :`b | `a <= `b ]) asArray'
+			'(`@collection `{ :node | MCPSortedCollectionConversionRule canSort: node } asSortedCollection: [ :`a :`b | `a <= `b ]) asArray'
 		with: '`@collection sorted: [ :`a :`b | `a <= `b ]';
 		replace:
-			'(`@collection `{ :node | MCPCollectConversionRule isIntegerArray: node } asSortedCollection: [ :`a :`b | `a >= `b ]) asArray'
+			'(`@collection `{ :node | MCPSortedCollectionConversionRule canSort: node } asSortedCollection: [ :`a :`b | `a >= `b ]) asArray'
 		with: '`@collection sorted: [ :`a :`b | `a >= `b ]'
 ]

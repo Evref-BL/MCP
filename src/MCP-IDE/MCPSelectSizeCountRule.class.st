@@ -13,6 +13,7 @@ Class {
 MCPSelectSizeCountRule class >> canCount: aNode [
 	"A custom select: need not agree with count: or even implement it."
 
+	aNode parent parent isCascaded ifTrue: [ ^ false ].
 	^ (MCPCollectConversionRule preservesSequence: aNode) or: [
 			  aNode isMessage and: [
 				  (#( asSet asBag ) includes: aNode selector) and: [ MCPCollectConversionRule isIntegerArray: aNode receiver ] ] ]

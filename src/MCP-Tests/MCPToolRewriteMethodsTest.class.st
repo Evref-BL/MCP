@@ -263,6 +263,23 @@ MCPToolRewriteMethodsTest >> testApplyRefusesAScopeThatNamesNothing [
 ]
 
 { #category : 'tests' }
+MCPToolRewriteMethodsTest >> testCascadedLoopsLeaveOtherRewritesAvailable [
+
+	| arguments groups changes |
+	#( 'mapped ^ (#(1 2) select: #odd) collect: [ :x | x ]; yourself' 'iterated (#(1 2) select: #odd) do: [ :x | x ]; yourself'
+	   'plain ^ (#(1 2) select: #odd) collect: [ :x | x squared ]' ) do: [ :source |
+		self ensureMethodSource: source protocol: 'tests' on: self targetClass ].
+	arguments := {
+		             (#ruleClasses -> #( 'MCPFilterThenCollectRule' 'MCPCollectionThenDoRule' )).
+		             (#scope -> { (#classes -> { self targetClassName }) } asDictionary) } asDictionary.
+	groups := (self dataFrom: (self callToolNamed: 'critique_run' withArguments: arguments)) at: #rules.
+	self assert: groups size equals: 1.
+	self assert: (groups first at: #hits) size equals: 1.
+	changes := (self dataFrom: (self callToolWith: arguments)) at: #changes.
+	self assert: (changes collect: [ :each | each at: #selector ]) equals: #( 'plain' )
+]
+
+{ #category : 'tests' }
 MCPToolRewriteMethodsTest >> testClassSideScopeRewritesOnlyClassSideMethod [
 
 	| change data result rule |
@@ -313,6 +330,41 @@ MCPToolRewriteMethodsTest >> testCollectConversionLeavesHashingUntilAfterTheBloc
 				             (#ruleClasses -> { MCPCollectConversionRule name }).
 				             (#scope -> { (#classes -> { self targetClassName }) } asDictionary) } asDictionary)) at: #changes.
 	self assertEmpty: changes
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testCollectionCascadesKeepTheirSharedReceiver [
+
+	| data |
+	#( 'converted ^ (#(1 2) collect: #odd) asArray; first' 'sizeAfter ^ (#(1 2) select: #odd) size; last'
+	   'sorted ^ #(2 1) asSortedCollection asArray; first' 'log | log | log := OrderedCollection new. (#(1 2) select: [ :e | log add: e. e odd ]) do: [ :e | log add: e ]; size. ^ log asArray' )
+		do: [ :source | self ensureMethodSource: source protocol: 'tests' on: self targetClass ].
+	data := self dataFrom: (self callToolWith: {
+				         (#ruleClasses -> #( 'MCPCollectConversionRule' 'MCPSelectSizeCountRule' 'MCPSortedCollectionConversionRule' )).
+				         (#scope -> { (#classes -> { self targetClassName }) } asDictionary).
+				         (#confirm -> true) } asDictionary).
+	self assert: self targetClass new converted.
+	self assert: self targetClass new sizeAfter equals: 1.
+	self assert: self targetClass new sorted equals: 1.
+	self assert: self targetClass new log equals: #( 1 2 1 ).
+	self assert: (data at: #appliedCount) equals: 0
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testCollectionConversionRespectsLocalClassNames [
+
+	| data |
+	#( 'shadow: Array ^ (#(1 1) collect: #odd) asArray' 'ordered ^ [:OrderedCollection | (#(1 1) collect: #odd) asOrderedCollection]'
+	   'unique: Set ^ (#(1 1) collect: [ :e | 1 ]) asSet' 'counted: Bag ^ (#(1 1) collect: [ :e | 1 ]) asBag'
+	   'flat: Array ^ (#(1 1) flatCollect: [:e | {e}]) asArray' 'flatOrdered: OrderedCollection ^ (#(1 1) flatCollect: [:e | {e}]) asOrderedCollection'
+	   'plain ^ (#(1 1) collect: #odd) asArray' ) do: [ :source |
+		self ensureMethodSource: source protocol: 'tests' on: self targetClass ].
+	data := self dataFrom: (self callToolWith: {
+				         (#ruleClasses -> { MCPCollectConversionRule name }).
+				         (#scope -> { (#classes -> { self targetClassName }) } asDictionary).
+				         (#confirm -> true) } asDictionary).
+	self assert: (self targetClass new shadow: Set) equals: #( true true ).
+	self assert: ((data at: #changes) collect: [ :each | each at: #selector ]) equals: #( 'plain' )
 ]
 
 { #category : 'tests' }

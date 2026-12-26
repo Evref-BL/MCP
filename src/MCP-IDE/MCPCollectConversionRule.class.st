@@ -12,6 +12,17 @@ Class {
 }
 
 { #category : 'testing' }
+MCPCollectConversionRule class >> canConvert: aNode to: aClass [
+	"A cascade sends its other messages to the intermediate collection. The new class name must also resolve to the intended global here."
+
+	aNode parent parent isCascaded ifTrue: [ ^ false ].
+	(aNode scope lookupVar: aClass name) == aClass binding ifFalse: [ ^ false ].
+	^ (aClass == Set or: [ aClass == Bag ])
+		  ifTrue: [ self canHashDuringCollection: aNode ]
+		  ifFalse: [ self preservesSequence: aNode ]
+]
+
+{ #category : 'testing' }
 MCPCollectConversionRule class >> canHashDuringCollection: aNode [
 	"A later evaluation can still mutate a previous result. Hashing it earlier can even change the number of entries."
 
@@ -60,16 +71,18 @@ MCPCollectConversionRule >> initialize [
 
 	super initialize.
 	self
-		replace: '(`@collection `{ :node | MCPCollectConversionRule preservesSequence: node } collect: `@block) asArray'
+		replace: '(`@collection `{ :node | MCPCollectConversionRule canConvert: node to: Array } collect: `@block) asArray'
 		with: '`@collection collect: `@block as: Array';
-		replace: '(`@collection `{ :node | MCPCollectConversionRule preservesSequence: node } collect: `@block) asOrderedCollection'
+		replace:
+			'(`@collection `{ :node | MCPCollectConversionRule canConvert: node to: OrderedCollection } collect: `@block) asOrderedCollection'
 		with: '`@collection collect: `@block as: OrderedCollection';
-		replace: '(`@collection `{ :node | MCPCollectConversionRule canHashDuringCollection: node } collect: `@block) asSet'
+		replace: '(`@collection `{ :node | MCPCollectConversionRule canConvert: node to: Set } collect: `@block) asSet'
 		with: '`@collection collect: `@block as: Set';
-		replace: '(`@collection `{ :node | MCPCollectConversionRule canHashDuringCollection: node } collect: `@block) asBag'
+		replace: '(`@collection `{ :node | MCPCollectConversionRule canConvert: node to: Bag } collect: `@block) asBag'
 		with: '`@collection collect: `@block as: Bag';
-		replace: '(`@collection `{ :node | MCPCollectConversionRule preservesSequence: node } flatCollect: `@block) asArray'
+		replace: '(`@collection `{ :node | MCPCollectConversionRule canConvert: node to: Array } flatCollect: `@block) asArray'
 		with: '`@collection flatCollect: `@block as: Array';
-		replace: '(`@collection `{ :node | MCPCollectConversionRule preservesSequence: node } flatCollect: `@block) asOrderedCollection'
+		replace:
+			'(`@collection `{ :node | MCPCollectConversionRule canConvert: node to: OrderedCollection } flatCollect: `@block) asOrderedCollection'
 		with: '`@collection flatCollect: `@block as: OrderedCollection'
 ]
