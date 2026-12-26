@@ -888,6 +888,31 @@ MCPToolLostChangesTest >> testRestoresARenamedSubclassOnceTheImageChangedItsSupe
 ]
 
 { #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresARenamedSubclassOnceTheNameOfItsSuperclassIsRestored [
+	"The image names the superclass by its new name and the subclass by its old one: nothing conflicts."
+
+	| class data |
+	self savedClass.
+	self savedSubclass.
+	self inSessionNamed: 'lost' do: [
+			self addSlot: 'own' toClassNamed: self subclassName.
+			(self classNamed: self subclassName) rename: self renamedClassName.
+			(self classNamed: self savedClassName) rename: self addedClassName ].
+	self removeFixtureClasses.
+	self savedClass.
+	class := self savedSubclass.
+
+	self restore: { (#elements -> self addedClassName) }.
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assert: class name asString equals: self renamedClassName.
+	self assert: class superclass name asString equals: self addedClassName.
+	self assertCollection: class slotNames hasSameElements: #( own ).
+	self assertNothingIsLost
+]
+
+{ #category : 'tests' }
 MCPToolLostChangesTest >> testRestoresARenamingOfAClassTheImageChangedOnlyWhenForced [
 	"The image changed the class under its name at the save. It is still the class to rename, not the new one of that name."
 

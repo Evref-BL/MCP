@@ -113,6 +113,15 @@ MCPLostRenamedClasses >> imageClassSavedAs: aClassName [
 	^ nil
 ]
 
+{ #category : 'accessing' }
+MCPLostRenamedClasses >> imageNameOf: aClassName [
+	"The name the image gives now to the class it had as aClassName at the save: another one once its renaming is restored."
+
+	| renamedClass |
+	renamedClass := renamedClasses detect: [ :each | each savedName = aClassName ] ifNone: [ ^ aClassName ].
+	^ renamedClass savedClass ifNil: [ aClassName ] ifNotNil: [ :class | class name asString ]
+]
+
 { #category : 'initialization' }
 MCPLostRenamedClasses >> initialize [
 

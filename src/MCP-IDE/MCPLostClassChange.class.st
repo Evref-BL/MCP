@@ -158,15 +158,17 @@ MCPLostClassChange >> imageHolds: aClassDefinition [
 
 { #category : 'testing' }
 MCPLostClassChange >> imageHoldsSavedState [
-	"Restoring the renaming of a class changes the definitions that name it, and its own when another class needed its name first, and nothing else in them."
+	"Restoring the renaming of a class changes the definitions that name it, and its own, and nothing else in them."
 
 	super imageHoldsSavedState ifTrue: [ ^ true ].
-	(savedState isNil or: [ renamings isEmpty ]) ifTrue: [ ^ false ].
+	(savedState isNil or: [ renamedClasses isEmpty ]) ifTrue: [ ^ false ].
 	^ self
 		  imageClassIfPresent: [ :class |
 				  class definitionString
-				  = ((self sourceAfterRenamings: savedState) copyReplaceTokens: '#' , savedState name with: '#' , class name) and: [
-					  class classSide definitionString = (self sourceAfterRenamings: savedState classSide) ] ]
+				  = ((self withImageNames: savedState definition) copyReplaceTokens: '#' , savedState name with: '#' , class name) and: [
+						  self class
+							  sourceOfClassSide: class classSide definitionString
+							  saysTheSameAs: (self withImageNames: savedState classSide definition) ] ]
 		  ifAbsent: [ false ]
 ]
 
@@ -345,12 +347,6 @@ MCPLostClassChange >> source: aString renaming: aClassName to: anotherClassName 
 		  ifFalse: [ aString ]
 ]
 
-{ #category : 'private - renaming' }
-MCPLostClassChange >> sourceAfterRenamings: aDefinition [
-
-	^ renamings inject: aDefinition definition into: [ :source :each | self source: source renaming: each key to: each value ]
-]
-
 { #category : 'restoring' }
 MCPLostClassChange >> superclassChangeAmong: classChangesByName [
 	"The change to the superclass that the last definition names, nil when it has none there."
@@ -375,4 +371,11 @@ MCPLostClassChange >> superclassChangesAmong: classChangesByName [
 MCPLostClassChange >> superclassIsInImage [
 
 	^ self class environment includesKey: targetState superclassName asSymbol
+]
+
+{ #category : 'private - renaming' }
+MCPLostClassChange >> withImageNames: aString [
+	"aString, a definition as it was at the save, with each class it names under the name the image gives it now."
+
+	^ self class source: aString naming: [ :each | renamedClasses imageNameOf: each ]
 ]
