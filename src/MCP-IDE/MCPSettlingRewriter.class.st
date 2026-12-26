@@ -1,9 +1,9 @@
 "
-Parse tree rewriter that applies its rules again to what they produced until a pass changes nothing.
+I apply the rules again until no match remains. For example, the string concatenation rule absorbs one operand at a time.
 
-A rule may take one step per pass, as the string concatenation rule absorbs one operand of a chain at a time, and stopping after the first pass leaves the code halfway, worse than both where it started and where the rule was going. I wrap the rewriter RBTransformationRule drives, answering the three messages it sends, so it still builds the changes and still refuses a rewrite that makes a method call itself.
+I reparse the exact source of each pass in the original class so the next pass can read bindings. An unchanged source or a return to a previous source cannot settle. I refuse the request before it applies any changes. The pass limit also bounds rewrites that keep growing.
 
-Each pass parses the previous pass's source again in the method's class, since the rules' conditions read bindings and the method's class, which a tree assembled from replacement patterns does not carry. A rewrite still matching after passLimit passes reproduces its own match, and is refused rather than applied.
+RBTransformationRule uses my last tree to build the changes and check for recursion.
 "
 Class {
 	#name : 'MCPSettlingRewriter',
@@ -31,21 +31,36 @@ MCPSettlingRewriter >> canMatchMethod: aMethod [
 
 { #category : 'rewriting' }
 MCPSettlingRewriter >> executeTree: aMethodNode [
-	"Answer whether the rules changed aMethodNode, having applied them again to each result until a pass changed nothing."
+	"A match alone is not progress. Compare the exact source the next pass will parse, before any changes reach the image."
 
-	| methodClass passes |
+	| current passes seen source |
+	"A copy of a cached method tree can share its list of source replacements. Start with a fresh parse so a preview cannot affect the next call."
 	tree := aMethodNode.
-	(rewriter executeTree: aMethodNode) ifFalse: [ ^ false ].
-	methodClass := aMethodNode methodClass.
-	passes := 1.
+	source := aMethodNode source.
+	passes := 0.
+	seen := Set new.
 	[
-		tree := rewriter tree.
-		rewriter executeTree: (methodClass compiler
-				 source: tree newSource;
-				 parse) ] whileTrue: [
+		current := aMethodNode methodClass compiler
+			           source: source;
+			           parse.
+		rewriter executeTree: current ] whileTrue: [
+			passes = self passLimit ifTrue: [ self refuse: aMethodNode after: passes because: #passLimit ].
 			passes := passes + 1.
-			passes > self passLimit ifTrue: [ self signalUnsettledIn: methodClass selector: aMethodNode selector ] ].
-	^ true
+			tree := rewriter tree.
+			source := tree newSource.
+			source = current source ifTrue: [ self refuse: aMethodNode after: passes because: #unchangedSource ].
+			seen add: current source.
+			(seen includes: source) ifTrue: [ self refuse: aMethodNode after: passes because: #cycle ] ].
+	^ passes > 0
+]
+
+{ #category : 'rewriting' }
+MCPSettlingRewriter >> explanationFor: reason [
+
+	reason = #unchangedSource ifTrue: [
+		^ 'matched without changing the source. Check for identical patterns or redundant parentheses' ].
+	reason = #cycle ifTrue: [ ^ 'returned to an earlier source. Check for rules that undo each other' ].
+	^ 'still matches at the pass limit. Check for a replacement that contains its match'
 ]
 
 { #category : 'accessing' }
@@ -54,25 +69,30 @@ MCPSettlingRewriter >> passLimit [
 	^ 100
 ]
 
+{ #category : 'rewriting' }
+MCPSettlingRewriter >> refuse: aMethodNode after: passes because: reason [
+
+	| method |
+	method := String streamContents: [ :stream | stream << aMethodNode methodClass name << '>>' << aMethodNode selector ].
+	MCPCommandError
+		signalErrorCode: #RewriteDoesNotSettle
+		message: (String streamContents: [ :stream |
+					 (stream << 'The rewrite of ' << method << ' ' << (self explanationFor: reason))
+						 << '. Nothing was applied (';
+						 print: passes;
+						 nextPutAll: (passes = 1
+								  ifTrue: [ ' pass).' ]
+								  ifFalse: [ ' passes).' ]) ])
+		details: {
+				(#method -> method).
+				(#passes -> passes).
+				(#reason -> reason asString) } asDictionary
+]
+
 { #category : 'initialization' }
 MCPSettlingRewriter >> setRewriter: aRewriter [
 
 	rewriter := aRewriter
-]
-
-{ #category : 'rewriting' }
-MCPSettlingRewriter >> signalUnsettledIn: aClass selector: aSelector [
-
-	| method |
-	method := String streamContents: [ :stream | stream << aClass name << '>>' << aSelector ].
-	MCPCommandError
-		signalErrorCode: #RewriteDoesNotSettle
-		message: (String streamContents: [ :stream |
-					 stream << 'The rewrite of ' << method << ' still matches after ' << self passLimit asString
-					 << ' passes, so it reproduces its own match. Nothing was applied.' ])
-		details: {
-				(#method -> method).
-				(#passes -> self passLimit) } asDictionary
 ]
 
 { #category : 'accessing' }

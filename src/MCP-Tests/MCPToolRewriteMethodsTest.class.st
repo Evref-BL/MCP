@@ -27,6 +27,23 @@ MCPToolRewriteMethodsTest >> applyArgumentsForRule: aRule [
 		  (#confirm -> true) } asDictionary
 ]
 
+{ #category : 'asserting' }
+MCPToolRewriteMethodsTest >> assertRefuses: rules after: passes because: reason [
+
+	| before error result |
+	before := self targetClass methods collect: [ :method | method selector -> method sourceCode ].
+	result := self callToolWith: {
+			          (#rules -> rules).
+			          (#scope -> { (#classes -> { self targetClassName }) } asDictionary).
+			          (#confirm -> true) } asDictionary.
+	self assert: (result at: #isError).
+	error := self errorFrom: result.
+	self assert: (error at: #errorCode) equals: 'RewriteDoesNotSettle'.
+	self assert: (error at: #passes) equals: passes.
+	self assert: (error at: #reason) equals: reason.
+	before do: [ :each | self assert: (self sourceForSelector: each key) equals: each value ]
+]
+
 { #category : 'private' }
 MCPToolRewriteMethodsTest >> classSideSourceForSelector: aSelector [
 
@@ -154,6 +171,17 @@ MCPToolRewriteMethodsTest >> testAPreviewRepeatsTheScopeUnderTheKeysTheCallUsed 
 ]
 
 { #category : 'tests' }
+MCPToolRewriteMethodsTest >> testARewriteCanStallAfterMakingProgress [
+
+	self
+		assertRefuses: {
+				(self rewriteRuleFrom: 'self oldValue' to: 'self newValue').
+				(self rewriteRuleFrom: 'self newValue' to: 'self newValue') }
+		after: 2
+		because: 'unchangedSource'
+]
+
+{ #category : 'tests' }
 MCPToolRewriteMethodsTest >> testARuleClassThatNamesNoRuleIsSaidByTheLookup [
 	"A misspelt rule suggests rewrite rules, under a code of its own rather than a missing class's."
 
@@ -235,6 +263,23 @@ MCPToolRewriteMethodsTest >> testApplyRefusesAScopeThatNamesNothing [
 ]
 
 { #category : 'tests' }
+MCPToolRewriteMethodsTest >> testCascadedLoopsLeaveOtherRewritesAvailable [
+
+	| arguments groups changes |
+	#( 'mapped ^ (#(1 2) select: #odd) collect: [ :x | x ]; yourself' 'iterated (#(1 2) select: #odd) do: [ :x | x ]; yourself'
+	   'plain ^ (#(1 2) select: #odd) collect: [ :x | x squared ]' ) do: [ :source |
+		self ensureMethodSource: source protocol: 'tests' on: self targetClass ].
+	arguments := {
+		             (#ruleClasses -> #( 'MCPFilterThenCollectRule' 'MCPCollectionThenDoRule' )).
+		             (#scope -> { (#classes -> { self targetClassName }) } asDictionary) } asDictionary.
+	groups := (self dataFrom: (self callToolNamed: 'critique_run' withArguments: arguments)) at: #rules.
+	self assert: groups size equals: 1.
+	self assert: (groups first at: #hits) size equals: 1.
+	changes := (self dataFrom: (self callToolWith: arguments)) at: #changes.
+	self assert: (changes collect: [ :each | each at: #selector ]) equals: #( 'plain' )
+]
+
+{ #category : 'tests' }
 MCPToolRewriteMethodsTest >> testClassSideScopeRewritesOnlyClassSideMethod [
 
 	| change data result rule |
@@ -255,6 +300,110 @@ MCPToolRewriteMethodsTest >> testClassSideScopeRewritesOnlyClassSideMethod [
 ]
 
 { #category : 'tests' }
+MCPToolRewriteMethodsTest >> testCollectConversionKeepsTheIntermediateSet [
+
+	| source data |
+	source := 'keys: found ^ (found collect: [ :e | e key ]) asArray'.
+	self ensureMethodSource: source protocol: 'tests' on: self targetClass.
+	source := self sourceForSelector: #keys:.
+	self ensureMethodSource: 'values ^ (#(1 2) collect: [ :e | e odd ]) asOrderedCollection' protocol: 'tests' on: self targetClass.
+	data := self dataFrom: (self callToolWith: {
+				         (#ruleClasses -> { MCPCollectConversionRule name }).
+				         (#scope -> { (#classes -> { self targetClassName }) } asDictionary).
+				         (#confirm -> true) } asDictionary).
+	self assert: (self targetClass new keys: (Set with: #bad -> 1 with: #bad -> 2)) equals: #( bad ).
+	self assert: (self targetClass new keys: (Bag with: #bad -> 1 with: #bad -> 2)) equals: #( bad bad ).
+	self assert: (self sourceForSelector: #keys:) equals: source.
+	self assert: (data at: #appliedCount) equals: 1.
+	self assert: ((self sourceForSelector: #values) includesSubstring: 'as: OrderedCollection')
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testCollectConversionLeavesHashingUntilAfterTheBlock [
+
+	| changes |
+	self
+		ensureMethodSource: 'keys | key | key := OrderedCollection new. ^ (#(1 2) collect: [ :e | key add: e. key ]) asSet'
+		protocol: 'tests'
+		on: self targetClass.
+	changes := (self dataFrom: (self callToolWith: {
+				             (#ruleClasses -> { MCPCollectConversionRule name }).
+				             (#scope -> { (#classes -> { self targetClassName }) } asDictionary) } asDictionary)) at: #changes.
+	self assertEmpty: changes
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testCollectionCascadesKeepTheirSharedReceiver [
+
+	| data |
+	#( 'converted ^ (#(1 2) collect: #odd) asArray; first' 'sizeAfter ^ (#(1 2) select: #odd) size; last'
+	   'sorted ^ #(2 1) asSortedCollection asArray; first' 'log | log | log := OrderedCollection new. (#(1 2) select: [ :e | log add: e. e odd ]) do: [ :e | log add: e ]; size. ^ log asArray' )
+		do: [ :source | self ensureMethodSource: source protocol: 'tests' on: self targetClass ].
+	data := self dataFrom: (self callToolWith: {
+				         (#ruleClasses -> #( 'MCPCollectConversionRule' 'MCPSelectSizeCountRule' 'MCPSortedCollectionConversionRule' )).
+				         (#scope -> { (#classes -> { self targetClassName }) } asDictionary).
+				         (#confirm -> true) } asDictionary).
+	self assert: self targetClass new converted.
+	self assert: self targetClass new sizeAfter equals: 1.
+	self assert: self targetClass new sorted equals: 1.
+	self assert: self targetClass new log equals: #( 1 2 1 ).
+	self assert: (data at: #appliedCount) equals: 0
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testCollectionConversionRespectsLocalClassNames [
+
+	| data |
+	#( 'shadow: Array ^ (#(1 1) collect: #odd) asArray' 'ordered ^ [:OrderedCollection | (#(1 1) collect: #odd) asOrderedCollection]'
+	   'unique: Set ^ (#(1 1) collect: [ :e | 1 ]) asSet' 'counted: Bag ^ (#(1 1) collect: [ :e | 1 ]) asBag'
+	   'flat: Array ^ (#(1 1) flatCollect: [:e | {e}]) asArray' 'flatOrdered: OrderedCollection ^ (#(1 1) flatCollect: [:e | {e}]) asOrderedCollection'
+	   'plain ^ (#(1 1) collect: #odd) asArray' ) do: [ :source |
+		self ensureMethodSource: source protocol: 'tests' on: self targetClass ].
+	data := self dataFrom: (self callToolWith: {
+				         (#ruleClasses -> { MCPCollectConversionRule name }).
+				         (#scope -> { (#classes -> { self targetClassName }) } asDictionary).
+				         (#confirm -> true) } asDictionary).
+	self assert: (self targetClass new shadow: Set) equals: #( true true ).
+	self assert: ((data at: #changes) collect: [ :each | each at: #selector ]) equals: #( 'plain' )
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testCollectionRulesLeaveUncertainResultsAlone [
+
+	| changes |
+	#( 'unknown: items ^ (items select: #odd) size' 'ordered ^ #(2 1) asOrderedCollection asSortedCollection asArray'
+	   'sorted: log ^ (#(3 1 4 2) asSortedCollection: [ :a :b | log add: a. a <= b ]) asArray'
+	   'filtered: log ^ (#(1 2) select: [ :e | log add: e. true ]) collect: [ :e | log add: e ]'
+	   'returned: log ^ (#(1 2) select: [ :e | e odd ]) do: [ :e | log add: e ]'
+	   'used: log | result | result := (#(1 2) reject: [ :e | e odd ]) do: [ :e | log add: e ]. ^ result size'
+	   'interleaved: log (#(1 2) collect: [ :e | log add: e. 1 ]) do: [ :e | log add: e ]'
+	   'repeated: log (#(1 2) asSet collect: [ :e | 1 ]) do: [ :e | log add: e ]'
+	   'grouped ^ (#(1 2 3) asBag flatCollect: [ :e | { e. 1 } ]) asArray'
+	   'unique ^ (#(1 2) asSet collect: [ :e | 1 ]) asBag' ) do: [ :source |
+		self ensureMethodSource: source protocol: 'tests' on: self targetClass ].
+	changes := (self dataFrom: (self callToolWith: {
+				             (#ruleClasses
+				              -> #( 'MCPCollectConversionRule' 'MCPFilterThenCollectRule' 'MCPCollectionThenDoRule' 'MCPSelectSizeCountRule'
+					                 'MCPSortedCollectionConversionRule' )).
+				             (#scope -> { (#classes -> { self targetClassName }) } asDictionary) } asDictionary)) at: #changes.
+	self assertEmpty: changes
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testConfirmationWritesThePreviewEvenWithACachedTree [
+	"Keep the original layout distinct from a formatted copy of the whole method."
+
+	| proposed rule source |
+	source := 'previewTarget ^ self oldValue'.
+	self targetClass compile: source classified: 'tests'.
+	rule := self rewriteRuleFrom: 'self oldValue' to: 'self newValue'.
+	proposed := ((self dataFrom: (self callToolWith: (self previewArgumentsForRule: rule))) at: #changes) first at: #newSource.
+	self assert: (self sourceForSelector: #previewTarget) equals: source.
+	self dataFrom: (self callToolWith: (self applyArgumentsForRule: rule)).
+	self assert: (self sourceForSelector: #previewTarget) equals: proposed
+]
+
+{ #category : 'tests' }
 MCPToolRewriteMethodsTest >> testDenyOfIsEmptyIsLeftAsItIs [
 	"denyEmpty: asks isNotEmpty before Pharo 12 and isEmpty from Pharo 12 on, so an object answering only isEmpty, as many do, fails it on some Pharo."
 
@@ -262,6 +411,17 @@ MCPToolRewriteMethodsTest >> testDenyOfIsEmptyIsLeftAsItIs [
 	self assertEmpty: ((self dataFrom: (self callToolWith: {
 					   (#ruleClasses -> { MCPCollectionAssertionRule name }).
 					   (#scope -> { (#classes -> { self targetClassName }) } asDictionary) } asDictionary)) at: #changes)
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testIdentityAlongsideAChangeRefusesBoth [
+
+	self
+		assertRefuses: {
+				(self rewriteRuleFrom: 'self oldValue' to: 'self newValue').
+				(self rewriteRuleFrom: 'self otherValue' to: 'self otherValue') }
+		after: 1
+		because: 'unchangedSource'
 ]
 
 { #category : 'tests' }
@@ -477,6 +637,33 @@ MCPToolRewriteMethodsTest >> testPreviewReturnsChangesWithoutMutatingMethod [
 ]
 
 { #category : 'tests' }
+MCPToolRewriteMethodsTest >> testRedundantParenthesesDoNotProgress [
+
+	| expression |
+	expression := 'matched + 1 * aStep + origin'.
+	self
+		ensureMethodSource: 'step: matched by: aStep from: origin ^ matched + 1 * aStep + origin'
+		protocol: 'tests'
+		on: self targetClass.
+	self
+		assertRefuses: { (self rewriteRuleFrom: expression to: '(matched + 1) * aStep + origin') }
+		after: 1
+		because: 'unchangedSource'.
+	self assertRefuses: { (self rewriteRuleFrom: 'self oldValue' to: '(self oldValue)') } after: 1 because: 'unchangedSource'
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testRewriteCycleIsRefused [
+
+	self
+		assertRefuses: {
+				(self rewriteRuleFrom: 'self oldValue' to: 'self newValue').
+				(self rewriteRuleFrom: 'self newValue' to: 'self oldValue') }
+		after: 2
+		because: 'cycle'
+]
+
+{ #category : 'tests' }
 MCPToolRewriteMethodsTest >> testRewriteLeavesAMethodInstalledFromATraitToItsOrigin [
 
 	| data result |
@@ -525,6 +712,8 @@ MCPToolRewriteMethodsTest >> testRewriteThatKeepsMatchingIsRefused [
 	self assert: (result at: #isError).
 	self assert: (error at: #errorCode) equals: 'RewriteDoesNotSettle'.
 	self assert: (error at: #method) equals: self targetClassName , '>>previewTarget'.
+	self assert: (error at: #passes) equals: MCPSettlingRewriter new passLimit.
+	self assert: (error at: #reason) equals: 'passLimit'.
 	self deny: ((self sourceForSelector: #previewTarget) includesSubstring: 'yourself')
 ]
 
@@ -719,6 +908,26 @@ MCPToolRewriteMethodsTest >> testSchemaAdvertisesRewriteContract [
 	self assert: (ruleProperties includes: 'match').
 	self assert: (ruleProperties includes: 'replacement').
 	self assert: (ruleProperties includes: 'isForMethod')
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testUnsettledTraitRewriteLeavesLocalChangesUnapplied [
+
+	| before error result |
+	before := self sourceForSelector: #previewTarget.
+	result := self callToolWith: {
+			          (#rules -> {
+				           (self rewriteRuleFrom: 'self oldValue' to: 'self newValue').
+				           (self rewriteRuleFrom: '''from the trait''' to: '''from the trait''') }).
+			          (#scope -> { (#classes -> {
+				            self targetClassName.
+				            MCPToolMethodSearchTraitUser name }) } asDictionary).
+			          (#confirm -> true) } asDictionary.
+	error := self errorFrom: result.
+	self assert: (error at: #errorCode) equals: 'RewriteDoesNotSettle'.
+	self assert: (error at: #method) equals: 'TMCPToolMethodSearchFixture>>mcpTraitFixtureValue'.
+	self assert: (self sourceForSelector: #previewTarget) equals: before.
+	self assert: MCPToolMethodSearchTraitUser new mcpTraitFixtureValue equals: 'from the trait'
 ]
 
 { #category : 'private' }

@@ -204,10 +204,11 @@ MCPToolRewriteMethods >> rewriteWith: request [
 		        of: changes size
 		        applied: apply
 		        scopeQuery: scopeQuery.
-	apply ifTrue: [ rewrite applyChanges: changes ].
 	(apply not and: [ offset + page size < changes size ]) ifTrue: [ data at: #nextOffset put: offset + page size ].
 	skippedTraitMethods := self methodReferencesForChanges: rewrite skippedTraitChanges.
 	skippedTraitMethods ifNotEmpty: [ data at: #skippedTraitMethods put: skippedTraitMethods ].
+	"Checking skipped trait methods can also refuse the request."
+	apply ifTrue: [ rewrite applyChanges: changes ].
 	^ self successResultText: (self successSummaryForData: data scopeQuery: scopeQuery) data: data
 ]
 

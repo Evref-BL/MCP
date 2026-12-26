@@ -1,7 +1,5 @@
 "
-Renraku rule that warns when code builds a selected collection only to ask for its size.
-
-Use count: when the intent is to count matching elements. It states the question directly and avoids materializing an intermediate collection.
+I replace a selection with count: when the collection counts every matching element. For example, (#(1 1 2) select: #odd) size and (#(1 1 2) count: #odd) both answer 2.
 "
 Class {
 	#name : 'MCPSelectSizeCountRule',
@@ -11,10 +9,20 @@ Class {
 	#tag : 'Critiques'
 }
 
+{ #category : 'testing' }
+MCPSelectSizeCountRule class >> canCount: aNode [
+	"A custom select: need not agree with count: or even implement it."
+
+	aNode parent parent isCascaded ifTrue: [ ^ false ].
+	^ (MCPCollectConversionRule preservesSequence: aNode) or: [
+			  aNode isMessage and: [
+				  (#( asSet asBag ) includes: aNode selector) and: [ MCPCollectConversionRule isIntegerArray: aNode receiver ] ] ]
+]
+
 { #category : 'accessing' }
 MCPSelectSizeCountRule class >> rationale [
 
-	^ 'Use count: instead of selecting elements and then asking the intermediate collection for its size.'
+	^ 'Use count: when it counts the same elements as select: followed by size.'
 ]
 
 { #category : 'accessing' }
@@ -27,5 +35,7 @@ MCPSelectSizeCountRule class >> ruleName [
 MCPSelectSizeCountRule >> initialize [
 
 	super initialize.
-	self replace: '(`@collection select: `@block) size' with: '`@collection count: `@block'
+	self
+		replace: '(`@collection `{ :node | MCPSelectSizeCountRule canCount: node } select: `@block) size'
+		with: '`@collection count: `@block'
 ]

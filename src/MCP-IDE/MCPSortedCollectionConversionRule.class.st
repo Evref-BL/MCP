@@ -1,7 +1,5 @@
 "
-Renraku rule that warns when code converts to a SortedCollection and immediately converts back to an Array.
-
-Use sorted for a sorted copy or sort/sort: when mutating an array in place. The intent is clearer and avoids the unnecessary SortedCollection conversion.
+I suggest sorted for an Array of integers. For example, #(2 1) asSortedCollection asArray answers #(1 2). On an OrderedCollection, sorted would return an OrderedCollection. A custom comparison can also observe a different order of calls.
 "
 Class {
 	#name : 'MCPSortedCollectionConversionRule',
@@ -11,10 +9,17 @@ Class {
 	#tag : 'Critiques'
 }
 
+{ #category : 'testing' }
+MCPSortedCollectionConversionRule class >> canSort: aNode [
+	"In a cascade the next message still needs the SortedCollection."
+
+	^ aNode parent parent isCascaded not and: [ MCPCollectConversionRule isIntegerArray: aNode ]
+]
+
 { #category : 'accessing' }
 MCPSortedCollectionConversionRule class >> rationale [
 
-	^ 'Use sorted for a sorted copy, or sort/sort: when mutating an array, instead of converting through SortedCollection and back to Array.'
+	^ 'Use sorted for an Array when changing the order of comparisons has no effect.'
 ]
 
 { #category : 'accessing' }
@@ -28,6 +33,12 @@ MCPSortedCollectionConversionRule >> initialize [
 
 	super initialize.
 	self
-		replace: '`@collection asSortedCollection asArray' with: '`@collection sorted';
-		replace: '(`@collection asSortedCollection: `@block) asArray' with: '`@collection sorted: `@block'
+		replace: '`@collection `{ :node | MCPSortedCollectionConversionRule canSort: node } asSortedCollection asArray'
+		with: '`@collection sorted';
+		replace:
+			'(`@collection `{ :node | MCPSortedCollectionConversionRule canSort: node } asSortedCollection: [ :`a :`b | `a <= `b ]) asArray'
+		with: '`@collection sorted: [ :`a :`b | `a <= `b ]';
+		replace:
+			'(`@collection `{ :node | MCPSortedCollectionConversionRule canSort: node } asSortedCollection: [ :`a :`b | `a >= `b ]) asArray'
+		with: '`@collection sorted: [ :`a :`b | `a >= `b ]'
 ]
