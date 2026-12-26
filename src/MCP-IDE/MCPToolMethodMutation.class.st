@@ -163,6 +163,14 @@ MCPToolMethodMutation >> blockingPreCompileRuleClasses [
 	^ { ReDeadBlockRule }
 ]
 
+{ #category : 'testing' }
+MCPToolMethodMutation >> canRecommendRewriteOf: aRule [
+	"Both compile and critique_run advertise a change across a whole scope."
+
+	^ (MCPMethodRewriteNamedRuleSpec canApplyRuleClass: aRule class) and: [
+		  (self behaviorChangingRewriteRuleClasses includes: aRule class) not ]
+]
+
 { #category : 'private' }
 MCPToolMethodMutation >> classSideNoteFor: aSelector of: aClass [
 	"When an instance of aClass, sent aSelector by a method of its own, does not understand it and the class side has a method of its own for it, as new: that the class has it, and how to reach it. The class side also understands all that Class, ClassDescription and Behavior give every class, as name, comment or category. An instance-side method that sends one of those to self lacks an accessor, and self class name would quietly answer the name of the class. So only a method defined on a class side counts, of aClass or of a superclass, and the instance creation methods of Behavior."
@@ -288,8 +296,7 @@ MCPToolMethodMutation >> critiqueDataFor: aCritique source: aString in: aBehavio
 						in: aString
 						of: aBehavior
 						to: data ] ].
-	((MCPMethodRewriteNamedRuleSpec canApplyRuleClass: aCritique rule class) and: [
-		 (self behaviorChangingRewriteRuleClasses includes: aCritique rule class) not ]) ifTrue: [ data at: #fixable put: true ].
+	(self canRecommendRewriteOf: aCritique rule) ifTrue: [ data at: #fixable put: true ].
 	^ data
 ]
 

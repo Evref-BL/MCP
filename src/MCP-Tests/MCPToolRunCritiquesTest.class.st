@@ -260,6 +260,18 @@ MCPToolRunCritiquesTest >> testDetectIfFoundOnlyWhereNothingReadsTheAnswer [
 ]
 
 { #category : 'tests' }
+MCPToolRunCritiquesTest >> testDoesNotRecommendAConditionalThatChangesTheAnswer [
+
+	| groups |
+	self compileFixtureMethodSource: 'conditional: x ^ x isNil ifTrue: [ 1 ]'.
+	groups := (self dataForArguments: {
+			           (#scope -> { (#classes -> { self fixtureClassName }) } asDictionary).
+			           (#ruleClasses -> { ReIsNilAndConditionalRule name }) } asDictionary) at: #rules.
+	self assert: groups size equals: 1.
+	self deny: (groups first includesKey: #fixable)
+]
+
+{ #category : 'tests' }
 MCPToolRunCritiquesTest >> testEachElementOnlyForOneStatementWhoseAnswerNothingReads [
 	"do: answers the collection, and the rewrite sends to the asserter once per element."
 
@@ -561,6 +573,20 @@ MCPToolRunCritiquesTest >> testMarksTheRulesMethodRewriteCanApply [
 	self assert: (concatenationRule first at: #fixable).
 	"One it cannot does not claim it."
 	self deny: (renrakuRule first includesKey: #fixable)
+]
+
+{ #category : 'tests' }
+MCPToolRunCritiquesTest >> testOnlyRecommendsTheCollectionConversionItCanApply [
+
+	| groups |
+	self compileFixtureMethodSource: 'keys: items ^ (items collect: #key) asArray'.
+	self compileFixtureMethodSource: 'values ^ (#(1 2) collect: #odd) asOrderedCollection'.
+	groups := (self dataForArguments: {
+			           (#scope -> { (#classes -> { self fixtureClassName }) } asDictionary).
+			           (#ruleClasses -> { MCPCollectConversionRule name }) } asDictionary) at: #rules.
+	self assert: groups size equals: 1.
+	self assert: (groups first at: #fixable).
+	self assert: ((groups first at: #hits) collect: [ :hit | hit at: #method ]) equals: { (self fixtureClassName , '>>values') }
 ]
 
 { #category : 'tests' }
