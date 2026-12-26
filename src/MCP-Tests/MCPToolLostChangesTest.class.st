@@ -423,6 +423,27 @@ MCPToolLostChangesTest >> testDoesNotRenameAClassTheImageMadeSince [
 ]
 
 { #category : 'tests' }
+MCPToolLostChangesTest >> testKeepsAClassToRemoveWhileItHasSubclasses [
+	"Its subclass was removed first. To remove the class alone would leave the subclass below an obsolete class."
+
+	| class result subclass |
+	self savedClass.
+	self savedSubclass.
+	self inSessionNamed: 'lost' do: [
+			(self classNamed: self subclassName) removeFromSystem.
+			(self classNamed: self savedClassName) removeFromSystem ].
+	class := self savedClass.
+	subclass := self savedSubclass.
+
+	result := self restore: { (#elements -> self savedClassName) }.
+
+	self assert: ((self summaryFrom: result) endsWith: (String streamContents: [ :stream |
+				  stream << self savedClassName << ': The image has subclasses of it: ' << self subclassName << '.' ])).
+	self assert: subclass superclass identicalTo: class.
+	self assert: (self classNamed: self savedClassName) identicalTo: class
+]
+
+{ #category : 'tests' }
 MCPToolLostChangesTest >> testLeavesOutSessionsOfAnotherSave [
 
 	| class result |

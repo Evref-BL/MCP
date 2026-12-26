@@ -262,6 +262,19 @@ MCPLostClassChange >> referToClassNamed: aClassName insteadOf: anotherClassName 
 	targetState ifNotNil: [ self rename: anotherClassName to: aClassName in: targetState ]
 ]
 
+{ #category : 'restoring' }
+MCPLostClassChange >> removeClassIfImpossible: aBlock [
+	"The lost sessions did away with its subclasses before, but the image may still have them, as when the removal is restored alone. Pharo would leave them below an obsolete class."
+
+	self
+		imageClassIfPresent: [ :class |
+				class subclasses ifEmpty: [ class removeFromSystem ] ifNotEmpty: [ :subclasses |
+						aBlock value: (String streamContents: [ :stream |
+									 stream << 'The image has subclasses of it: '
+									 << (MCPCommandError joinedNames: (subclasses collect: [ :each | each name ] as: Array) sorted) << '.' ]) ] ]
+		ifAbsent: [ ]
+]
+
 { #category : 'private - renaming' }
 MCPLostClassChange >> rename: aClassName to: anotherClassName in: aClassDefinition [
 	"The definition comes from an entry read for this change alone, so it is changed in place."
@@ -293,7 +306,7 @@ MCPLostClassChange >> restoreDepthAmong: classChangesByName [
 MCPLostClassChange >> restoreIfImpossible: aBlock [
 	"A definition installs through the Epicea change that would have recorded it: an addition, which brings the class comment along, for a class the image lacks, a modification for one it has."
 
-	targetState ifNil: [ ^ self imageClassIfPresent: [ :class | class removeFromSystem ] ifAbsent: [ ] ].
+	targetState ifNil: [ ^ self removeClassIfImpossible: aBlock ].
 	self restoreNames.
 	self imageClassIfPresent: [ :class | self isInImage ifFalse: [ (self modificationOf: class) applyCodeChange ] ] ifAbsent: [
 			(self superclassIsInImage or: [ targetState isTrait ]) ifFalse: [
