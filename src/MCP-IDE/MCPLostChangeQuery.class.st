@@ -22,10 +22,8 @@ Class {
 		'changes',
 		'changedInSessionInProgress',
 		'loadsInProgress',
-		'justAdded',
 		'renamedClasses',
 		'displacedRemovals',
-		'justAddedAt',
 		'renamingsInSession'
 	],
 	#category : 'MCP-IDE-Queries',
@@ -144,14 +142,6 @@ MCPLostChangeQuery >> entriesOf: aStore after: aCount do: aBlock [
 	aStore entryFor: (aStore referenceToLocalName: index asString) ifPresent: aBlock ifAbsent: [ ] ]
 ]
 
-{ #category : 'private - recording' }
-MCPLostChangeQuery >> hasBuiltAgain: aClassName as: aClassDefinition [
-	"Pharo 13 builds a class again to change its definition, with the classes below it or, for a trait, those that use it. It logs each one it built as added just before it logs the change."
-
-	^ justAddedAt = (position - 1) and: [
-		  (justAdded includesKey: aClassName) and: [ (classChanges at: aClassName) hasTarget: aClassDefinition ] ]
-]
-
 { #category : 'initialization' }
 MCPLostChangeQuery >> initialize [
 
@@ -162,7 +152,6 @@ MCPLostChangeQuery >> initialize [
 	displacedRemovals := OrderedCollection new.
 	renamedClasses := MCPLostRenamedClasses new.
 	renamingsInSession := OrderedCollection new.
-	justAdded := Dictionary new.
 	changedInSessionInProgress := Set new.
 	loadsInProgress := Set new.
 	position := 0.
@@ -241,7 +230,7 @@ MCPLostChangeQuery >> noteEntryOfSessionInProgress: anEntry [
 MCPLostChangeQuery >> noteNameTakenBy: anEvent [
 	"The session in progress may give a class of its own the name that a renamed one had at the save."
 
-	anEvent isCodeChange ifTrue: [ anEvent accept: renamedClasses ]
+	anEvent isCodeChange ifTrue: [ renamedClasses noteNameTakenBy: anEvent ]
 ]
 
 { #category : 'private - recording' }
@@ -265,16 +254,6 @@ MCPLostChangeQuery >> packageNameOf: aChange [
 ]
 
 { #category : 'private - reading' }
-MCPLostChangeQuery >> read: anEntry from: aFile amongLoads: someLoadReferences [
-	"Only a code change can change an element: the rest is sessions, loads and the history's own operations. What a load changed is left out: the files it loaded hold it, and a Pharo that does not log loads would never list it."
-
-	files addIfNotPresent: aFile.
-	position := position + 1.
-	(self isLoad: anEntry orMadeByOneOf: someLoadReferences) ifTrue: [ ^ self ].
-	anEntry content isCodeChange ifTrue: [ anEntry content accept: self ]
-]
-
-{ #category : 'private - reading' }
 MCPLostChangeQuery >> readChanges [
 
 	self readSavedSession.
@@ -284,21 +263,41 @@ MCPLostChangeQuery >> readChanges [
 ]
 
 { #category : 'private - reading' }
-MCPLostChangeQuery >> readEntriesOf: aFile after: aCount [
-	"Visit the entries of aFile past its first aCount, oldest first. A file a crash cut short, or one naming a class this image lacks, is read up to the entry that cannot be, and a warning says so."
+MCPLostChangeQuery >> readChangesOf: aFile after: aCount into: changesByPosition [
+	"Add the code changes, each under the position of its entry. Those that a load made are left out: the files it loaded hold them, and a Pharo that does not log loads would never list them. So are the additions of classes that Pharo only built again: what was made of those classes before stands."
 
-	| count loads store |
-	store := (EpLog fromFile: aFile) store.
-	count := aCount.
+	| builtAgain classesBuiltAgain loads |
 	loads := Set new.
+	builtAgain := IdentitySet new.
+	classesBuiltAgain := MCPClassesBuiltAgain new
+		                     savedNameBlock: [ :name | renamedClasses hadAtSave: name ];
+		                     yourself.
+	[
+		self entriesOf: (EpLog fromFile: aFile) store after: aCount do: [ :entry |
+				files addIfNotPresent: aFile.
+				position := position + 1.
+				((self isLoad: entry orMadeByOneOf: loads) or: [ entry content isCodeChange not ]) ifFalse: [
+						builtAgain addAll: (classesBuiltAgain additionsBuiltAgainFor: entry content).
+						changesByPosition add: position -> entry content ] ] ] ensure: [
+		changesByPosition removeAllSuchThat: [ :each | builtAgain includes: each value ] ]
+]
+
+{ #category : 'private - reading' }
+MCPLostChangeQuery >> readEntriesOf: aFile after: aCount [
+	"Visit the changes in the entries of aFile past its first aCount, oldest first. A file a crash cut short, or one naming a class this image lacks, is read up to the entry that cannot be, and a warning says so."
+
+	| changesByPosition last start |
+	start := position.
+	changesByPosition := OrderedCollection new.
 	renamedClasses startSession.
 	renamingsInSession removeAll.
-	[
-		self entriesOf: store after: aCount do: [ :entry |
-				count := count + 1.
-				self read: entry from: aFile amongLoads: loads ] ]
-		on: Error
-		do: [ :error | warnings add: (self warningForFile: aFile readUpTo: count error: error) ]
+	self warningWithCountFrom: start - aCount of: aFile do: [ self readChangesOf: aFile after: aCount into: changesByPosition ].
+	last := position.
+	self warningWithCountFrom: start - aCount of: aFile do: [
+			changesByPosition do: [ :each |
+					position := each key.
+					each value accept: self ] ].
+	position := last
 ]
 
 { #category : 'private - reading' }
@@ -313,37 +312,12 @@ MCPLostChangeQuery >> readSavedSession [
 
 { #category : 'private - recording' }
 MCPLostChangeQuery >> recordAddition: aChange of: aClassDefinition [
-	"justAdded keeps the names of the additions that follow one another, each with the change the class had before its last one, nil when there was none. A new class that Pharo 13 builds again at once is added twice."
 
-	| name |
-	name := self behaviorNameOf: aChange.
-	justAddedAt = (position - 1) ifFalse: [ justAdded := Dictionary new ].
-	justAdded at: name put: (classChanges at: name ifAbsent: [ nil ]) copy.
-	justAddedAt := position.
 	self
-		recordDefinitionOf: name
+		recordDefinitionOf: (self behaviorNameOf: aChange)
 		from: nil
 		to: (self lastNamesIn: aClassDefinition)
 		by: aChange
-]
-
-{ #category : 'private - recording' }
-MCPLostChangeQuery >> recordClassesBuiltAgainFor: aClassName from: aClassDefinition [
-	"A class seen first in the additions that Pharo 13 logs then was there at the save. The change that follows says what the class was. It does not for the others, those that name the class. Nothing changed them, so what was made of them before stands."
-
-	| additions change |
-	additions := Dictionary new.
-	justAdded keysDo: [ :each | additions at: each put: (classChanges at: each) ].
-	change := additions at: aClassName.
-	(justAdded at: aClassName) ifNil: [
-			change
-				savedState: aClassDefinition;
-				undoRenamings: renamingsInSession ].
-	additions keysAndValuesDo: [ :each :addition |
-			(addition ~~ change and: [ addition names: change among: additions ]) ifTrue: [
-					(justAdded at: each)
-						ifNil: [ addition savedStateIsUnknown ]
-						ifNotNil: [ :previousChange | classChanges at: each put: previousChange ] ] ]
 ]
 
 { #category : 'private - recording' }
@@ -372,22 +346,14 @@ MCPLostChangeQuery >> recordMethodChange: aChange from: aMethodDefinition to: an
 
 { #category : 'private - recording' }
 MCPLostChangeQuery >> recordModification: aChange from: aClassDefinition to: anotherClassDefinition [
-	"Only the change that a class was built again for ends the additions before it. Pharo 13 logs a change to a class side once more before it adds the class. Pharo also logs as modified a class it only built again, when the text of its class side changed with a trait of its superclass: what was made of that class before stands."
+	"Pharo also logs as modified a class it only built again, when the text of its class side changed with a trait of its superclass: what was made of that class before stands."
 
-	| definition isBuiltAgain isSame name |
-	name := self behaviorNameOf: aChange.
-	isSame := aChange mcpKeepsDefinition.
-	definition := self lastNamesIn: anotherClassDefinition.
-	isBuiltAgain := self hasBuiltAgain: name as: definition.
-	isBuiltAgain ifTrue: [ self recordClassesBuiltAgainFor: name from: aClassDefinition ].
-	(justAddedAt = (position - 1) and: [ isSame or: [ isBuiltAgain not ] ]) ifTrue: [ justAddedAt := position ].
-	isSame ifFalse: [
-			^ self
-				  recordDefinitionOf: name
-				  from: aClassDefinition
-				  to: definition
-				  by: aChange ].
-	isBuiltAgain ifTrue: [ (justAdded at: name) ifNotNil: [ :previousChange | classChanges at: name put: previousChange ] ]
+	aChange mcpKeepsDefinition ifTrue: [ ^ self ].
+	self
+		recordDefinitionOf: (self behaviorNameOf: aChange)
+		from: aClassDefinition
+		to: (self lastNamesIn: anotherClassDefinition)
+		by: aChange
 ]
 
 { #category : 'private - recording' }
@@ -583,9 +549,9 @@ MCPLostChangeQuery >> visitClassRemoval: aChange [
 
 { #category : 'visitor' }
 MCPLostChangeQuery >> visitCodeChange: aChange [
-	"Any other code change touches no element the tools restore: a protocol comes with each method, a package with each definition. Nor does it end the additions before it: Pharo 13 logs a new tag among them."
+	"Any other code change touches no element the tools restore: a protocol comes with each method, a package with each definition."
 
-	justAddedAt = (position - 1) ifTrue: [ justAddedAt := position ]
+	
 ]
 
 { #category : 'visitor' }
@@ -630,6 +596,15 @@ MCPLostChangeQuery >> warningForFile: aFile readUpTo: aCount error: anError [
 	^ String streamContents: [ :stream |
 			  stream << aFile basename << ' could not be read past its entry ' << aCount printString
 			  << ', so the changes it records after it are not listed: ' << anError mcpMessageText ]
+]
+
+{ #category : 'private - reading' }
+MCPLostChangeQuery >> warningWithCountFrom: aPosition of: aFile do: aBlock [
+	"An error in aBlock ends it, and a warning says up to which entry aFile was read, the first one being just after aPosition."
+
+	aBlock
+		on: Error
+		do: [ :error | warnings add: (self warningForFile: aFile readUpTo: position - aPosition error: error) ]
 ]
 
 { #category : 'accessing' }

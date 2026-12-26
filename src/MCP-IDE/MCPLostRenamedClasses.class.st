@@ -19,7 +19,8 @@ Class {
 		'renamedClasses',
 		'takenNames',
 		'freedNames',
-		'justTakenNames'
+		'justTakenNames',
+		'classesBuiltAgain'
 	],
 	#category : 'MCP-IDE-Queries',
 	#package : 'MCP-IDE',
@@ -63,6 +64,14 @@ MCPLostRenamedClasses >> freeNameFrom: aClassName [
 			index := index + 1.
 			name := aClassName , index printString ].
 	^ name
+]
+
+{ #category : 'testing' }
+MCPLostRenamedClasses >> hadAtSave: aClassName [
+	"Whether the image had a class of that name at its save. When the session in progress gave the name to a class of its own, that one hides it, and the answer is false."
+
+	(self hasTaken: aClassName) ifTrue: [ ^ false ].
+	^ (freedNames includes: aClassName) or: [ self class environment includesKey: aClassName asSymbol ]
 ]
 
 { #category : 'testing' }
@@ -129,7 +138,8 @@ MCPLostRenamedClasses >> initialize [
 	renamedClasses := OrderedCollection new.
 	takenNames := Set new.
 	freedNames := Set new.
-	justTakenNames := Set new
+	justTakenNames := Set new.
+	classesBuiltAgain := MCPClassesBuiltAgain new
 ]
 
 { #category : 'testing' }
@@ -165,6 +175,19 @@ MCPLostRenamedClasses >> named: aClassName [
 	^ renamedClasses detect: [ :each | each newName = aClassName ] ifNone: [ nil ]
 ]
 
+{ #category : 'updating' }
+MCPLostRenamedClasses >> noteNameTakenBy: aChange [
+	"The session in progress made aChange, a code change. The classes that Pharo 13 only built again for it keep their names, and took none."
+
+	(classesBuiltAgain additionsBuiltAgainFor: aChange) do: [ :each |
+			| name |
+			name := each behaviorAffectedName asString.
+			(justTakenNames includes: name) ifTrue: [
+					justTakenNames remove: name.
+					takenNames remove: name ] ].
+	aChange accept: self
+]
+
 { #category : 'restoring' }
 MCPLostRenamedClasses >> restoreName: aClassName [
 	"Have the image mean by aClassName the class the lost sessions left with that name, when it has it."
@@ -185,13 +208,11 @@ MCPLostRenamedClasses >> startSession [
 
 { #category : 'private - recording' }
 MCPLostRenamedClasses >> takeNameOf: aClassDefinition [
-	"The session in progress made a class of its own under that name. When it had not freed the name before, the class may be one that Pharo 13 built again, as visitClassModification: tells."
+	"The session in progress made a class of its own under that name, or Pharo 13 only built the class again, which a later change tells. It is a new one for sure when the session had freed the name before."
 
 	| name |
 	name := aClassDefinition name asString.
-	((takenNames includes: name) or: [ freedNames includes: name ])
-		ifTrue: [ justTakenNames remove: name ifAbsent: [ ] ]
-		ifFalse: [ justTakenNames add: name ].
+	((takenNames includes: name) or: [ freedNames includes: name ]) ifFalse: [ justTakenNames add: name ].
 	takenNames add: name
 ]
 
@@ -210,18 +231,6 @@ MCPLostRenamedClasses >> visitClassAddition: aChange [
 ]
 
 { #category : 'visitor' }
-MCPLostRenamedClasses >> visitClassModification: aChange [
-	"Pharo 13 builds a class and its subclasses again to change its slots, and logs each one it built as added just before it logs the change: those keep their names, and take none."
-
-	self class environment at: aChange newClass name asSymbol ifPresent: [ :changedClass |
-			justTakenNames do: [ :each |
-					self class environment
-						at: each asSymbol
-						ifPresent: [ :class | (class includesBehavior: changedClass) ifTrue: [ takenNames remove: each ] ] ] ].
-	justTakenNames removeAll
-]
-
-{ #category : 'visitor' }
 MCPLostRenamedClasses >> visitClassRemoval: aChange [
 
 	justTakenNames removeAll.
@@ -232,7 +241,7 @@ MCPLostRenamedClasses >> visitClassRemoval: aChange [
 MCPLostRenamedClasses >> visitCodeChange: aChange [
 	"Any other change gives no name to a class."
 
-	justTakenNames removeAll
+	
 ]
 
 { #category : 'visitor' }

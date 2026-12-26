@@ -16,6 +16,28 @@ Class {
 	#tag : 'Queries'
 }
 
+{ #category : 'accessing' }
+MCPLostClassChange class >> classNamesIn: aClassDefinition [
+	"The names of the classes that aClassDefinition names on either side, each once. It is read as code, so that a slot, a shared variable or a package is not taken for a class."
+
+	| names |
+	names := OrderedCollection new.
+	{
+		aClassDefinition definition.
+		aClassDefinition classSide definition } do: [ :each |
+			(OCParser parseExpression: each onError: [ :message :errorPosition | nil ]) ifNotNil: [ :node |
+				node allChildren select: [ :child | child isVariable ] thenDo: [ :child | names addIfNotPresent: child name asString ] ] ].
+	^ names
+]
+
+{ #category : 'comparing' }
+MCPLostClassChange class >> definition: aClassDefinition readsAs: anotherClassDefinition [
+	"Whether both, as Epicea recorded them, are the same text on both sides."
+
+	^ aClassDefinition definition = anotherClassDefinition definition and: [
+		  aClassDefinition classSide definition = anotherClassDefinition classSide definition ]
+]
+
 { #category : 'comparing' }
 MCPLostClassChange class >> definition: aClassDefinition saysTheSameAs: anotherClassDefinition [
 	"Whether both, as Epicea recorded them, define the same class."
@@ -71,16 +93,6 @@ MCPLostClassChange class >> withoutEmptySlots: aString [
 	^ (aString copyReplaceAll: 'slots: {}' with: '') trimRight: [ :each | each isSeparator or: [ each = $; ] ]
 ]
 
-{ #category : 'private - renaming' }
-MCPLostClassChange >> addChangesNamedAmong: classChangesByName to: someChanges [
-
-	(self classNamesIn: targetState) do: [ :each |
-			classChangesByName at: each ifPresent: [ :change |
-					(someChanges includes: change) ifFalse: [
-							someChanges add: change.
-							change addChangesNamedAmong: classChangesByName to: someChanges ] ] ]
-]
-
 { #category : 'restoring' }
 MCPLostClassChange >> addDefinitionTo: classChangesByName [
 
@@ -130,28 +142,10 @@ MCPLostClassChange >> changeDescription [
 									   ifFalse: [ 'modified' ]) ] ] ]
 ]
 
-{ #category : 'private - renaming' }
-MCPLostClassChange >> classNamesIn: aDefinition [
-	"Read as code, so that a slot, a shared variable or a package is not taken for a class."
-
-	^ (OCParser parseExpression: aDefinition definition onError: [ :message :errorPosition | ^ #(  ) ]) allChildren
-		  select: [ :each | each isVariable ]
-		  thenCollect: [ :each | each name asString ]
-]
-
 { #category : 'testing' }
 MCPLostClassChange >> hasNewName [
 
 	^ self isOfARenamedClass and: [ renamedClass savedName ~= affectedClassName ]
-]
-
-{ #category : 'testing' }
-MCPLostClassChange >> hasTarget: aClassDefinition [
-	"Whether both read the same, to the letter."
-
-	^ targetState isNotNil and: [
-			  targetState definition = aClassDefinition definition and: [
-				  targetState classSide definition = aClassDefinition classSide definition ] ]
 ]
 
 { #category : 'testing' }
@@ -208,8 +202,7 @@ MCPLostClassChange >> isInImage [
 
 	super isInImage ifFalse: [ ^ false ].
 	(targetState isNil or: [ renamedClasses isEmpty ]) ifTrue: [ ^ true ].
-	^ (self classNamesIn: targetState) , (self classNamesIn: targetState classSide) noneSatisfy: [ :each |
-		  renamedClasses isLeavingName: each ]
+	^ (self class classNamesIn: targetState) noneSatisfy: [ :each | renamedClasses isLeavingName: each ]
 ]
 
 { #category : 'testing' }
@@ -242,16 +235,6 @@ MCPLostClassChange >> modificationOf: aClass [
 	^ targetState isTrait
 		  ifTrue: [ EpTraitModification oldTrait: aClass newTrait: targetState ]
 		  ifFalse: [ EpClassModification oldClass: aClass newClass: targetState ]
-]
-
-{ #category : 'testing' }
-MCPLostClassChange >> names: aLostClassChange among: classChangesByName [
-	"Whether the last definition names that class, as its superclass or a trait, or names one that does."
-
-	| namedChanges |
-	namedChanges := IdentitySet new.
-	self addChangesNamedAmong: classChangesByName to: namedChanges.
-	^ namedChanges includes: aLostClassChange
 ]
 
 { #category : 'restoring' }
@@ -327,8 +310,7 @@ MCPLostClassChange >> restoreNames [
 	"The class's own name and those its definition holds mean the classes the lost sessions left with them, so those classes have them first."
 
 	renamedClasses isEmpty ifTrue: [ ^ self ].
-	(self classNamesIn: targetState) , (self classNamesIn: targetState classSide) , { affectedClassName } do: [ :each |
-		renamedClasses restoreName: each ]
+	(self class classNamesIn: targetState) , { affectedClassName } do: [ :each | renamedClasses restoreName: each ]
 ]
 
 { #category : 'restoring' }

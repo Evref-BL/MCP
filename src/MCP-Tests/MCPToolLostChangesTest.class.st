@@ -233,6 +233,20 @@ MCPToolLostChangesTest >> savedSubclass [
 ]
 
 { #category : 'private - classes' }
+MCPToolLostChangesTest >> savedSubclassWithTraitTwice [
+	"A class the image had at its save, below one that uses a trait and whose superclass uses it as well."
+
+	self savedTraitWithSlots: #(  ).
+	self createClassNamed: self savedClassName superclassName: 'Object' traits: { self savedTraitName }.
+	self createClassNamed: self otherSavedClassName superclassName: self savedClassName traits: { self savedTraitName }.
+	^ self
+		  createClassNamed: self subclassName
+		  superclassName: self otherSavedClassName
+		  slots: #(  )
+		  classSlots: #(  )
+]
+
+{ #category : 'private - classes' }
 MCPToolLostChangesTest >> savedTraitName [
 	"A trait the image had when it was saved."
 
@@ -1287,6 +1301,27 @@ MCPToolLostChangesTest >> testRestoresASubclassUnderTheNewNameOfItsSuperclass [
 	self
 		assert: (self summaryFrom: self list)
 		equals: 'Nothing is lost: the image holds every change of the 1 session since it was last saved.'
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresASubclassWhoseSuperclassesUseATraitALaterSessionChanged [
+	"Pharo 13 logs the subclass as added once for each of the superclasses that use the trait."
+
+	| data subclass |
+	self savedSubclassWithTraitTwice.
+	self inSessionNamed: 'first' do: [ self addSlot: 'own' toClassNamed: self subclassName ].
+	self removeFixtureClasses.
+	self savedSubclassWithTraitTwice.
+	self inSessionNamed: 'second' do: [ self addSlot: 'more' toClassNamed: self savedTraitName ].
+	self removeFixtureClasses.
+	subclass := self savedSubclassWithTraitTwice.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assertCollection: subclass slotNames hasSameElements: #( own ).
+	self assertCollection: (self classNamed: self savedTraitName) slotNames hasSameElements: #( more ).
+	self assert: ((self summaryFrom: self list) beginsWith: 'Nothing is lost')
 ]
 
 { #category : 'tests' }
