@@ -7,6 +7,8 @@ A definition names other classes: its superclass, its traits, the classes of its
 	RootNew << #Sub		""the target state, once a lost session renamed RootA to RootNew""
 
 While the renamings are restored one after the other, the image names some of them the first way and the others the last way, so I compare the saved state under the names the image gives them now.
+
+The class side of a trait has a definition of its own in the log. Before Pharo 15, Epicea installs only the instance side of a trait, so I install the class side myself when it differs.
 "
 Class {
 	#name : 'MCPLostClassChange',
@@ -107,8 +109,7 @@ MCPLostClassChange >> addTargetTo: aDictionary [
 	aDictionary at: #definition put: targetState definition.
 	self
 		imageClassIfPresent: [ :class |
-				(self class sourceOfClassSide: class classSide definitionString saysTheSameAs: targetState classSide definition) ifFalse: [
-					aDictionary at: #classSideDefinition put: targetState classSide definition ] ]
+			(self hasTargetClassSide: class) ifFalse: [ aDictionary at: #classSideDefinition put: targetState classSide definition ] ]
 		ifAbsent: [ ]
 ]
 
@@ -146,6 +147,12 @@ MCPLostClassChange >> changeDescription [
 MCPLostClassChange >> hasNewName [
 
 	^ self isOfARenamedClass and: [ renamedClass savedName ~= affectedClassName ]
+]
+
+{ #category : 'testing' }
+MCPLostClassChange >> hasTargetClassSide: aClass [
+
+	^ self class sourceOfClassSide: aClass classSide definitionString saysTheSameAs: targetState classSide definition
 ]
 
 { #category : 'testing' }
@@ -285,6 +292,17 @@ MCPLostClassChange >> rename: aClassName to: anotherClassName in: aClassDefiniti
 ]
 
 { #category : 'restoring' }
+MCPLostClassChange >> restoreClassSide [
+	"Before Pharo 15, Epicea installs the instance side alone of a trait."
+
+	self
+		imageClassIfPresent: [ :class |
+			(self hasTargetClassSide: class) ifFalse: [
+				(self class compiler evaluate: targetState classSide definitionSource) fluidInstall ] ]
+		ifAbsent: [ ]
+]
+
+{ #category : 'restoring' }
 MCPLostClassChange >> restoreDepthAmong: classChangesByName [
 	"A superclass defined among the changes installs before its subclasses. A removal goes the other way: the deepest class first, as the image has it."
 
@@ -302,7 +320,8 @@ MCPLostClassChange >> restoreIfImpossible: aBlock [
 			(self superclassIsInImage or: [ targetState isTrait ]) ifFalse: [
 					^ aBlock value:
 						  (String streamContents: [ :stream | stream << 'Its superclass ' << targetState superclassName << ' is not in the image.' ]) ].
-			self addition applyCodeChange ]
+			self addition applyCodeChange ].
+	self restoreClassSide
 ]
 
 { #category : 'restoring' }

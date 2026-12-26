@@ -148,8 +148,9 @@ MCPClassesBuiltAgain >> visitTraitAddition: aChange [
 
 { #category : 'visitor' }
 MCPClassesBuiltAgain >> visitTraitModification: aChange [
+	"A change to the class side is logged with the definition of that side, which holds the one of the trait."
 
-	self explainAdditionsBy: aChange newTrait
+	self explainAdditionsBy: aChange newTrait instanceSide
 ]
 
 { #category : 'visitor' }

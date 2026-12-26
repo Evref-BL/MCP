@@ -14,6 +14,14 @@ Class {
 }
 
 { #category : 'private - classes' }
+MCPToolLostChangesTest >> addClassSlot: aSlotName toClassNamed: aClassName [
+
+	self callToolNamed: 'class_update' withArguments: {
+			(#name -> aClassName).
+			(#classSlots -> { (#add -> { aSlotName }) } asDictionary) } asDictionary
+]
+
+{ #category : 'private - classes' }
 MCPToolLostChangesTest >> addSlot: aSlotName toClassNamed: aClassName [
 
 	self callToolNamed: 'class_update' withArguments: {
@@ -781,6 +789,31 @@ MCPToolLostChangesTest >> testRestoresAClassMovedToAnotherTag [
 	self deny: (change includesKey: #conflict).
 	self restore: #(  ).
 	self assert: (self classNamed: self savedClassName) mcpTagName equals: 'Moved'
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresAClassSideSlotOfATrait [
+	"Epicea logs it as a change to the class side alone, and before Pharo 15 it installs the instance side alone."
+
+	| data trait |
+	self savedClassWithTrait.
+	self inSessionNamed: 'lost' do: [
+			self addClassSlot: 'more' toClassNamed: self savedTraitName.
+			self addSlot: 'own' toClassNamed: self otherSavedClassName ].
+	self removeFixtureClasses.
+	self savedClassWithTrait.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assertCollection: ((data at: #restored) collect: [ :each | each at: #element ]) hasSameElements: {
+			self savedTraitName.
+			self otherSavedClassName }.
+	trait := self classNamed: self savedTraitName.
+	self assertCollection: trait slotNames hasSameElements: #( shared ).
+	self assert: (trait classSide hasSlotNamed: #more).
+	self assert: ((self classNamed: self otherSavedClassName) hasSlotNamed: #own).
+	self assertNothingIsLost
 ]
 
 { #category : 'tests' }

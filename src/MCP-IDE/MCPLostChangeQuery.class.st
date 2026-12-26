@@ -58,12 +58,11 @@ MCPLostChangeQuery >> addElementOf: anEvent toChanged: someElementNames orAdded:
 
 { #category : 'private - recording' }
 MCPLostChangeQuery >> behaviorNameOf: aChange [
-	"The name of the class that aChange is about, with ' class' for a class side. An earlier session that started from the same save may have renamed the class since."
+	"The name of the class that aChange is about, with ' class' for a class side."
 
-	| behaviorName className |
+	| behaviorName |
 	behaviorName := aChange behaviorAffectedName asString.
-	className := MCPImageLookup baseNameOf: behaviorName.
-	^ (renamedClasses lastNameOf: className) , (behaviorName allButFirst: className size)
+	^ (self classNameOf: aChange) , (behaviorName allButFirst: (MCPImageLookup baseNameOf: behaviorName) size)
 ]
 
 { #category : 'accessing' }
@@ -91,6 +90,13 @@ MCPLostChangeQuery >> classChangeNamed: aClassName saved: aClassDefinition [
 	^ self ofItsClass: ((MCPLostClassChange className: aClassName saved: aClassDefinition)
 			   undoRenamings: renamingsInSession;
 			   yourself)
+]
+
+{ #category : 'private - recording' }
+MCPLostChangeQuery >> classNameOf: aChange [
+	"The name of the class that aChange is about, on either side. An earlier session that started from the same save may have renamed the class since."
+
+	^ renamedClasses lastNameOf: (MCPImageLookup baseNameOf: aChange behaviorAffectedName)
 ]
 
 { #category : 'accessing' }
@@ -122,14 +128,14 @@ MCPLostChangeQuery >> displaceRemovalOf: aClassName [
 
 { #category : 'private - reading' }
 MCPLostChangeQuery >> elementNameOf: anEvent ifPresent: aBlock [
-	"Evaluate aBlock with the element anEvent changed, named as a lost change names it: Foo>>bar or Foo class>>bar for a method, Foo for a class's definition or comment. A protocol is not an element, nor is anything other than code. A class whose definition stays the same is not changed."
+	"Evaluate aBlock with the element anEvent changed, named as a lost change names it: Foo>>bar or Foo class>>bar for a method, Foo for a class's definition, on either side, or comment. A protocol is not an element, nor is anything other than code. A class whose definition stays the same is not changed."
 
 	anEvent isCodeChange ifFalse: [ ^ self ].
 	anEvent isEpMethodChange ifTrue: [
 			^ aBlock value:
 				  (MCPLostMethodChange elementForBehaviorNamed: anEvent behaviorAffectedName selector: anEvent methodAffectedSelector) ].
 	(anEvent isEpBehaviorChange and: [ anEvent isEpProtocolChange not and: [ anEvent mcpKeepsDefinition not ] ]) ifTrue: [
-		aBlock value: anEvent behaviorAffectedName asString ]
+		aBlock value: (MCPImageLookup baseNameOf: anEvent behaviorAffectedName) ]
 ]
 
 { #category : 'private - reading' }
@@ -354,7 +360,7 @@ MCPLostChangeQuery >> recordModification: aChange from: aClassDefinition to: ano
 
 	aChange mcpKeepsDefinition ifTrue: [ ^ self ].
 	self
-		recordDefinitionOf: (self behaviorNameOf: aChange)
+		recordDefinitionOf: (self classNameOf: aChange)
 		from: aClassDefinition
 		to: (self lastNamesIn: anotherClassDefinition)
 		by: aChange
@@ -584,8 +590,9 @@ MCPLostChangeQuery >> visitTraitAddition: aChange [
 
 { #category : 'visitor' }
 MCPLostChangeQuery >> visitTraitModification: aChange [
+	"A change to the class side is logged with the definition of that side, which holds the one of the trait."
 
-	self recordModification: aChange from: aChange oldTrait to: aChange newTrait
+	self recordModification: aChange from: aChange oldTrait instanceSide to: aChange newTrait instanceSide
 ]
 
 { #category : 'visitor' }
