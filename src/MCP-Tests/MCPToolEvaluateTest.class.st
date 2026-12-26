@@ -135,6 +135,38 @@ MCPToolEvaluateTest >> stoppedTextUnwindingBrieflyOf: aString deferringInto: act
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testErrorOfAGitlocalUrlSaysWhichUrlReadsTheFiles [
+	"Iceberg says that it finds no .git/config, which a Git worktree does not have, and not what loads the files there."
+
+	| error result |
+	result := self
+		          callToolNamed: 'evaluate'
+		          withArguments: { (#code -> 'Iceberg mcRepositoryFor: ''gitlocal:///mcp-tests/worktree/src''') } asDictionary.
+	error := self errorFrom: result.
+	self
+		assert: (error at: #note)
+		equals:
+		'Iceberg reads a gitlocal:// URL in a clone only. To load the files of a Git worktree, or files in no repository, use tonel:///mcp-tests/worktree/src.'.
+	self assert: ((self textFrom: result) lines includes: (error at: #note))
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testErrorOfANotificationsDefaultActionIsTheCodesOwn [
+	"Metacello signals a notification for a conflict, and raises an error when nobody answers it: the code failed, not the tool, and the answer says in its text how to load either version."
+
+	| code error note result |
+	code := '| held | held := MetacelloProjectRegistration registry registrations anyOne.
+MetacelloAllowConflictingProjectUpgrade new existingProjectRegistration: held; newProjectRegistration: held; signal'.
+	result := self callToolNamed: 'evaluate' withArguments: { (#code -> code) } asDictionary.
+	error := self errorFrom: result.
+	note := 'The image holds this project from another repository or at another version. To load the incoming version over it, send onConflictUseIncoming; ignoreImage; get before load. To keep the version the image holds, send onConflictUseLoaded instead.'.
+	self assert: (error at: #errorCode) equals: 'EvaluationRuntimeError'.
+	self assert: (error at: #errorClass) equals: 'MetacelloConflictingProjectError'.
+	self assert: (error at: #note) equals: note.
+	self assert: ((self textFrom: result) lines includes: note)
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateAnsweringTheSilentTranscriptNamesIt [
 
 	| result |
@@ -1497,6 +1529,20 @@ MCPToolEvaluateTest >> testMessageNotUnderstoodByAnInstanceSaysItsClassUnderstan
 		'OrderedCollection itself understands withAll:, but its instances do not: withAll: is a class-side method. Send it to OrderedCollection.'.
 	error := self errorFrom: (self callToolNamed: 'evaluate' withArguments: { (#code -> 'Object new name') } asDictionary).
 	self deny: (error includesKey: #note)
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testMessageNotUnderstoodByMetacelloSaysItLoadsUpgrades [
+	"The selectors that resemble onUpgradeUseIncoming keep the version the image holds, which is the opposite of what it asks."
+
+	| error |
+	error := self errorFrom:
+		         (self callToolNamed: 'evaluate' withArguments: { (#code -> 'Metacello new onUpgradeUseIncoming') } asDictionary).
+	self
+		assert: (error at: #note)
+		equals:
+		'Metacello loads an upgrade unless told otherwise, so leave onUpgradeUseIncoming out. The same project from another repository is a conflict: to load it, send onConflictUseIncoming; ignoreImage; get before load.'.
+	self deny: (error includesKey: #suggestedSelectors)
 ]
 
 { #category : 'tests' }

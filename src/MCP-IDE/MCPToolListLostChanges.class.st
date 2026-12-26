@@ -84,6 +84,8 @@ MCPToolListLostChanges >> dataFor: request from: aLostChangeQuery [
 	data at: #lostCount put: lostChanges size.
 	data at: #alreadyInImageCount put: aLostChangeQuery changes size - lostChanges size.
 	data at: #sessions put: aLostChangeQuery sessionNames.
+	(aLostChangeQuery changesNeedingALoadAmong: lostChanges) ifNotEmpty: [ :changes |
+		data at: #loadFirst put: (self loadFirstTextFor: changes) ].
 	page nextOffset ifNotNil: [ :offset | data at: #nextOffset put: offset ].
 	^ data
 ]
@@ -103,14 +105,14 @@ MCPToolListLostChanges >> description [
 
 { #category : 'private - results' }
 MCPToolListLostChanges >> keysStatedInSummary [
-	"The summary reads 'Listed 25 of 40 lost changes, from 2 sessions since the image was last saved. The image already holds 3 more. Next page: offset 25.'"
+	"The summary reads 'Listed 25 of 40 lost changes, from 2 sessions since the image was last saved. The image already holds 3 more. 7 of them need Zoo, which the image lacks, and the history leaves out what a load brings: load Zoo-Core before you restore. Next page: offset 25.'"
 
-	^ #( lostCount alreadyInImageCount nextOffset )
+	^ #( lostCount alreadyInImageCount loadFirst nextOffset )
 ]
 
 { #category : 'private - results' }
 MCPToolListLostChanges >> successSummaryForData: data [
-	"How many changes are lost, of how many sessions since the save, and how many more the image holds already, which says the history was read even when nothing is lost."
+	"How many changes are lost, of how many sessions since the save, how many more the image holds already, which says the history was read even when nothing is lost, and what to load before restoring them."
 
 	| listedCount lostCount sessionsText |
 	(data at: #sessions) ifEmpty: [ ^ 'No session ran since the image was last saved, so it lost nothing.' ].
@@ -128,6 +130,7 @@ MCPToolListLostChanges >> successSummaryForData: data [
 						  << ' of ' ].
 			  stream << (self textForCount: lostCount noun: 'lost change') << ', from ' << sessionsText
 			  << ' since the image was last saved.'.
+			  data at: #loadFirst ifPresent: [ :text | stream << ' ' << text ].
 			  (data at: #alreadyInImageCount) > 0 ifTrue: [
 				  stream << ' The image already holds ' << (data at: #alreadyInImageCount) printString << ' more.' ].
 			  data at: #nextOffset ifPresent: [ :offset | stream << ' Next page: offset ' << offset printString << '.' ] ]

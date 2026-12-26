@@ -135,7 +135,7 @@ MCPEvaluateCommand >> ending [
 
 { #category : 'executing' }
 MCPEvaluateCommand >> evaluate [
-	"What the code writes to the Transcript comes back with its value. Printing the value runs its class's own code, so a failure there is told apart from one of the code."
+	"What the code writes to the Transcript comes back with its value. Printing the value runs its class's own code, so a failure there is told apart from one of the code. An error the default action of a notification raises, as Metacello's does for a conflict nobody settles, is one of the code that signaled it."
 
 	| notice result warningDescriptions |
 	notice := nil.
@@ -147,7 +147,10 @@ MCPEvaluateCommand >> evaluate [
 						          nil ] ] ]
 		          on: Exception
 		          do: [ :error |
-				          (error isKindOf: Notification) ifTrue: [ self resumeNotification: error collectingWarningInto: warningDescriptions ].
+				          (error isKindOf: Notification) ifTrue: [
+						          [ self resumeNotification: error collectingWarningInto: warningDescriptions ]
+							          on: Error
+							          do: [ :raised | ^ self runtimeFailureFor: raised ] ].
 				          error mcpSyntaxNotice ifNotNil: [ :syntaxNotice | ^ self syntaxFailureFor: syntaxNotice ].
 				          self restartWhatASaveStoppedBefore: error.
 				          ^ self runtimeFailureFor: error ].

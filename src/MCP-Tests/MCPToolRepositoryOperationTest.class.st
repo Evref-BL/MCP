@@ -8,6 +8,39 @@ Class {
 	#package : 'MCP-Tests'
 }
 
+{ #category : 'asserting' }
+MCPToolRepositoryOperationTest >> assertALoadOfVersionOneLeavesProject: aProjectName at: aLocation [
+	"A Metacello load of version 1 of the project over its checkout, registered at version 2, gets version 1 and leaves the checkout as it is, with its uncommitted file. A reload then brings version 2 back, and drops a change that only the image holds, as the warning says."
+
+	| baselineName branch code head notes result |
+	baselineName := 'BaselineOf' , aProjectName.
+	notes := aLocation / 'notes.txt'.
+	self write: 'uncommitted' to: notes.
+	branch := self git: 'symbolic-ref --short HEAD' in: aLocation.
+	head := self git: 'rev-parse HEAD' in: aLocation.
+	self removeClassNamed: baselineName.
+	self removePackageNamed: baselineName.
+
+	code := 'Metacello new baseline: ''{1}''; repository: ''github://mcp-tests/{1}:v1/src''; load' format: { aProjectName }.
+	result := self callToolNamed: 'evaluate' withArguments: { (#code -> code) } asDictionary.
+	self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+	self deny: ((self classNamed: baselineName) includesSelector: #version).
+	self assertCollection: (self warningsFrom: result) includesAll: { (String streamContents: [ :stream |
+				 stream << 'MCPCheckoutLeftInPlace: The load read v1 of ' << aProjectName << ' from Git, and the checkout stays on ' << branch
+				 << ' in ' << aLocation fullName
+				 <<
+				 '. The packages it loaded are those of v1, not of the checkout''s files: an export would write them over the files. Before you work on that project again, load the files with repository_reload: loading its baseline is not enough. The reload drops the changes that only the image holds, so first read the source of those you want to keep, and compile them again after it.' ]) }.
+	self assert: (self git: 'symbolic-ref --short HEAD' in: aLocation) equals: branch.
+	self assert: (self git: 'rev-parse HEAD' in: aLocation) equals: head.
+	self assert: notes contents equals: 'uncommitted'.
+
+	(self classNamed: baselineName) compile: 'inTheImageOnly ^ 1' classified: 'accessing'.
+	result := self callToolNamed: 'repository_reload' withArguments: { (#repository -> aProjectName) } asDictionary.
+	self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+	self assert: ((self classNamed: baselineName) includesSelector: #version).
+	self deny: ((self classNamed: baselineName) includesSelector: #inTheImageOnly)
+]
+
 { #category : 'tests' }
 MCPToolRepositoryOperationTest >> attachReadmeOnlyCheckoutNamed: aRepositoryName location: aLocation [
 	"A checkout whose one commit holds a README, as a forge makes a repository, attached before anything says where its sources are."
@@ -290,6 +323,109 @@ MCPToolRepositoryOperationTest >> testACreatedRepositoryReattachesWithItsPackage
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testALoadFindsAnOlderVersionsSourcesWithoutAProjectFile [
+	"The load names the directory in its URL, which Iceberg does not hand over, so the package is looked for in the commit. In two directories, there is no telling which is meant."
+
+	| location packageName repository repositoryName |
+	repositoryName := 'MCP Attach Undeclared Sources Test'.
+	packageName := 'MCPToolRepositoryOperationUndeclaredSourcesPackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestUndeclaredSources'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationUndeclaredSourcesClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self commitCheckoutNamed: repositoryName at: location holding: packageName.
+					self git: 'branch latest' in: location.
+					(location / 'code') ensureCreateDirectory.
+					self git: 'mv src code/pharo' in: location.
+					(location / '.project') delete.
+					self commitAllIn: location message: 'Older sources'.
+					self git: 'tag v1' in: location.
+					location / 'code' / 'pharo' copyAllTo: location / 'copy'.
+					self commitAllIn: location message: 'Twice the sources'.
+					self git: 'tag v2' in: location.
+					self git: 'checkout latest' in: location.
+					self attachRepositoryNamed: repositoryName location: location pathString packages: #(  ).
+					repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+					self assert: repository subdirectory equals: 'src'.
+
+					self assert: ((repository metacelloAdapter: 'v1') packageNamed: packageName) package name equals: packageName.
+					self
+						should: [ (repository metacelloAdapter: 'v2') packageNamed: packageName ]
+						raise: NotFound
+						whoseDescriptionIncludes:
+						packageName , ', which v2 of ' , repositoryName , ' holds in several directories: code/pharo, copy'
+						description: 'It names the directories' ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testALoadOfAConflictingVersionTakesWhatItsErrorSays [
+	"Version 2 is held, and version 1 comes from a Git worktree of the same clone. The call the error names loads version 1, its baseline too."
+
+	| baselineName code load result |
+	self withCheckoutOfTwoVersionsOfProject: 'MCPConflictLoadTest' do: [ :location |
+			baselineName := 'BaselineOfMCPConflictLoadTest'.
+			self git: 'worktree add v1 v1' in: location.
+			self removeClassNamed: baselineName.
+			self removePackageNamed: baselineName.
+			load := [ :directory :options |
+				        code := 'Metacello new baseline: ''MCPConflictLoadTest''; repository: ''tonel://{1}''; {2} load' format: {
+						                (directory / 'src') pathString.
+						                options }.
+				        self callToolNamed: 'evaluate' withArguments: { (#code -> code) } asDictionary ].
+			self deny: (self resultIndicatesError: (load value: location value: '')).
+			self assert: ((self classNamed: baselineName) includesSelector: #version).
+
+			result := load value: location / 'v1' value: ''.
+			self assert: ((self errorFrom: result) at: #errorClass) equals: 'MetacelloConflictingProjectError'.
+
+			result := load value: location / 'v1' value: 'onConflictUseIncoming; ignoreImage; get;'.
+			self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+			self deny: ((self classNamed: baselineName) includesSelector: #version) ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testALoadOfAnotherVersionLeavesACreatedCheckoutWhereItIs [
+	"A repository repository_create started is the user's own, as an attached one is."
+
+	self
+		withCheckoutOfTwoVersionsOfProject: 'MCPCreatedLoadTest'
+		do: [ :location | self assertALoadOfVersionOneLeavesProject: 'MCPCreatedLoadTest' at: location ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testALoadOfAnotherVersionLeavesAnAttachedCheckoutWhereItIs [
+	"A load reads the version it names from its commit. The checkout keeps its branch, its commits and its uncommitted changes, and evaluate says that the image has another version than the files."
+
+	self withCheckoutOfTwoVersionsOfProject: 'MCPAttachedLoadTest' do: [ :location |
+			self removeRegisteredRepositoriesNamed: 'MCPAttachedLoadTest'.
+			self deny:
+				(self resultIndicatesError: (self attachRepositoryNamed: 'MCPAttachedLoadTest' location: location pathString packages: #(  ))).
+			self assertALoadOfVersionOneLeavesProject: 'MCPAttachedLoadTest' at: location ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testALoadReadsAVersionThatKeptItsSourcesElsewhere [
+
+	| location notes packageName repository repositoryName |
+	repositoryName := 'MCP Attach Moved Sources Test'.
+	packageName := 'MCPToolRepositoryOperationMovedSourcesPackage'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestMovedSources'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationMovedSourcesClass' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self commitCheckoutNamed: repositoryName at: location holding: packageName.
+					self git: 'tag v1' in: location.
+					self git: 'mv src code' in: location.
+					notes := location / '.project'.
+					self write: (notes contents copyReplaceAll: '''src''' with: '''code''') to: notes.
+					self commitAllIn: location message: 'Move the sources'.
+					self attachRepositoryNamed: repositoryName location: location pathString packages: #(  ).
+					repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+					self assert: repository subdirectory equals: 'code'.
+
+					self assert: ((repository metacelloAdapter: 'v1') packageNamed: packageName) package name equals: packageName.
+					self should: [ (repository metacelloAdapter: 'v1') packageNamed: 'MCPToolRepositoryOperationNoSuchPackage' ] raise: NotFound whoseDescriptionIncludes: 'MCPToolRepositoryOperationNoSuchPackage, which v1 of ' description: 'It names the version' ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testAdoptHeadAdoptsRepositoryHeadAndReportsBeforeAfterModifiedPackages [
 	"Adopting recomputes the marks against HEAD: a package whose image holds what HEAD holds loses its mark, one whose image differs keeps it."
 
@@ -315,6 +451,35 @@ MCPToolRepositoryOperationTest >> testAdoptHeadAdoptsRepositoryHeadAndReportsBef
 			self assertCollection: data keys hasSameElements: #( unmarkedPackages modifiedPackages ).
 			self assert: (data at: #unmarkedPackages) equals: #( 'MCP' ).
 			self assert: (data at: #modifiedPackages) equals: #( 'MCP-Tests' ) ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAdoptHeadAndReloadKeepTheSourceDirectoryAttachWasGiven [
+	"The .project at HEAD names src, and the repository was attached with the other source directory. It stays there when git moves HEAD, so that the next export still writes its packages."
+
+	| location repository repositoryName result |
+	repositoryName := 'MCP Keep Source Directory Test'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestKeepSourceDirectory'.
+	self withTwoSourceDirectoriesIn: location repositoryNamed: repositoryName do: [
+			self removeRegisteredRepositoriesNamed: repositoryName.
+			self callToolNamed: 'repository_attach' withArguments: {
+					(#repository -> repositoryName).
+					(#location -> location pathString).
+					(#subdirectory -> 'interop/src') } asDictionary.
+			repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+			#( 'repository_head_adopt' 'repository_reload' ) do: [ :toolName |
+					self write: toolName to: location / 'notes.txt'.
+					self commitAllIn: location message: 'Move HEAD'.
+					result := self callToolNamed: toolName withArguments: { (#repository -> repositoryName) } asDictionary.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					self assert: repository subdirectory equals: 'interop/src'.
+					self assert: (self packageNamesIn: repository) equals: { 'MCPToolRepositoryOperationInterop' } ].
+
+			(self classNamed: 'MCPToolRepositoryOperationInteropClass') compile: 'changed ^ true' classified: 'accessing'.
+			result := self callToolNamed: 'repository_export' withArguments: { (#repository -> repositoryName) } asDictionary.
+			self
+				assertCollection: ((self dataFrom: result) at: #written)
+				includesAll: #( 'interop/src/MCPToolRepositoryOperationInterop/MCPToolRepositoryOperationInteropClass.class.st' ) ]
 ]
 
 { #category : 'tests' }
@@ -391,6 +556,40 @@ MCPToolRepositoryOperationTest >> testAdoptHeadKeepsTheMarkOfAChangeHeadLacks [
 					self assert: (repository modifiedPackages collect: [ :each | each name ] as: Array) equals: { packageName }.
 					self assert: ((self dataFrom: result) at: #modifiedPackages) equals: { packageName }.
 					self assert: (repository workingCopy diffToReferenceCommit includesPackageNamed: packageName) ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAdoptHeadKeepsThePackagesAddedAndRemovedSinceItsCommit [
+	"Two packages are committed. One is then removed from the repository and another added to it, neither committed, while a commit made with git brings a fourth: the repository keeps both changes and takes the fourth."
+
+	| location names packageDirectory repository repositoryName result |
+	repositoryName := 'MCP Adopt Keeps Packages Test'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAdoptKeepsPackages'.
+	names := #( 'MCPAdoptRemovedPackage' 'MCPAdoptKeptPackage' 'MCPAdoptAddedPackage' ).
+	self withExportPackageNamed: names first className: 'MCPAdoptRemovedClass' do: [
+			self withExportPackageNamed: names second className: 'MCPAdoptKeptClass' do: [
+					self withExportPackageNamed: names third className: 'MCPAdoptAddedClass' do: [
+							self withCleanRepositoryNamed: repositoryName location: location do: [
+									self
+										createRepositoryNamed: repositoryName
+										location: location
+										subdirectory: 'src'
+										packages: (names first: 2).
+									self commitRepositoryNamed: repositoryName message: 'Two packages'.
+									self callToolNamed: 'repository_update' withArguments: {
+											(#repository -> repositoryName).
+											(#addPackages -> { names third }).
+											(#removePackages -> { names first }) } asDictionary.
+									packageDirectory := location / 'src' / 'MCPAdoptPulledPackage'.
+									self write: 'Package { #name : ''MCPAdoptPulledPackage'' }' to: packageDirectory / 'package.st'.
+									self commitAllIn: location message: 'A package from elsewhere'.
+
+									result := self callToolNamed: 'repository_head_adopt' withArguments: { (#repository -> repositoryName) } asDictionary.
+									self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+									repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+									self
+										assertCollection: (self packageNamesIn: repository)
+										hasSameElements: #( 'MCPAdoptKeptPackage' 'MCPAdoptAddedPackage' 'MCPAdoptPulledPackage' ) ] ] ] ]
 ]
 
 { #category : 'tests' }
@@ -1015,7 +1214,7 @@ MCPToolRepositoryOperationTest >> testAttachWithoutPackagesWarns [
 
 { #category : 'tests' }
 MCPToolRepositoryOperationTest >> testAttachedCheckoutAtTheLoadedVersionStaysOnItsBranch [
-	"A load naming the version an attached checkout's branch is at leaves the checkout as it is: on its branch, with its uncommitted changes."
+	"A load naming the version an attached checkout's branch is at leaves the checkout as it is: on its branch, with its uncommitted changes. There is nothing to warn of."
 
 	| branch location notes packageName repository repositoryName |
 	repositoryName := 'MCP Attach Load Test'.
@@ -1034,40 +1233,11 @@ MCPToolRepositoryOperationTest >> testAttachedCheckoutAtTheLoadedVersionStaysOnI
 						(self resultIndicatesError: (self attachRepositoryNamed: repositoryName location: location pathString packages: #(  ))).
 					repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
 
-					(repository metacelloAdapter: 'v1') fetchPackageNamed: packageName.
+					[ (repository metacelloAdapter: 'v1') loadPackageNamed: packageName intoLoader: MCVersionLoader new ]
+						on: MCPCheckoutLeftInPlace
+						do: [ :warning | self fail: warning messageText ].
 					self assert: notes contents equals: 'uncommitted'.
 					self assert: (self git: 'symbolic-ref --short HEAD' in: location) equals: branch ] ]
-]
-
-{ #category : 'tests' }
-MCPToolRepositoryOperationTest >> testAttachedCheckoutRefusesALoadThatWouldDiscardItsChanges [
-	"A load naming another version of an attached checkout checks that version out, which over uncommitted changes would discard them: that is refused, and the checkout keeps its branch and its changes. Once they are gone, the load checks the version out."
-
-	| branch location notes packageName repository repositoryName versionCommit |
-	repositoryName := 'MCP Attach Load Test'.
-	packageName := 'MCPToolRepositoryOperationAttachLoadPackage'.
-	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAttachLoad'.
-	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationAttachLoadClass' do: [
-			self withCleanRepositoryNamed: repositoryName location: location do: [
-					self commitCheckoutNamed: repositoryName at: location holding: packageName.
-					self git: 'tag v1' in: location.
-					versionCommit := self git: 'rev-parse HEAD' in: location.
-					notes := location / 'notes.txt'.
-					self write: 'committed' to: notes.
-					self commitAllIn: location message: 'Add notes'.
-					self write: 'uncommitted' to: notes.
-					branch := self git: 'symbolic-ref --short HEAD' in: location.
-					self deny:
-						(self resultIndicatesError: (self attachRepositoryNamed: repositoryName location: location pathString packages: #(  ))).
-					repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
-
-					self should: [ (repository metacelloAdapter: 'v1') fetchPackageNamed: packageName ] raise: IceCheckoutConflictError.
-					self assert: notes contents equals: 'uncommitted'.
-					self assert: (self git: 'symbolic-ref --short HEAD' in: location) equals: branch.
-
-					self git: 'checkout -- notes.txt' in: location.
-					(repository metacelloAdapter: 'v1') fetchPackageNamed: packageName.
-					self assert: (self git: 'rev-parse HEAD' in: location) equals: versionCommit ] ]
 ]
 
 { #category : 'tests' }
@@ -3776,6 +3946,39 @@ MCPToolRepositoryOperationTest >> updateRepositoryNamed: aRepositoryName subdire
 			          (#subdirectory -> aSubdirectory).
 			          (#addPackages -> packageNames) } asDictionary.
 	self deny: (self resultIndicatesError: result) description: (self summaryFrom: result)
+]
+
+{ #category : 'private' }
+MCPToolRepositoryOperationTest >> withCheckoutOfTwoVersionsOfProject: aProjectName do: aBlock [
+	"A checkout repository_create made of a project that holds its baseline alone, with two commits: the first, tagged v1, holds the baseline without the method version that the second gives it. aBlock takes its location."
+
+	| baselineName location result |
+	baselineName := 'BaselineOf' , aProjectName.
+	location := self temporaryRepositoryLocationNamed: aProjectName.
+	[
+		self withExportPackageNamed: baselineName className: baselineName do: [
+				self withCleanRepositoryNamed: aProjectName location: location do: [
+						self callToolNamed: 'class_update' withArguments: {
+								(#name -> baselineName).
+								(#superclass -> 'BaselineOf') } asDictionary.
+						(self classNamed: baselineName) compile: 'baseline: spec <baseline> spec for: #common do: [ ]' classified: 'baselines'.
+						self
+							createRepositoryNamed: aProjectName
+							location: location
+							subdirectory: 'src'
+							packages: { baselineName }.
+						self git: ('remote add origin https://github.com/mcp-tests/{1}.git' format: { aProjectName }) in: location.
+						result := self commitRepositoryNamed: aProjectName message: 'First'.
+						self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+						self git: 'tag v1' in: location.
+						(self classNamed: baselineName) compile: 'version ^ 2' classified: 'accessing'.
+						self write: 'committed' to: location / 'notes.txt'.
+						result := self commitRepositoryNamed: aProjectName message: 'Second'.
+						self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+						aBlock value: location ] ] ] ensure: [
+			Metacello registry
+				baseline: aProjectName;
+				unregister ]
 ]
 
 { #category : 'private' }

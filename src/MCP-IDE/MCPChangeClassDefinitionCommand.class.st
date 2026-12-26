@@ -97,14 +97,16 @@ MCPChangeClassDefinitionCommand >> checkAddedBy: aSlotDelta to: aBehavior under:
 
 { #category : 'checking' }
 MCPChangeClassDefinitionCommand >> checkLayoutOf: aClass [
-	"A slot that the patch or a trait gives a class whose layout holds none would not be there, and one the patch renames or moves would be gone. A subclass of such a layout cannot follow a class that gets slots."
+	"A slot that the patch or a trait gives a class whose layout holds none would not be there, one the patch renames or moves would be gone, and so would one it leaves alone. A subclass of such a layout cannot follow a class that gets slots."
 
-	| asksForSlots |
+	| asksForSlots layoutClass left |
+	layoutClass := layoutName ifNil: [ aClass classLayout class ] ifNotNil: [ self resolvedLayoutClassNamed: layoutName ].
 	asksForSlots := self slotDelta added isNotEmpty or: [
 		                self slotDelta namesMoved isNotEmpty or: [
 			                (self newTraitsOf: aClass) anySatisfy: [ :each | each slots isNotEmpty ] ] ].
-	asksForSlots ifTrue: [
-		self refuseSlotsWith: (layoutName ifNil: [ aClass classLayout class ] ifNotNil: [ self resolvedLayoutClassNamed: layoutName ]) ].
+	asksForSlots ifTrue: [ self refuseSlotsWith: layoutClass ].
+	left := traitNames ifNil: [ self namesOf: aClass slots ] ifNotNil: [ self ownSlotNamesOf: aClass ].
+	self refuseSlotsWith: layoutClass losing: (left copyWithoutAll: self slotDelta removed).
 	((self slotNamesOf: aClass) isNotEmpty or: [ self slotDelta pulledUp isNotEmpty ]) ifTrue: [ self refuseSlotsBelow: aClass ]
 ]
 

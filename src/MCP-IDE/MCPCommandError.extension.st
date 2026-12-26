@@ -176,28 +176,21 @@ MCPCommandError class >> signalClassAlreadyExistsNamed: aClassName package: aPac
 ]
 
 { #category : '*MCP-IDE' }
-MCPCommandError class >> signalClassAlreadyExistsNamed: aClassName superclass: aSuperclassName definedSlots: someAssociations [
-	"class_create's refusal of a class that exists, when the call names a superclass that already has slots the class or its subclasses define. A class cannot define a slot one of its superclasses has, so class_update refuses to move the class there, and no call to it is written: the refusal says which class defines which of those slots. someAssociations map each class that defines some, the class first and then its subclasses, to their names."
+MCPCommandError class >> signalClassAlreadyExistsNamed: aClassName superclass: aSuperclassName slotsBelow: someAssociations [
+	"class_create's refusal of a class that exists, when the call names a superclass that already has slots a subclass of the class defines. A class cannot define a slot one of its superclasses has, and a call to class_update changes the slots of one class only, so the subclasses come first: the refusal says which defines which of those slots. someAssociations map each of those subclasses to their names."
 
-	| slotNames |
-	slotNames := someAssociations inject: #(  ) into: [ :names :each | names , each value asArray ].
+	| places slotNames |
+	slotNames := someAssociations flatCollect: [ :each | each value asArray ].
+	places := someAssociations collect: [ :each |
+			          '{1} from {2}' format: {
+					          (self joinedNames: each value).
+					          each key } ].
 	^ self
 		  signalErrorCode: #ClassAlreadyExists
 		  message: (String streamContents: [ :stream |
-					   stream << 'Class ' << aClassName << ' already exists.'.
-					   someAssociations do: [ :each |
-							   stream << ' ' << each key.
-							   each key = aClassName ifFalse: [ stream << ', a subclass of ' << aClassName << ',' ].
-							   stream << ' defines the ' << (each value size = 1
-								    ifTrue: [ 'slot ' ]
-								    ifFalse: [ 'slots ' ]) << (self joinedNames: each value) << ', which ' << aSuperclassName << ' already has.' ].
-					   stream << ' A class cannot define a slot one of its superclasses has, so class_update cannot move ' << aClassName
-					   << ' under ' << aSuperclassName << ' until ' << (self joinedNames: (someAssociations collect: [ :each | each key ]))
-					   << (someAssociations size = 1
-							    ifTrue: [ ' no longer defines ' ]
-							    ifFalse: [ ' no longer define ' ]) << (slotNames size = 1
-						    ifTrue: [ slotNames first ]
-						    ifFalse: [ 'those slots' ]) << '. class_get shows the slots a class defines.' ])
+					   stream << 'Class ' << aClassName << ' already exists. class_update cannot move it under ' << aSuperclassName
+					   << ' while its subclasses define slots that ' << aSuperclassName << ' has. Remove them first: '
+					   << (self joinedNames: places) << '.' ])
 		  details: {
 				  (#class -> aClassName).
 				  (#superclass -> aSuperclassName).

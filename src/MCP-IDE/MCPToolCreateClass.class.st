@@ -57,7 +57,7 @@ MCPToolCreateClass >> checkArguments: request [
 
 { #category : 'private - errors' }
 MCPToolCreateClass >> classUpdateArgumentsFor: aClass from: request [
-	"The arguments of the class_update call that gives aClass what this call asked class_create for and it lacks, its name first and the rest in the order class_create takes them: each one the call gave that aClass does not have. The slots aClass lacks are counted under the superclass the call names, since class_update moves a class before it changes its slots: one that superclass defines is not given again, and one aClass inherits only where it is now is. A list class_update replaces whole keeps what aClass has, so nothing is removed. A trait is given no superclass, as class_update gives a trait none."
+	"The arguments of the class_update call that gives aClass what this call asked class_create for and it lacks, its name first and the rest in the order class_create takes them: each one the call gave that aClass does not have. The slots aClass lacks are counted under the superclass the call names, since class_update moves a class before it changes its slots: one that superclass defines is not given again, but removed from aClass when it defines it too, and one aClass inherits only where it is now is given. A list class_update replaces whole keeps what aClass has. A trait is given no superclass, as class_update gives a trait none."
 
 	| arguments newSuperclass |
 	arguments := OrderedDictionary new.
@@ -171,7 +171,7 @@ MCPToolCreateClass >> newSuperclassNameOf: aClass in: request [
 
 { #category : 'private - errors' }
 MCPToolCreateClass >> refuseExisting: aClass from: request [
-	"class_create's refusal of a class that exists. A class of another project than the package the call names, as one of Pharo's own, is not the caller's to change, so the call is asked for another name and given no class_update call. class_update makes no class a trait and no trait a class, so a call that names a superclass asking for the other kind, Trait where a class exists or a class where a trait does, is told which kind exists; one that names none asks for neither. A call that names a superclass with a slot the class or one of its subclasses defines is told so, since class_update would refuse that move. Otherwise the refusal writes the class_update call that gives the class what the call asks for and it lacks, and names what the class has that a list the call gives leaves out, which that call keeps."
+	"class_create's refusal of a class that exists. A class of another project than the package the call names, as one of Pharo's own, is not the caller's to change, so the call is asked for another name and given no class_update call. class_update makes no class a trait and no trait a class, so a call that names a superclass asking for the other kind, Trait where a class exists or a class where a trait does, is told which kind exists; one that names none asks for neither. A call that names a superclass with a slot one of the subclasses defines is told so, since class_update would refuse that move. Otherwise the refusal writes the class_update call that gives the class what the call asks for and it lacks, and names what the class has that a list the call gives leaves out, which that call keeps."
 
 	| packageName superclassName |
 	packageName := aClass package ifNotNil: [ :package | package name asString ].
@@ -185,8 +185,8 @@ MCPToolCreateClass >> refuseExisting: aClass from: request [
 		^ MCPCommandError signalClassAlreadyExistsNamed: aClass name asString askedForATrait: superclassName = 'Trait' ].
 	(self newSuperclassNameOf: aClass in: request) ifNotNil: [ :name |
 			(self class environment classNamed: name) ifNotNil: [ :superclass |
-					(self slotsDefinedBy: aClass alsoIn: superclass) ifNotEmpty: [ :defined |
-						^ MCPCommandError signalClassAlreadyExistsNamed: aClass name asString superclass: name definedSlots: defined ] ] ].
+					(self slotsDefinedBelow: aClass alsoIn: superclass) ifNotEmpty: [ :defined |
+						^ MCPCommandError signalClassAlreadyExistsNamed: aClass name asString superclass: name slotsBelow: defined ] ] ].
 	^ MCPCommandError
 		  signalClassAlreadyExistsNamed: aClass name asString
 		  update: (self classUpdateArgumentsFor: aClass from: request)
@@ -212,12 +212,21 @@ MCPToolCreateClass >> requestedContextFor: request [
 ]
 
 { #category : 'private - errors' }
-MCPToolCreateClass >> slotNamesOf: aBehavior alsoIn: aSuperclass [
-	"The slots aBehavior defines itself that aSuperclass also has, its own or inherited: those it could not define under aSuperclass."
+MCPToolCreateClass >> slotNamesOf: aBehavior alsoIn: aSuperclassOrNil [
+	"The slots aBehavior defines itself that aSuperclassOrNil also has, its own or inherited: those it could not define under it. None when it is nil, the class staying where it is, nor when it is aBehavior or below it, where class_update moves nothing."
 
 	| inherited |
-	inherited := aSuperclass allInstVarNames collect: [ :each | each asString ] as: Set.
+	(aSuperclassOrNil isNil or: [ aSuperclassOrNil includesBehavior: aBehavior ]) ifTrue: [ ^ #(  ) ].
+	inherited := aSuperclassOrNil allInstVarNames collect: [ :each | each asString ] as: Set.
 	^ aBehavior instVarNames collect: [ :each | each asString ] thenSelect: [ :each | inherited includes: each ]
+]
+
+{ #category : 'private - errors' }
+MCPToolCreateClass >> slotNamesOf: aBehavior notIn: aSuperclassOrNil [
+	"The slots aBehavior defines itself and still would define under aSuperclassOrNil."
+
+	^ (aBehavior instVarNames collect: [ :each | each asString ]) copyWithoutAll:
+		  (self slotNamesOf: aBehavior alsoIn: aSuperclassOrNil)
 ]
 
 { #category : 'private - errors' }
@@ -230,10 +239,11 @@ MCPToolCreateClass >> slotNamesOf: aBehavior under: aSuperclassOrNil [
 
 { #category : 'private - errors' }
 MCPToolCreateClass >> slotPatchIn: request named: anArgumentName giving: aBehavior under: aSuperclassOrNil [
-	"The class_update patch of the slots the argument gives that aBehavior lacks, counted under aSuperclassOrNil as slotNamesOf:under: counts them, or an empty one when it lacks none. class_update refuses to add a slot that a subclass of aBehavior defines, and pulls it up from there instead, so such a slot is pulled up by name and any other added as the call gives it, its definition included."
+	"The class_update patch of the slots the argument gives that aBehavior lacks, counted under aSuperclassOrNil as slotNamesOf:under: counts them, or an empty one when it lacks none. A slot aBehavior defines and that superclass has too is removed: class_update moves the class only without it, and the instances keep its value. class_update refuses to add a slot that a subclass of aBehavior defines, and pulls it up from there instead, so such a slot is pulled up by name and any other added as the call gives it, its definition included."
 
 	| definedBelow lacked patch |
 	patch := OrderedDictionary new.
+	(self slotNamesOf: aBehavior alsoIn: aSuperclassOrNil) ifNotEmpty: [ :names | patch at: 'remove' put: names asArray ].
 	lacked := self slotsIn: request argumentNamed: anArgumentName lackedFrom: (self slotNamesOf: aBehavior under: aSuperclassOrNil).
 	lacked ifEmpty: [ ^ patch ].
 	definedBelow := Set new.
@@ -246,12 +256,12 @@ MCPToolCreateClass >> slotPatchIn: request named: anArgumentName giving: aBehavi
 ]
 
 { #category : 'private - errors' }
-MCPToolCreateClass >> slotsDefinedBy: aClass alsoIn: aSuperclass [
-	"The instance-side slots aClass and its subclasses define that aSuperclass already has, as each class that defines some, aClass first, with their names. A class cannot define a slot one of its superclasses has, so class_update refuses to move aClass under aSuperclass while any is left. The class side is left out, since class_update's move refuses nothing there. A superclass that is aClass or one of its subclasses gives none, as class_update refuses that move for a reason of its own."
+MCPToolCreateClass >> slotsDefinedBelow: aClass alsoIn: aSuperclass [
+	"The instance-side slots the subclasses of aClass define that aSuperclass already has, as each class that defines some with their names. A class cannot define a slot one of its superclasses has, and a call to class_update changes the slots of one class, so class_update refuses to move aClass under aSuperclass while any is left. The class side is left out, since class_update's move refuses nothing there. A superclass that is aClass or one of its subclasses gives none, as class_update refuses that move for a reason of its own."
 
 	(aSuperclass includesBehavior: aClass) ifTrue: [ ^ #(  ) ].
-	^ ({ aClass } , aClass allSubclasses asArray collect: [ :each |
-		   each name asString -> (self slotNamesOf: each alsoIn: aSuperclass) ]) reject: [ :each | each value isEmpty ]
+	^ (aClass allSubclasses asArray collect: [ :each | each name asString -> (self slotNamesOf: each alsoIn: aSuperclass) ]) reject: [
+		  :each | each value isEmpty ]
 ]
 
 { #category : 'private - errors' }
@@ -314,13 +324,14 @@ MCPToolCreateClass >> toolSpec [
 
 { #category : 'private - errors' }
 MCPToolCreateClass >> unlistedNamesOf: aClass in: request [
-	"What aClass has that a list the call gives leaves out: for each such list, in the order class_create takes them, its argument name and those names. A list the call does not give leaves nothing out; a slot definition lists its slot's name. class_create gives a class whole, so the caller may mean those to go, while class_update keeps them unless told otherwise."
+	"What aClass has that a list the call gives leaves out: for each such list, in the order class_create takes them, its argument name and those names. A list the call does not give leaves nothing out; a slot definition lists its slot's name, and a slot the new superclass has too is not left out, since the class keeps it from there. class_create gives a class whole, so the caller may mean those to go, while class_update keeps them unless told otherwise."
 
-	| unlisted |
+	| newSuperclass unlisted |
+	newSuperclass := (self newSuperclassNameOf: aClass in: request) ifNotNil: [ :name | self class environment classNamed: name ].
 	unlisted := OrderedCollection new.
 	{
-		('slots' -> aClass instVarNames).
-		('classSlots' -> aClass classSide instVarNames).
+		('slots' -> (self slotNamesOf: aClass notIn: newSuperclass)).
+		('classSlots' -> (self slotNamesOf: aClass classSide notIn: (newSuperclass ifNotNil: [ :superclass | superclass classSide ]))).
 		('traits' -> (aClass traits collect: [ :each | each name ])).
 		('sharedVariables' -> aClass classVarNames).
 		('sharedPools' -> (aClass sharedPools collect: [ :each | each name ])) } do: [ :each |

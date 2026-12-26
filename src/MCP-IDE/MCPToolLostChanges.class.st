@@ -58,6 +58,24 @@ MCPToolLostChanges >> keyOrder [
 ]
 
 { #category : 'private - results' }
+MCPToolLostChanges >> loadFirstTextFor: someLostChanges [
+	"3 of them need Zoo and Lion, which the image lacks, and the history leaves out what a load brings: load Zoo-Core before you restore."
+
+	| packageNames |
+	packageNames := (someLostChanges collect: [ :each | each neededPackageName ] as: Set) copyWithout: nil.
+	^ String streamContents: [ :stream |
+			  stream << someLostChanges size printString << ' of them ' << (someLostChanges size = 1
+				   ifTrue: [ 'needs ' ]
+				   ifFalse: [ 'need ' ])
+			  << (MCPCommandError joinedNames: (someLostChanges collect: [ :each | each neededClassName ] as: Set) asArray sort upTo: 3)
+			  << ', which the image lacks, and the history leaves out what a load brings: load '.
+			  packageNames
+				  ifEmpty: [ stream << 'the project that holds them' ]
+				  ifNotEmpty: [ stream << (MCPCommandError joinedNames: packageNames asArray sort) ].
+			  stream << ' before you restore.' ]
+]
+
+{ #category : 'private - results' }
 MCPToolLostChanges >> successSummaryForData: data [
 	"The sentence that says what the data holds."
 

@@ -461,6 +461,41 @@ MCPToolClassMutationTest >> testCreateNamesATraitATrait [
 ]
 
 { #category : 'tests - create' }
+MCPToolClassMutationTest >> testCreateRefusalMovesTheClassWithoutTheSlotsItsNewSuperclassHas [
+	"A class cannot define a slot one of its superclasses has. class_update moves the class and removes such a slot in one call, which the refusal writes, with the comment the call gives. The instances keep the slot's value."
+
+	| instance message target |
+	self
+		createClassNamed: self reparentSuperclassName
+		superclassName: 'Object'
+		slots: #( #shared )
+		classSlots: #(  ).
+	target := self
+		          createClassNamed: self reparentTargetClassName
+		          superclassName: 'Object'
+		          slots: #( #own #shared )
+		          classSlots: #(  ).
+	instance := target new.
+	instance instVarNamed: 'shared' put: 5.
+	message := (self errorFrom: (self callToolNamed: 'class_create' withArguments: {
+				             (#name -> self reparentTargetClassName).
+				             (#superclass -> self reparentSuperclassName).
+				             (#package -> self generatedPackageName).
+				             (#slots -> #( 'own' )).
+				             (#comment -> 'Moved.') } asDictionary)) at: #message.
+	self
+		assert: message
+		equals:
+		'Class MCPToolClassMutationTestReparentTarget already exists. Change it with class_update {"name":"MCPToolClassMutationTestReparentTarget","superclass":"MCPToolClassMutationTestReparentSuperclass","slots":{"remove":["shared"]},"comment":"Moved."}. class_get shows it.'.
+	self deny: ((self callUpdateWrittenIn: message) at: #isError ifAbsent: [ false ]).
+	target := self classNamed: self reparentTargetClassName.
+	self assert: target superclass name equals: self reparentSuperclassName asSymbol.
+	self assert: (target instVarNames collect: [ :each | each asString ] as: Array) equals: #( 'own' ).
+	self assert: target comment equals: 'Moved.'.
+	self assert: (instance instVarNamed: 'shared') equals: 5
+]
+
+{ #category : 'tests - create' }
 MCPToolClassMutationTest >> testCreateRefusalNamesTheSlotsTheClassDefinesThatTheCallLeavesOut [
 	"class_create gives a class whole, so an agent that gives it again without a slot it defines may mean that slot to go, as when it renames colour to color. class_update keeps a slot it is not told to remove, so the refusal names each slot the class defines that the call leaves out, whether it writes a move, an add or no call at all. Made, the written move keeps the slot, as the refusal says."
 
@@ -798,41 +833,33 @@ MCPToolClassMutationTest >> testCreateRefusalPullsUpASlotASubclassDefines [
 
 { #category : 'tests - create' }
 MCPToolClassMutationTest >> testCreateRefusalSaysWhichSlotsKeepTheClassFromTheSuperclassItNames [
-	"A class cannot define a slot one of its superclasses has, so class_update refuses to move a class under a superclass that has a slot the class or one of its subclasses defines. The refusal writes no call that would fail so: it says which classes define which of those slots."
+	"class_update refuses to move a class under a superclass that has a slot a subclass of the class defines, and changes the slots of one class only. The refusal writes no call that would fail so: it says which subclass defines which of those slots."
 
-	| refusal |
 	self
 		createClassNamed: self reparentSuperclassName
 		superclassName: 'Object'
 		slots: #( #shared #width )
-		classSlots: #(  ).
-	self
+		classSlots: #(  );
 		createClassNamed: self reparentTargetClassName
 		superclassName: 'Object'
 		slots: #( #own #shared )
-		classSlots: #(  ).
-	refusal := [
-		           (self errorFrom: (self callToolNamed: 'class_create' withArguments: {
-					             (#name -> self reparentTargetClassName).
-					             (#superclass -> self reparentSuperclassName).
-					             (#package -> self generatedPackageName).
-					             (#slots -> #( 'own' 'shared' )) } asDictionary)) at: #message ].
-	self
-		assert: refusal value
-		equals:
-		'Class MCPToolClassMutationTestReparentTarget already exists. MCPToolClassMutationTestReparentTarget defines the slot shared, which MCPToolClassMutationTestReparentSuperclass already has. A class cannot define a slot one of its superclasses has, so class_update cannot move MCPToolClassMutationTestReparentTarget under MCPToolClassMutationTestReparentSuperclass until MCPToolClassMutationTestReparentTarget no longer defines shared. class_get shows the slots a class defines.'.
-	self
+		classSlots: #(  );
 		createClassNamed: self reparentChildClassName
 		superclassName: self reparentTargetClassName
 		slots: #( #width )
 		classSlots: #(  ).
 	self
-		assert: refusal value
+		assert: ((self errorFrom: (self callToolNamed: 'class_create' withArguments: {
+						   (#name -> self reparentTargetClassName).
+						   (#superclass -> self reparentSuperclassName).
+						   (#package -> self generatedPackageName).
+						   (#slots -> #( 'own' 'shared' )) } asDictionary)) at: #message)
 		equals:
-		'Class MCPToolClassMutationTestReparentTarget already exists. MCPToolClassMutationTestReparentTarget defines the slot shared, which MCPToolClassMutationTestReparentSuperclass already has. MCPToolClassMutationTestReparentChild, a subclass of MCPToolClassMutationTestReparentTarget, defines the slot width, which MCPToolClassMutationTestReparentSuperclass already has. A class cannot define a slot one of its superclasses has, so class_update cannot move MCPToolClassMutationTestReparentTarget under MCPToolClassMutationTestReparentSuperclass until MCPToolClassMutationTestReparentTarget and MCPToolClassMutationTestReparentChild no longer define those slots. class_get shows the slots a class defines.'.
+		'Class MCPToolClassMutationTestReparentTarget already exists. class_update cannot move it under MCPToolClassMutationTestReparentSuperclass while its subclasses define slots that MCPToolClassMutationTestReparentSuperclass has. Remove them first: width from MCPToolClassMutationTestReparentChild.'.
 	self assert: ((self callToolNamed: 'class_update' withArguments: {
 				  (#name -> self reparentTargetClassName).
-				  (#superclass -> self reparentSuperclassName) } asDictionary) at: #isError).
+				  (#superclass -> self reparentSuperclassName).
+				  (#slots -> { (#remove -> #( 'shared' )) } asDictionary) } asDictionary) at: #isError).
 	self assert: (self classNamed: self reparentTargetClassName) superclass name equals: #Object
 ]
 
