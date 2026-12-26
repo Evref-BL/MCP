@@ -312,9 +312,13 @@ MCPLostChangeQuery >> readSavedSession [
 
 { #category : 'private - recording' }
 MCPLostChangeQuery >> recordAddition: aChange of: aClassDefinition [
+	"A lost session can only add a class whose name is free. When one removed the class that had the name, that is another class."
 
+	| name |
+	name := self behaviorNameOf: aChange.
+	self displaceRemovalOf: name.
 	self
-		recordDefinitionOf: (self behaviorNameOf: aChange)
+		recordDefinitionOf: name
 		from: nil
 		to: (self lastNamesIn: aClassDefinition)
 		by: aChange

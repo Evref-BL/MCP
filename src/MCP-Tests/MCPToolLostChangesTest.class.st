@@ -739,6 +739,29 @@ MCPToolLostChangesTest >> testRestoresAClassALostSessionAddedAndRenamed [
 ]
 
 { #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresAClassMadeAgainUnderTheNameOfARemovedOne [
+	"The new class has nothing of the one that the lost session removed."
+
+	| class data |
+	self otherSavedClass.
+	self inSessionNamed: 'lost' do: [
+			(self classNamed: self otherSavedClassName) removeFromSystem.
+			class := self createLoggedClassNamed: self otherSavedClassName.
+			class comment: 'New.'.
+			class compile: 'rescued ^ 1' classified: 'accessing' ].
+	self removeFixtureClasses.
+	self otherSavedClass.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	class := self classNamed: self otherSavedClassName.
+	self assertCollection: class localSelectors hasSameElements: #( rescued ).
+	self assert: class comment equals: 'New.'.
+	self assertNothingIsLost
+]
+
+{ #category : 'tests' }
 MCPToolLostChangesTest >> testRestoresAClassMovedToAnotherTag [
 	"A move records the class's definition after it, not before, so restoring it moves the class back without telling a conflict."
 
