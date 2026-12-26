@@ -858,6 +858,26 @@ MCPToolRewriteMethodsTest >> testSchemaAdvertisesRewriteContract [
 	self assert: (ruleProperties includes: 'isForMethod')
 ]
 
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testUnsettledTraitRewriteLeavesLocalChangesUnapplied [
+
+	| before error result |
+	before := self sourceForSelector: #previewTarget.
+	result := self callToolWith: {
+			          (#rules -> {
+				           (self rewriteRuleFrom: 'self oldValue' to: 'self newValue').
+				           (self rewriteRuleFrom: '''from the trait''' to: '''from the trait''') }).
+			          (#scope -> { (#classes -> {
+				            self targetClassName.
+				            MCPToolMethodSearchTraitUser name }) } asDictionary).
+			          (#confirm -> true) } asDictionary.
+	error := self errorFrom: result.
+	self assert: (error at: #errorCode) equals: 'RewriteDoesNotSettle'.
+	self assert: (error at: #method) equals: 'TMCPToolMethodSearchFixture>>mcpTraitFixtureValue'.
+	self assert: (self sourceForSelector: #previewTarget) equals: before.
+	self assert: MCPToolMethodSearchTraitUser new mcpTraitFixtureValue equals: 'from the trait'
+]
+
 { #category : 'private' }
 MCPToolRewriteMethodsTest >> toolName [
 
