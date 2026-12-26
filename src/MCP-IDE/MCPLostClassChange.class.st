@@ -17,6 +17,14 @@ Class {
 	#tag : 'Queries'
 }
 
+{ #category : 'comparing' }
+MCPLostClassChange class >> definition: aClassDefinition saysTheSameAs: anotherClassDefinition [
+	"Whether both, as Epicea recorded them, define the same class."
+
+	^ aClassDefinition definition = anotherClassDefinition definition and: [
+		  self sourceOfClassSide: aClassDefinition classSide definition saysTheSameAs: anotherClassDefinition classSide definition ]
+]
+
 { #category : 'renaming' }
 MCPLostClassChange class >> giveNamesTo: aClassDefinition from: aBlock [
 	"Have aClassDefinition name itself and each class by the name that aBlock answers for it. The definition comes from an entry read for one change alone, so it is changed in place."
@@ -51,6 +59,19 @@ MCPLostClassChange class >> source: aString naming: aBlock [
 			  stream << (aString copyFrom: next to: aString size) ]
 ]
 
+{ #category : 'comparing' }
+MCPLostClassChange class >> sourceOfClassSide: aString saysTheSameAs: anotherString [
+	"Pharo writes that a class side has no slots, but not below a class that uses a trait: the text changes when a superclass gets one, and the class does not."
+
+	^ (self withoutEmptySlots: aString) = (self withoutEmptySlots: anotherString)
+]
+
+{ #category : 'comparing' }
+MCPLostClassChange class >> withoutEmptySlots: aString [
+
+	^ (aString copyReplaceAll: 'slots: {}' with: '') trimRight: [ :each | each isSeparator or: [ each = $; ] ]
+]
+
 { #category : 'restoring' }
 MCPLostClassChange >> addDefinitionTo: classChangesByName [
 
@@ -65,7 +86,7 @@ MCPLostClassChange >> addTargetTo: aDictionary [
 	aDictionary at: #definition put: targetState definition.
 	self
 		imageClassIfPresent: [ :class |
-				class classSide definitionString = targetState classSide definition ifFalse: [
+				(self class sourceOfClassSide: class classSide definitionString saysTheSameAs: targetState classSide definition) ifFalse: [
 					aDictionary at: #classSideDefinition put: targetState classSide definition ] ]
 		ifAbsent: [ ]
 ]
@@ -131,7 +152,7 @@ MCPLostClassChange >> imageHolds: aClassDefinition [
 		  imageClassIfPresent: [ :class |
 				  aClassDefinition isNotNil and: [
 						  class definitionString = aClassDefinition definition and: [
-							  class classSide definitionString = aClassDefinition classSide definition ] ] ]
+							  self class sourceOfClassSide: class classSide definitionString saysTheSameAs: aClassDefinition classSide definition ] ] ]
 		  ifAbsent: [ aClassDefinition isNil ]
 ]
 

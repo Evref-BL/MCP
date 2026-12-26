@@ -69,8 +69,10 @@ MCPToolLostChangesTest >> denyNoticeAboutSavedClass [
 
 { #category : 'private - classes' }
 MCPToolLostChangesTest >> fixtureClassNames [
+	"They are removed from the last one on: the trait once no class uses it."
 
 	^ {
+		  self savedTraitName.
 		  self savedClassName.
 		  self otherSavedClassName.
 		  self addedClassName.
@@ -220,6 +222,20 @@ MCPToolLostChangesTest >> savedSubclass [
 		         classSlots: #(  ).
 	self withoutEpiceaDuring: [ class compile: 'other ^ 0' classified: 'accessing' ].
 	^ class
+]
+
+{ #category : 'private - classes' }
+MCPToolLostChangesTest >> savedTraitName [
+	"A trait the image had when it was saved."
+
+	^ 'MCPToolLostChangesTempTrait'
+]
+
+{ #category : 'private - classes' }
+MCPToolLostChangesTest >> savedTraitWithSlots: someSlotNames [
+	"A trait the image had at its save."
+
+	^ self createTraitNamed: self savedTraitName slots: someSlotNames
 ]
 
 { #category : 'tests' }
@@ -1046,6 +1062,32 @@ MCPToolLostChangesTest >> testRestoresASubclassChangedAfterTheRenamingOfItsSuper
 	subclass := self classNamed: self subclassName.
 	self assert: subclass slotNames equals: #( #later ).
 	self assert: subclass superclass name asString equals: self renamedClassName
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresASubclassOfAClassThatGotATrait [
+	"Pharo writes that the class side of the subclass has no slots before its superclass gets the trait, and not after. A trait without slots leaves no trace of it in the history."
+
+	| class subclass data |
+	self savedClass.
+	self savedSubclass.
+	self savedTraitWithSlots: #(  ).
+	self inSessionNamed: 'lost' do: [
+			self addSlot: 'own' toClassNamed: self subclassName.
+			self callToolNamed: 'class_update' withArguments: {
+					(#name -> self savedClassName).
+					(#traits -> { self savedTraitName }) } asDictionary ].
+	self removeFixtureClasses.
+	class := self savedClass.
+	subclass := self savedSubclass.
+	self savedTraitWithSlots: #(  ).
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assert: (class traits collect: [ :each | each name asString ] as: Array) equals: { self savedTraitName }.
+	self assertCollection: subclass slotNames hasSameElements: #( own ).
+	self assertNothingIsLost
 ]
 
 { #category : 'tests' }
