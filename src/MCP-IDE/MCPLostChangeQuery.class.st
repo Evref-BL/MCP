@@ -189,7 +189,10 @@ MCPLostChangeQuery >> noteChangeInSessionInProgressTo: anElementName [
 	{
 		methodChanges.
 		classChanges.
-		commentChanges } do: [ :each | each at: anElementName ifPresent: [ :change | change beChangedInSessionInProgress ] ].
+		commentChanges } do: [ :each |
+			each
+				at: anElementName
+				ifPresent: [ :change | change isOfAClassNamedOtherwiseInImage ifFalse: [ change beChangedInSessionInProgress ] ] ].
 	(renamedClasses waitingFor: anElementName) ifNotNil: [ :renamedClass |
 			classChanges values , displacedRemovals
 				select: [ :each | each isOf: renamedClass ]

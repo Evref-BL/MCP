@@ -207,6 +207,13 @@ MCPLostChange >> isNamedBy: anElementName [
 ]
 
 { #category : 'testing' }
+MCPLostChange >> isOfAClassNamedOtherwiseInImage [
+	"Whether the image still has the class under another name than its last one, so that what happens there under this name is about another class."
+
+	^ self imageClassIfPresent: [ :class | class name asString ~= affectedClassName ] ifAbsent: [ false ]
+]
+
+{ #category : 'testing' }
 MCPLostChange >> isOfARenamedClass [
 	"Whether the change is to a class that was there at the save, or that a load brought since, and that the lost sessions renamed."
 

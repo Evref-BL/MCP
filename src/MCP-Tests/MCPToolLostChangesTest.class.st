@@ -1276,6 +1276,29 @@ MCPToolLostChangesTest >> testRestoresTheLastNameThatTwoSessionsGaveAClass [
 ]
 
 { #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresTheNameOfARemovedClassOnceItsRemovalIsRestored [
+	"The removal is of the class that the image has under that name: it changes nothing of the one that takes the name."
+
+	| class data |
+	self savedClass.
+	self otherSavedClass.
+	self inSessionNamed: 'lost' do: [
+			(self classNamed: self savedClassName) rename: self renamedClassName.
+			(self classNamed: self otherSavedClassName) rename: self savedClassName.
+			(self classNamed: self renamedClassName) removeFromSystem ].
+	self removeFixtureClasses.
+	self savedClass.
+	class := self otherSavedClass.
+
+	self restore: { (#elements -> self renamedClassName) }.
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assert: (self classNamed: self savedClassName) identicalTo: class.
+	self assertNothingIsLost
+]
+
+{ #category : 'tests' }
 MCPToolLostChangesTest >> testRestoresTwoClassesThatExchangedTheirNames [
 	"Neither can take its new name before the other gives it away. Each keeps its own methods and comment."
 
