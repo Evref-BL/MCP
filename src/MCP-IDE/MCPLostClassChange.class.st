@@ -1,17 +1,16 @@
 "
 A lost change to the definition of one class or trait. Its states are Epicea's class definitions, compared with the image's definitions on both sides, and installed the way Epicea installs a recorded one, so a definition reads back in the syntax this Pharo recorded it in.
 
-A definition names other classes: its superclass, its traits, the classes of its slots. Epicea logs nothing for a class when one of those is renamed, so the reading gives me the renamings of the lost sessions, old name -> new name, in the order they were made. The saved state names those classes as they were at the save, the target state as they are named last:
+A definition names other classes: its superclass, its traits, the classes of its slots. Epicea logs nothing for a class when one of those is renamed. The saved state names those classes as they were at the save, the target state as they are named last:
 
 	RootA << #Sub		""the saved state""
 	RootNew << #Sub		""the target state, once a lost session renamed RootA to RootNew""
+
+While the renamings are restored one after the other, the image names some of them the first way and the others the last way, so I compare the saved state under the names the image gives them now.
 "
 Class {
 	#name : 'MCPLostClassChange',
 	#superclass : 'MCPLostChange',
-	#instVars : [
-		'renamings'
-	],
 	#category : 'MCP-IDE-Queries',
 	#package : 'MCP-IDE',
 	#tag : 'Queries'
@@ -70,6 +69,16 @@ MCPLostClassChange class >> sourceOfClassSide: aString saysTheSameAs: anotherStr
 MCPLostClassChange class >> withoutEmptySlots: aString [
 
 	^ (aString copyReplaceAll: 'slots: {}' with: '') trimRight: [ :each | each isSeparator or: [ each = $; ] ]
+]
+
+{ #category : 'private - renaming' }
+MCPLostClassChange >> addChangesNamedAmong: classChangesByName to: someChanges [
+
+	(self classNamesIn: targetState) do: [ :each |
+			classChangesByName at: each ifPresent: [ :change |
+					(someChanges includes: change) ifFalse: [
+							someChanges add: change.
+							change addChangesNamedAmong: classChangesByName to: someChanges ] ] ]
 ]
 
 { #category : 'restoring' }
@@ -138,6 +147,7 @@ MCPLostClassChange >> hasNewName [
 
 { #category : 'testing' }
 MCPLostClassChange >> hasTarget: aClassDefinition [
+	"Whether both read the same, to the letter."
 
 	^ targetState isNotNil and: [
 			  targetState definition = aClassDefinition definition and: [
@@ -183,13 +193,6 @@ MCPLostClassChange >> imageLacksNeededClass [
 MCPLostClassChange >> imageVersionIfPresent: presentBlock ifAbsent: absentBlock [
 
 	^ self imageClassIfPresent: [ :class | presentBlock value: class definitionString ] ifAbsent: absentBlock
-]
-
-{ #category : 'initialization' }
-MCPLostClassChange >> initialize [
-
-	super initialize.
-	renamings := #(  )
 ]
 
 { #category : 'testing' }
@@ -241,6 +244,16 @@ MCPLostClassChange >> modificationOf: aClass [
 		  ifFalse: [ EpClassModification oldClass: aClass newClass: targetState ]
 ]
 
+{ #category : 'testing' }
+MCPLostClassChange >> names: aLostClassChange among: classChangesByName [
+	"Whether the last definition names that class, as its superclass or a trait, or names one that does."
+
+	| namedChanges |
+	namedChanges := IdentitySet new.
+	self addChangesNamedAmong: classChangesByName to: namedChanges.
+	^ namedChanges includes: aLostClassChange
+]
+
 { #category : 'restoring' }
 MCPLostClassChange >> neededClassName [
 	"A class added needs its superclass, and one that was there itself."
@@ -286,14 +299,6 @@ MCPLostClassChange >> rename: aClassName to: anotherClassName in: aClassDefiniti
 		aClassDefinition classSide } do: [ :each |
 		each definitionSource: (self source: each definitionSource renaming: aClassName to: anotherClassName) ].
 	aClassDefinition superclassName = aClassName ifTrue: [ aClassDefinition superclassName: anotherClassName asSymbol ]
-]
-
-{ #category : 'initialization' }
-MCPLostClassChange >> renamings: someAssociations inSession: someOfThem [
-	"The renamings read so far, old name -> new name, a collection that grows as others are read. The change that gave the saved state was logged after those of its session, someOfThem, so its definition names the classes as they were by then."
-
-	renamings := someAssociations.
-	savedState ifNotNil: [ someOfThem reverseDo: [ :each | self rename: each value to: each key in: savedState ] ]
 ]
 
 { #category : 'restoring' }
@@ -371,6 +376,13 @@ MCPLostClassChange >> superclassChangesAmong: classChangesByName [
 MCPLostClassChange >> superclassIsInImage [
 
 	^ self class environment includesKey: targetState superclassName asSymbol
+]
+
+{ #category : 'initialization' }
+MCPLostClassChange >> undoRenamings: someAssociations [
+	"The change that gave the saved state was logged after these renamings of its session, old name -> new name. Its definition names the classes as they were by then, and names them as at the save from now on."
+
+	savedState ifNotNil: [ someAssociations reverseDo: [ :each | self rename: each value to: each key in: savedState ] ]
 ]
 
 { #category : 'private - renaming' }

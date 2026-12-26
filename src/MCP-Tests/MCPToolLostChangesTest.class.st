@@ -211,6 +211,14 @@ MCPToolLostChangesTest >> savedClassNamed: aClassName [
 ]
 
 { #category : 'private - classes' }
+MCPToolLostChangesTest >> savedClassWithTrait [
+	"Another class the image had at its save, which uses a trait. The slot of the trait has Pharo build the subclasses of the class again as well."
+
+	self savedTraitWithSlots: #( shared ).
+	^ self createClassNamed: self otherSavedClassName superclassName: 'Object' traits: { self savedTraitName }
+]
+
+{ #category : 'private - classes' }
 MCPToolLostChangesTest >> savedSubclass [
 	"A subclass the saved class had at the save, with a method of its own, created without logging it."
 
@@ -795,6 +803,26 @@ MCPToolLostChangesTest >> testRestoresAClassThatTookTheNameOfARenamedOne [
 ]
 
 { #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresAClassWhoseTraitALaterSessionChanged [
+	"Pharo 13 logs the classes that use the trait as added when it changes the slots of the trait."
+
+	| class data |
+	self savedClassWithTrait.
+	self inSessionNamed: 'first' do: [ self addSlot: 'own' toClassNamed: self otherSavedClassName ].
+	self removeFixtureClasses.
+	self savedClassWithTrait.
+	self inSessionNamed: 'second' do: [ self addSlot: 'more' toClassNamed: self savedTraitName ].
+	self removeFixtureClasses.
+	class := self savedClassWithTrait.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assertCollection: class slotNames hasSameElements: #( own shared more ).
+	self assert: ((self summaryFrom: self list) beginsWith: 'Nothing is lost')
+]
+
+{ #category : 'tests' }
 MCPToolLostChangesTest >> testRestoresANewClassChangedAsSoonAsItWasMade [
 	"Pharo 13 logs the class as added a second time before the change of its superclass. The image did not have it at the save."
 
@@ -1031,6 +1059,33 @@ MCPToolLostChangesTest >> testRestoresASubclassALaterSessionLeftAsItWas [
 ]
 
 { #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresASubclassALaterSessionMovedBelowATrait [
+	"Pharo builds the subclass again and logs it as modified, but only the way it writes the class side changes."
+
+	| class subclass other data |
+	self savedClass.
+	self savedSubclass.
+	self savedClassWithTrait.
+	self inSessionNamed: 'first' do: [ self addSlot: 'own' toClassNamed: self subclassName ].
+	self removeFixtureClasses.
+	self savedClass.
+	self savedSubclass.
+	self savedClassWithTrait.
+	self inSessionNamed: 'second' do: [ self setSuperclassOf: self savedClassName to: self otherSavedClassName ].
+	self removeFixtureClasses.
+	class := self savedClass.
+	subclass := self savedSubclass.
+	other := self savedClassWithTrait.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assert: class superclass identicalTo: other.
+	self assertCollection: subclass slotNames hasSameElements: #( own ).
+	self assert: ((self summaryFrom: self list) beginsWith: 'Nothing is lost')
+]
+
+{ #category : 'tests' }
 MCPToolLostChangesTest >> testRestoresASubclassALaterSessionMovedWithItsSuperclass [
 	"Pharo 13 logs the subclass as added when it changes a class that the later session put above it, and the image has that class elsewhere."
 
@@ -1132,6 +1187,53 @@ MCPToolLostChangesTest >> testRestoresASubclassOfAClassThatGotATrait [
 
 	self assertEmpty: (data at: #notRestored).
 	self assert: (class traits collect: [ :each | each name asString ] as: Array) equals: { self savedTraitName }.
+	self assertCollection: subclass slotNames hasSameElements: #( own ).
+	self assertNothingIsLost
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresASubclassOfAClassWhoseClassSideChanged [
+	"Pharo 13 logs the subclass as added, then the change to the class side twice, with the package tag between them."
+
+	| class data |
+	self savedClass.
+	self savedSubclass.
+	self inSessionNamed: 'lost' do: [
+			self callToolNamed: 'class_update' withArguments: {
+					(#name -> self savedClassName).
+					(#tag -> 'Other') } asDictionary.
+			(self classNamed: self savedClassName) class addInstVarNamed: 'shared'.
+			(self classNamed: self subclassName) rename: self renamedClassName ].
+	self removeFixtureClasses.
+	self savedClass.
+	class := self savedSubclass.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assert: class name asString equals: self renamedClassName.
+	self assertCollection: class localSelectors hasSameElements: #( other ).
+	self assertNothingIsLost
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresASubclassOnceItsSuperclassIsRestored [
+	"Pharo 13 logs the subclass as added while the superclass is restored: the session in progress did not change it."
+
+	| data subclass |
+	self savedClass.
+	self savedSubclass.
+	self inSessionNamed: 'lost' do: [
+			self addSlot: 'own' toClassNamed: self subclassName.
+			self addSlot: 'more' toClassNamed: self savedClassName ].
+	self removeFixtureClasses.
+	self savedClass.
+	subclass := self savedSubclass.
+
+	self restore: { (#elements -> self savedClassName) }.
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
 	self assertCollection: subclass slotNames hasSameElements: #( own ).
 	self assertNothingIsLost
 ]

@@ -23,7 +23,6 @@ Class {
 		'changedInSessionInProgress',
 		'loadsInProgress',
 		'justAdded',
-		'renamings',
 		'renamedClasses',
 		'displacedRemovals',
 		'justAddedAt',
@@ -48,6 +47,15 @@ MCPLostChangeQuery class >> ofSessionInProgress [
 	"The changes the image running now lost: those of the sessions since its last save, as MCPSessionLostChanges keeps them for the image session."
 
 	^ MCPSessionLostChanges current query
+]
+
+{ #category : 'private - reading' }
+MCPLostChangeQuery >> addElementOf: anEvent toChanged: someElementNames orAdded: someClassNames [
+
+	self elementNameOf: anEvent ifPresent: [ :name |
+			(anEvent mcpAddsClass
+				 ifTrue: [ someClassNames ]
+				 ifFalse: [ someElementNames ]) add: name ]
 ]
 
 { #category : 'private - recording' }
@@ -83,7 +91,7 @@ MCPLostChangeQuery >> changesNeedingALoadAmong: someLostChanges [
 MCPLostChangeQuery >> classChangeNamed: aClassName saved: aClassDefinition [
 
 	^ self ofItsClass: ((MCPLostClassChange className: aClassName saved: aClassDefinition)
-			   renamings: renamings inSession: renamingsInSession;
+			   undoRenamings: renamingsInSession;
 			   yourself)
 ]
 
@@ -116,13 +124,13 @@ MCPLostChangeQuery >> displaceRemovalOf: aClassName [
 
 { #category : 'private - reading' }
 MCPLostChangeQuery >> elementNameOf: anEvent ifPresent: aBlock [
-	"Evaluate aBlock with the element anEvent changed, named as a lost change names it: Foo>>bar or Foo class>>bar for a method, Foo for a class's definition or comment. A protocol is not an element, nor is anything other than code."
+	"Evaluate aBlock with the element anEvent changed, named as a lost change names it: Foo>>bar or Foo class>>bar for a method, Foo for a class's definition or comment. A protocol is not an element, nor is anything other than code. A class whose definition stays the same is not changed."
 
 	anEvent isCodeChange ifFalse: [ ^ self ].
 	anEvent isEpMethodChange ifTrue: [
 			^ aBlock value:
 				  (MCPLostMethodChange elementForBehaviorNamed: anEvent behaviorAffectedName selector: anEvent methodAffectedSelector) ].
-	(anEvent isEpBehaviorChange and: [ anEvent isEpProtocolChange not ]) ifTrue: [
+	(anEvent isEpBehaviorChange and: [ anEvent isEpProtocolChange not and: [ anEvent mcpKeepsDefinition not ] ]) ifTrue: [
 		aBlock value: anEvent behaviorAffectedName asString ]
 ]
 
@@ -136,6 +144,14 @@ MCPLostChangeQuery >> entriesOf: aStore after: aCount do: aBlock [
 	aStore entryFor: (aStore referenceToLocalName: index asString) ifPresent: aBlock ifAbsent: [ ] ]
 ]
 
+{ #category : 'private - recording' }
+MCPLostChangeQuery >> hasBuiltAgain: aClassName as: aClassDefinition [
+	"Pharo 13 builds a class again to change its definition, with the classes below it or, for a trait, those that use it. It logs each one it built as added just before it logs the change."
+
+	^ justAddedAt = (position - 1) and: [
+		  (justAdded includesKey: aClassName) and: [ (classChanges at: aClassName) hasTarget: aClassDefinition ] ]
+]
+
 { #category : 'initialization' }
 MCPLostChangeQuery >> initialize [
 
@@ -145,7 +161,6 @@ MCPLostChangeQuery >> initialize [
 	commentChanges := Dictionary new.
 	displacedRemovals := OrderedCollection new.
 	renamedClasses := MCPLostRenamedClasses new.
-	renamings := OrderedCollection new.
 	renamingsInSession := OrderedCollection new.
 	justAdded := Dictionary new.
 	changedInSessionInProgress := Set new.
@@ -182,6 +197,15 @@ MCPLostChangeQuery >> lostChanges [
 ]
 
 { #category : 'private - recording' }
+MCPLostChangeQuery >> noteAdditionInSessionInProgressTo: aClassName [
+	"The class is new, or Pharo 13 only built it again. One that was there at the save can be made anew only once the session in progress removed or renamed it, and that change counted already."
+
+	classChanges
+		at: aClassName
+		ifPresent: [ :change | change isAddition ifTrue: [ self noteChangeInSessionInProgressTo: aClassName ] ]
+]
+
+{ #category : 'private - recording' }
 MCPLostChangeQuery >> noteChangeInSessionInProgressTo: anElementName [
 	"The session in progress changed the element: a lost change to it is no longer the image's latest word on it. A class that the lost sessions renamed still has its name at the save there."
 
@@ -206,6 +230,7 @@ MCPLostChangeQuery >> noteEntryOfSessionInProgress: anEntry [
 	(self isLoad: anEntry orMadeByOneOf: loadsInProgress) ifTrue: [ ^ self ].
 	self noteNameTakenBy: anEntry content.
 	self elementNameOf: anEntry content ifPresent: [ :name |
+			anEntry content mcpAddsClass ifTrue: [ ^ self noteAdditionInSessionInProgressTo: name ].
 			(anEntry content mcpRestoresNameAmong: renamedClasses)
 				ifTrue: [ changedInSessionInProgress add: name ]
 				ifFalse: [ self noteChangeInSessionInProgressTo: name ] ]
@@ -286,20 +311,35 @@ MCPLostChangeQuery >> readSavedSession [
 ]
 
 { #category : 'private - recording' }
-MCPLostChangeQuery >> recordClassesBuiltAgainFor: aClassName from: aClassDefinition to: anotherClassDefinition [
-	"Pharo 13 builds a class and its subclasses again to change its definition, and logs each one it built as added just before it logs the change: a class seen first then was there at the save. The change says what the class was. It does not for a subclass, which these additions put below the class. Nothing changed the subclass, so what was made of it before stands."
+MCPLostChangeQuery >> recordAddition: aChange of: aClassDefinition [
+	"justAdded keeps the names of the additions that follow one another, each with the change the class had before its last one, nil when there was none. A new class that Pharo 13 builds again at once is added twice."
+
+	| name |
+	name := self behaviorNameOf: aChange.
+	justAddedAt = (position - 1) ifFalse: [ justAdded := Dictionary new ].
+	justAdded at: name put: (classChanges at: name ifAbsent: [ nil ]) copy.
+	justAddedAt := position.
+	self
+		recordDefinitionOf: name
+		from: nil
+		to: (self lastNamesIn: aClassDefinition)
+		by: aChange
+]
+
+{ #category : 'private - recording' }
+MCPLostChangeQuery >> recordClassesBuiltAgainFor: aClassName from: aClassDefinition [
+	"A class seen first in the additions that Pharo 13 logs then was there at the save. The change that follows says what the class was. It does not for the others, those that name the class. Nothing changed them, so what was made of them before stands."
 
 	| additions change |
 	additions := Dictionary new.
 	justAdded keysDo: [ :each | additions at: each put: (classChanges at: each) ].
-	change := additions at: aClassName ifAbsent: [ ^ self ].
-	(change hasTarget: anotherClassDefinition) ifFalse: [ ^ self ].
+	change := additions at: aClassName.
 	(justAdded at: aClassName) ifNil: [
 			change
 				savedState: aClassDefinition;
-				renamings: renamings inSession: renamingsInSession ].
+				undoRenamings: renamingsInSession ].
 	additions keysAndValuesDo: [ :each :addition |
-			((addition superclassChangesAmong: additions) includes: change) ifTrue: [
+			(addition ~~ change and: [ addition names: change among: additions ]) ifTrue: [
 					(justAdded at: each)
 						ifNil: [ addition savedStateIsUnknown ]
 						ifNotNil: [ :previousChange | classChanges at: each put: previousChange ] ] ]
@@ -327,6 +367,26 @@ MCPLostChangeQuery >> recordMethodChange: aChange from: aMethodDefinition to: an
 						 (MCPLostMethodChange behaviorName: behaviorName selector: aChange methodAffectedSelector saved: aMethodDefinition) ])
 		becomes: anotherMethodDefinition at: position;
 		packageName: (self packageNameOf: aChange)
+]
+
+{ #category : 'private - recording' }
+MCPLostChangeQuery >> recordModification: aChange from: aClassDefinition to: anotherClassDefinition [
+	"Only the change that a class was built again for ends the additions before it. Pharo 13 logs a change to a class side once more before it adds the class. Pharo also logs as modified a class it only built again, when the text of its class side changed with a trait of its superclass: what was made of that class before stands."
+
+	| definition isBuiltAgain isSame name |
+	name := self behaviorNameOf: aChange.
+	isSame := aChange mcpKeepsDefinition.
+	definition := self lastNamesIn: anotherClassDefinition.
+	isBuiltAgain := self hasBuiltAgain: name as: definition.
+	isBuiltAgain ifTrue: [ self recordClassesBuiltAgainFor: name from: aClassDefinition ].
+	(justAddedAt = (position - 1) and: [ isSame or: [ isBuiltAgain not ] ]) ifTrue: [ justAddedAt := position ].
+	isSame ifFalse: [
+			^ self
+				  recordDefinitionOf: name
+				  from: aClassDefinition
+				  to: definition
+				  by: aChange ].
+	isBuiltAgain ifTrue: [ (justAdded at: name) ifNotNil: [ :previousChange | classChanges at: name put: previousChange ] ]
 ]
 
 { #category : 'private - recording' }
@@ -382,8 +442,8 @@ MCPLostChangeQuery >> savePoint [
 ]
 
 { #category : 'private - reading' }
-MCPLostChangeQuery >> savePointOf: anEpLog notingChangesIn: someElementNames [
-	"The entry the session in progress follows: the last save it logged, when it saved the image without quitting, or else the prior of its first entry, or, while it has logged none, the head the session store kept from the save. Its file is read once, from the start, adding to someElementNames each element its changes name, but for those a load made. An entry that cannot be read, as one still being written, ends the reading, and a warning says so."
+MCPLostChangeQuery >> savePointOf: anEpLog notingChangesIn: someElementNames additionsIn: someClassNames [
+	"The entry the session in progress follows: the last save it logged, when it saved the image without quitting, or else the prior of its first entry, or, while it has logged none, the head the session store kept from the save. Its file is read once, from the start, adding to someElementNames each element its changes name, or to someClassNames each class it logs as added, but for those a load made. An entry that cannot be read, as one still being written, ends the reading, and a warning says so."
 
 	| count first save |
 	count := 0.
@@ -396,7 +456,7 @@ MCPLostChangeQuery >> savePointOf: anEpLog notingChangesIn: someElementNames [
 				entry content mcpIsImageSave ifTrue: [ save := entry tags at: OmStore selfReferenceKey ].
 				(self isLoad: entry orMadeByOneOf: loadsInProgress) ifFalse: [
 						self noteNameTakenBy: entry content.
-						self elementNameOf: entry content ifPresent: [ :name | someElementNames add: name ] ] ] ]
+						self addElementOf: entry content toChanged: someElementNames orAdded: someClassNames ] ] ]
 		on: Error
 		do: [ :error | warnings add: (self warningForFile: currentFile readUpTo: count error: error) ].
 	save ifNotNil: [ ^ save ].
@@ -426,12 +486,14 @@ MCPLostChangeQuery >> sessionsSinceSave [
 MCPLostChangeQuery >> setLog: anEpLog file: aFileReference [
 	"The session in progress is read first, for the save point and for the elements it changed, then the sessions since the save, whose changes to those elements the image went on without."
 
-	| changedInSession |
+	| addedInSession changedInSession |
 	currentFile := aFileReference.
+	addedInSession := Set new.
 	changedInSession := Set new.
-	savePoint := self savePointOf: anEpLog notingChangesIn: changedInSession.
+	savePoint := self savePointOf: anEpLog notingChangesIn: changedInSession additionsIn: addedInSession.
 	self changes.
 	renamedClasses findClasses.
+	addedInSession do: [ :each | self noteAdditionInSessionInProgressTo: each ].
 	changedInSession do: [ :each | self noteChangeInSessionInProgressTo: each ]
 ]
 
@@ -489,7 +551,6 @@ MCPLostChangeQuery >> visitBehaviorNameChange: aChange [
 	self rename: change in: classChanges to: newName.
 	self renameMembersOf: oldName to: newName.
 
-	renamings add: oldName -> newName.
 	renamingsInSession add: aChange oldName asString -> newName.
 	classChanges do: [ :each | each referToClassNamed: newName insteadOf: oldName ]
 ]
@@ -503,32 +564,14 @@ MCPLostChangeQuery >> visitBehaviorRepackagedChange: aChange [
 
 { #category : 'visitor' }
 MCPLostChangeQuery >> visitClassAddition: aChange [
-	"justAdded keeps the names of the additions that follow one another, each with the change the class had before its last one, nil when there was none. A new class that Pharo 13 builds again at once is added twice."
 
-	| name |
-	name := self behaviorNameOf: aChange.
-	justAddedAt = (position - 1) ifFalse: [ justAdded := Dictionary new ].
-	justAdded at: name put: (classChanges at: name ifAbsent: [ nil ]) copy.
-	justAddedAt := position.
-	self
-		recordDefinitionOf: name
-		from: nil
-		to: (self lastNamesIn: aChange classAdded)
-		by: aChange
+	self recordAddition: aChange of: aChange classAdded
 ]
 
 { #category : 'visitor' }
 MCPLostChangeQuery >> visitClassModification: aChange [
 
-	| definition name |
-	name := self behaviorNameOf: aChange.
-	definition := self lastNamesIn: aChange newClass.
-	justAddedAt = (position - 1) ifTrue: [ self recordClassesBuiltAgainFor: name from: aChange oldClass to: definition ].
-	self
-		recordDefinitionOf: name
-		from: aChange oldClass
-		to: definition
-		by: aChange
+	self recordModification: aChange from: aChange oldClass to: aChange newClass
 ]
 
 { #category : 'visitor' }
@@ -539,9 +582,9 @@ MCPLostChangeQuery >> visitClassRemoval: aChange [
 
 { #category : 'visitor' }
 MCPLostChangeQuery >> visitCodeChange: aChange [
-	"Any other code change touches no element the tools restore: a protocol comes with each method, a package with each definition."
+	"Any other code change touches no element the tools restore: a protocol comes with each method, a package with each definition. Nor does it end the additions before it: Pharo 13 logs a new tag among them."
 
-	
+	justAddedAt = (position - 1) ifTrue: [ justAddedAt := position ]
 ]
 
 { #category : 'visitor' }
@@ -565,25 +608,13 @@ MCPLostChangeQuery >> visitMethodRemoval: aChange [
 { #category : 'visitor' }
 MCPLostChangeQuery >> visitTraitAddition: aChange [
 
-	| name |
-	name := self behaviorNameOf: aChange.
-	self
-		recordDefinitionOf: name
-		from: nil
-		to: (self lastNamesIn: aChange traitAdded)
-		by: aChange
+	self recordAddition: aChange of: aChange traitAdded
 ]
 
 { #category : 'visitor' }
 MCPLostChangeQuery >> visitTraitModification: aChange [
 
-	| name |
-	name := self behaviorNameOf: aChange.
-	self
-		recordDefinitionOf: name
-		from: aChange oldTrait
-		to: (self lastNamesIn: aChange newTrait)
-		by: aChange
+	self recordModification: aChange from: aChange oldTrait to: aChange newTrait
 ]
 
 { #category : 'visitor' }
