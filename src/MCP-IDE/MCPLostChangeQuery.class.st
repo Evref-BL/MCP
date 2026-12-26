@@ -198,8 +198,9 @@ MCPLostChangeQuery >> lostChanges [
 
 { #category : 'private - recording' }
 MCPLostChangeQuery >> noteAdditionInSessionInProgressTo: aClassName [
-	"The class is new, or Pharo 13 only built it again. One that was there at the save can be made anew only once the session in progress removed or renamed it, and that change counted already."
+	"The class is new, or Pharo 13 only built it again. One that was there at the save can be made anew only once the session in progress removed or renamed it, and that change counted already. So the class is not new when the image still has one of that name that a lost session renamed."
 
+	(renamedClasses waitingFor: aClassName) ifNotNil: [ ^ self ].
 	classChanges
 		at: aClassName
 		ifPresent: [ :change | change isAddition ifTrue: [ self noteChangeInSessionInProgressTo: aClassName ] ]

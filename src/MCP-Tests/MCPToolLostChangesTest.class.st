@@ -895,6 +895,32 @@ MCPToolLostChangesTest >> testRestoresARenamedClassWithTheChangesMadeBeforeAndAf
 ]
 
 { #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresARenamedSubclassAndTheOneThatTookItsNameOnceTheirSuperclassIsRestored [
+	"Pharo 13 builds the subclass again to restore its superclass, and logs it as added under the name it had at the save. The session in progress did not make a class of that name."
+
+	| class data subclass |
+	self savedClass.
+	self savedSubclass.
+	self inSessionNamed: 'lost' do: [
+			self addSlot: 'more' toClassNamed: self savedClassName.
+			(self classNamed: self subclassName) rename: self renamedClassName.
+			(self createLoggedClassNamed: self subclassName) comment: 'New.' ].
+	self removeFixtureClasses.
+	self savedClass.
+	subclass := self savedSubclass.
+
+	self restore: { (#elements -> self savedClassName) }.
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assert: (self classNamed: self renamedClassName) identicalTo: subclass.
+	class := self classNamed: self subclassName.
+	self assert: class slotNames equals: #( rescued ).
+	self assert: class comment equals: 'New.'.
+	self assertNothingIsLost
+]
+
+{ #category : 'tests' }
 MCPToolLostChangesTest >> testRestoresARenamedSubclassOnceTheImageChangedItsSuperclass [
 	"Pharo 13 logs the subclass as added when it changes the slots of its superclass. It is still the class to rename."
 
