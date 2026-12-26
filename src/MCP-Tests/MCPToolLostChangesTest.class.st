@@ -52,6 +52,33 @@ MCPToolLostChangesTest >> assertNoticeAboutSavedClass [
 			 (self noticeOfOneChangeTo: self savedClassName))
 ]
 
+{ #category : 'private - asserting' }
+MCPToolLostChangesTest >> assertTheOtherHasTheNameOfTheRemovedClassAfter: aBlock [
+	"aBlock is what a second lost session did, once a first one had the other saved class take the name of the first one, which it removed."
+
+	| data other |
+	self savedClass.
+	self otherSavedClass.
+	self inSessionNamed: 'first' do: [ self removeSavedClassAndGiveItsNameToTheOther ].
+	self removeFixtureClasses.
+	self savedClass.
+	self otherSavedClass.
+	self inSessionNamed: 'second' do: aBlock.
+	self removeFixtureClasses.
+	self removeClassNamed: self savedClassName , 'Renamed'.
+	self savedClass.
+	other := self otherSavedClass.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assert: (self classNamed: self savedClassName) identicalTo: other.
+	self assertCollection: other localSelectors hasSameElements: #( value other taken ).
+	self deny: (self class environment includesKey: self otherSavedClassName asSymbol).
+	self deny: (self class environment includesKey: (self savedClassName , 'Renamed') asSymbol).
+	self assert: ((self summaryFrom: self list) beginsWith: 'Nothing is lost')
+]
+
 { #category : 'private - classes' }
 MCPToolLostChangesTest >> createLoggedClassNamed: aClassName [
 	"A class with a slot, as a lost session adds one."
@@ -176,6 +203,17 @@ MCPToolLostChangesTest >> otherSavedClassName [
 	"Another class the image had when it was saved."
 
 	^ 'MCPToolLostChangesTempOther'
+]
+
+{ #category : 'private - classes' }
+MCPToolLostChangesTest >> removeSavedClassAndGiveItsNameToTheOther [
+	"What a lost session does: the other saved class takes the name of the first one, which is gone, and gets a method."
+
+	| other |
+	(self classNamed: self savedClassName) removeFromSystem.
+	other := self classNamed: self otherSavedClassName.
+	other rename: self savedClassName.
+	other compile: 'taken ^ 1' classified: 'accessing'
 ]
 
 { #category : 'private - classes' }
@@ -817,6 +855,12 @@ MCPToolLostChangesTest >> testRestoresAClassSideSlotOfATrait [
 ]
 
 { #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresAClassThatTookTheNameOfARemovedOneInTwoSessions [
+
+	self assertTheOtherHasTheNameOfTheRemovedClassAfter: [ self removeSavedClassAndGiveItsNameToTheOther ]
+]
+
+{ #category : 'tests' }
 MCPToolLostChangesTest >> testRestoresAClassThatTookTheNameOfARenamedAndRemovedOne [
 	"The saved class goes, under the name the lost session gave it last, and the new one stays."
 
@@ -912,6 +956,34 @@ MCPToolLostChangesTest >> testRestoresANewClassChangedAsSoonAsItWasMade [
 	self assert: class superclass identicalTo: Object.
 	self assert: class slotNames equals: #( own ).
 	self assertNothingIsLost
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresANewClassUnderTheNameOfOneThatALaterSessionStillKnew [
+	"In both sessions the other saved class takes the name of the removed one, and a new class that of the other."
+
+	| data other step |
+	self savedClass.
+	self otherSavedClass.
+	step := [
+		        self removeSavedClassAndGiveItsNameToTheOther.
+		        (self createLoggedClassNamed: self otherSavedClassName) compile: 'fresh ^ 1' classified: 'accessing' ].
+	self inSessionNamed: 'first' do: step.
+	self removeFixtureClasses.
+	self savedClass.
+	self otherSavedClass.
+	self inSessionNamed: 'second' do: step.
+	self removeFixtureClasses.
+	self savedClass.
+	other := self otherSavedClass.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assert: (self classNamed: self savedClassName) identicalTo: other.
+	self assertCollection: other localSelectors hasSameElements: #( value other taken ).
+	self assertCollection: (self classNamed: self otherSavedClassName) localSelectors hasSameElements: #( fresh ).
+	self assert: ((self summaryFrom: self list) beginsWith: 'Nothing is lost')
 ]
 
 { #category : 'tests' }
@@ -1403,6 +1475,28 @@ MCPToolLostChangesTest >> testRestoresASuperclassThatTookTheNameOfTheOneBefore [
 	self assert: other name equals: self savedClassName asSymbol.
 	self assert: subclass superclass identicalTo: other.
 	self assertNothingIsLost
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresAgainAClassThatTookTheNameOfARemovedOne [
+	"A restore sets the class to remove aside under a name of its own. The image was killed before it was saved."
+
+	self assertTheOtherHasTheNameOfTheRemovedClassAfter: [
+			| class other |
+			class := self classNamed: self savedClassName.
+			other := self classNamed: self otherSavedClassName.
+			class rename: self savedClassName , 'Renamed'.
+			other rename: self savedClassName.
+			other compile: 'taken ^ 1' classified: 'accessing'.
+			class removeFromSystem ]
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresAgainWhenTheRestoreStoppedBeforeTheRemoval [
+
+	self assertTheOtherHasTheNameOfTheRemovedClassAfter: [
+			(self classNamed: self savedClassName) rename: self savedClassName , 'Renamed'.
+			(self classNamed: self otherSavedClassName) rename: self savedClassName ]
 ]
 
 { #category : 'tests' }

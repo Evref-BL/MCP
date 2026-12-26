@@ -37,6 +37,13 @@ MCPLostRenamedClasses >> addSavedAs: aClassName [
 	^ renamedClass
 ]
 
+{ #category : 'reading' }
+MCPLostRenamedClasses >> endInSession: aClassName [
+	"The session being read removed the class that it knew by aClassName."
+
+	renamedClasses detect: [ :each | each nameInSession = aClassName ] ifFound: [ :each | each endInSession ]
+]
+
 { #category : 'restoring' }
 MCPLostRenamedClasses >> findClasses [
 	"Know each class the image still has under its saved name, before another one takes that name."
@@ -57,13 +64,16 @@ MCPLostRenamedClasses >> freeName: aClassName [
 MCPLostRenamedClasses >> freeNameFrom: aClassName [
 	"aClassName, or the first of aClassName2, aClassName3... that no class has."
 
-	| index name |
-	name := aClassName.
-	index := 1.
-	[ self class environment includesKey: name asSymbol ] whileTrue: [
-			index := index + 1.
-			name := aClassName , index printString ].
-	^ name
+	^ self nameFrom: aClassName suchThat: [ :name | (self class environment includesKey: name asSymbol) not ]
+]
+
+{ #category : 'reading' }
+MCPLostRenamedClasses >> freshNameFrom: aClassName besides: someClassNames [
+	"aClassName, or the first of aClassName2, aClassName3... that no class had at the save, that the lost sessions gave to none, and that someClassNames does not include. It is the same one at each reading."
+
+	^ self
+		  nameFrom: aClassName
+		  suchThat: [ :name | (self hadAtSave: name) not and: [ (self named: name) isNil and: [ (someClassNames includes: name) not ] ] ]
 ]
 
 { #category : 'testing' }
@@ -84,7 +94,7 @@ MCPLostRenamedClasses >> hasInImage: aClass [
 MCPLostRenamedClasses >> hasNamesOfEarlierSessions [
 	"Whether the session being read knows a class by another name than its last one."
 
-	^ renamedClasses anySatisfy: [ :each | each newName isNotNil and: [ each nameInSession ~= each newName ] ]
+	^ renamedClasses anySatisfy: [ :each | each nameInSession isNotNil and: [ each nameInSession ~= each newName ] ]
 ]
 
 { #category : 'testing' }
@@ -160,12 +170,21 @@ MCPLostRenamedClasses >> isLeavingName: aClassName [
 
 { #category : 'reading' }
 MCPLostRenamedClasses >> lastNameOf: aClassName [
-	"The name the lost sessions gave last to the class that the session being read knows by aClassName: another one only when an earlier session renamed the class."
+	"The name the lost sessions gave last to the class that the session being read knows by aClassName: another one only when an earlier session renamed the class, or removed it before another class took its name."
 
-	^ renamedClasses
-		  detect: [ :each | each nameInSession = aClassName ]
-		  ifFound: [ :each | each newName ifNil: [ aClassName ] ]
-		  ifNone: [ aClassName ]
+	^ renamedClasses detect: [ :each | each nameInSession = aClassName ] ifFound: [ :each | each newName ] ifNone: [ aClassName ]
+]
+
+{ #category : 'private - naming' }
+MCPLostRenamedClasses >> nameFrom: aClassName suchThat: aBlock [
+
+	| index name |
+	name := aClassName.
+	index := 1.
+	[ aBlock value: name ] whileFalse: [
+			index := index + 1.
+			name := aClassName , index printString ].
+	^ name
 ]
 
 { #category : 'accessing' }

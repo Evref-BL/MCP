@@ -1,5 +1,5 @@
 "
-One class that the lost sessions renamed: the name it had at the save and the last name they gave it. The new name is nil when they removed the class and then renamed another one to that name.
+One class that the lost sessions renamed: the name it had at the save and the last name they gave it. When they removed the class and then renamed another one to that name, I give it a new name that no class has, as if they had renamed it before they removed it: the image can then hold both until the removal is restored, and each change is about one of them only.
 
 Several sessions may have started from the same save, one after the other. Each one had the class under its saved name at first, whatever name an earlier one gave it, so I also know the name it has in the session being read.
 
@@ -20,7 +20,8 @@ Class {
 		'savedClass',
 		'renamedClasses',
 		'isBeingRenamed',
-		'nameInSession'
+		'nameInSession',
+		'isSetAside'
 	],
 	#category : 'MCP-IDE-Queries',
 	#package : 'MCP-IDE',
@@ -36,12 +37,27 @@ MCPLostRenamedClass class >> savedName: aClassName among: someRenamedClasses [
 		  yourself
 ]
 
+{ #category : 'updating' }
+MCPLostRenamedClass >> beRemovedAs: aClassName [
+	"The lost sessions removed the class, and another one took the name it had. aClassName is one that no class has, for this one to have until its removal is restored."
+
+	newName := aClassName.
+	isSetAside := true
+]
+
+{ #category : 'updating' }
+MCPLostRenamedClass >> endInSession [
+	"The session being read removed the class. A class of that name from here on is another one."
+
+	nameInSession := nil
+]
+
 { #category : 'restoring' }
 MCPLostRenamedClass >> giveNameAway [
-	"Another class needs the name this one has in the image. A class that waits for that other one, as when they exchanged their names, takes a name of its own meanwhile. So does one that the lost sessions removed: its removal is a change of its own, restored after the others."
+	"Another class needs the name this one has in the image. A class that waits for that other one, as when they exchanged their names, takes a name of its own meanwhile."
 
-	(newName isNil or: [ isBeingRenamed ])
-		ifTrue: [ savedClass rename: (renamedClasses freeNameFrom: savedName , 'Renamed') ]
+	isBeingRenamed
+		ifTrue: [ savedClass rename: (renamedClasses freeNameFrom: self nameSetAside) ]
 		ifFalse: [ self restoreNameOf: savedClass ]
 ]
 
@@ -63,11 +79,25 @@ MCPLostRenamedClass >> isClass: aClass [
 ]
 
 { #category : 'testing' }
+MCPLostRenamedClass >> isSetAside [
+	"Whether the lost sessions removed the class before another one took its name, so that its last name is one found for it."
+
+	^ isSetAside
+]
+
+{ #category : 'testing' }
 MCPLostRenamedClass >> isWaitingFor: aClassName [
 	"Whether the image has the class under that name, the one it had at the save, and its renaming is not restored."
 
 	^ savedName = aClassName and: [
 		  savedName ~= newName and: [ self savedClass isNotNil and: [ savedClass name asString = savedName ] ] ]
+]
+
+{ #category : 'updating' }
+MCPLostRenamedClass >> keepNameInSession: aClassName [
+	"The session being read gave the class that name, which is no news."
+
+	nameInSession := aClassName
 ]
 
 { #category : 'testing' }
@@ -79,13 +109,21 @@ MCPLostRenamedClass >> leavesNameOf: aClass [
 
 { #category : 'accessing' }
 MCPLostRenamedClass >> nameInSession [
+	"The name the class has in the session being read, nil once that session removed it."
 
 	^ nameInSession
 ]
 
 { #category : 'accessing' }
+MCPLostRenamedClass >> nameSetAside [
+	"The name the class takes when another one needs its own."
+
+	^ savedName , 'Renamed'
+]
+
+{ #category : 'accessing' }
 MCPLostRenamedClass >> newName [
-	"The last name the lost sessions gave the class, nil when another class took it once they removed this one."
+	"The last name the lost sessions gave the class, or the one it goes by when they removed it and another class took its name."
 
 	^ newName
 ]
@@ -95,7 +133,8 @@ MCPLostRenamedClass >> newName: aClassName [
 	"A lost session gave the class that name, the last one so far."
 
 	newName := aClassName.
-	nameInSession := aClassName
+	nameInSession := aClassName.
+	isSetAside := false
 ]
 
 { #category : 'restoring' }
@@ -130,7 +169,8 @@ MCPLostRenamedClass >> setSavedName: aClassName among: someRenamedClasses [
 
 	savedName := aClassName.
 	renamedClasses := someRenamedClasses.
-	isBeingRenamed := false
+	isBeingRenamed := false.
+	isSetAside := false
 ]
 
 { #category : 'updating' }

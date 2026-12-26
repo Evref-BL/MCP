@@ -121,6 +121,15 @@ MCPLostClassChange >> addition [
 		  ifFalse: [ EpClassAddition class: targetState ]
 ]
 
+{ #category : 'accessing' }
+MCPLostClassChange >> affectedClassName [
+	"A class that the lost sessions removed before another one took its name goes by that name, the one the image has it under, and not by the one it is set aside as."
+
+	^ (self isRemoval and: [ self isOfARenamedClass and: [ renamedClass isSetAside ] ])
+		  ifTrue: [ renamedClass savedName ]
+		  ifFalse: [ super affectedClassName ]
+]
+
 { #category : 'testing' }
 MCPLostClassChange >> bringsAClass [
 

@@ -122,7 +122,7 @@ MCPLostChange >> conflictReason [
 MCPLostChange >> element [
 	"How the element is named, as restoring takes it: Foo>>bar, Foo class>>bar, or Foo for a class's definition and its comment alike."
 
-	^ affectedClassName
+	^ self affectedClassName
 ]
 
 { #category : 'private - image' }
