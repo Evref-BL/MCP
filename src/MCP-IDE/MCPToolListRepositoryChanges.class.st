@@ -50,9 +50,9 @@ MCPToolListRepositoryChanges >> failureSummaryPrefixFor: request [
 
 { #category : 'private - execution' }
 MCPToolListRepositoryChanges >> mutateWith: request [
-	"Compare the packages that may differ with the checkout's files and read the checkout's git status. When git moved HEAD outside the image, say so: the image then refers to a commit the files no longer hold. When git fails, answer what the image has changed, and say that the rest is unknown."
+	"Compare the packages that may differ with the checkout's files and read the checkout's git status. When git moved HEAD and the image lacks what it changed, say so: an export will refuse. When git fails, answer what the image has changed, and say that the rest is unknown."
 
-	| gitWarnings imageModifiedPackageNames lagWarnings modifiedPaths repository |
+	| gitWarnings headWarnings imageModifiedPackageNames modifiedPaths repository |
 	gitWarnings := #(  ).
 	^ self
 		  executeOperationFor: request
@@ -60,7 +60,7 @@ MCPToolListRepositoryChanges >> mutateWith: request [
 				  | steps |
 				  repository := self repositoryFor: request.
 				  steps := MCPRepositoryWorkingCopyCommand new.
-				  lagWarnings := steps referenceLagWarningsFor: repository.
+				  headWarnings := (MCPTakeHeadCommand repository: repository) warnings.
 				  imageModifiedPackageNames := steps imageDifferingPackageNamesFor: repository.
 				  modifiedPaths := steps gitPathsFrom: [ steps modifiedPathsFromGitStatusIn: repository ] ifFailed: [ :warning |
 						                   gitWarnings := { warning }.
@@ -70,7 +70,7 @@ MCPToolListRepositoryChanges >> mutateWith: request [
 					  successResultText:
 					  (self summaryForChangesOf: repository imageModifiedPackages: imageModifiedPackageNames modifiedPaths: modifiedPaths)
 					  data: (self dataForImageModifiedPackages: imageModifiedPackageNames modifiedPaths: (modifiedPaths ifNil: [ #(  ) ]))
-					  warnings: warnings , gitWarnings , lagWarnings ]
+					  warnings: warnings , gitWarnings , headWarnings ]
 ]
 
 { #category : 'private - results' }

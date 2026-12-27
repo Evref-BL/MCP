@@ -76,9 +76,9 @@ MCPToolExportRepository >> keysStatedInSummary [
 
 { #category : 'private - execution' }
 MCPToolExportRepository >> mutateWith: request [
-	"Write the packages the image holds and .project to the checkout, put back the files the writer only reordered, and name what was written, staging and committing nothing. Iceberg's marks stay as they are: they compare the image with the commit it refers to, and export changes neither. When git moved HEAD away from that commit, say so: what export wrote may undo in the files what HEAD changed."
+	"Write the packages the image holds and .project to the checkout, put back what the writer only rewrote, and name what was written, staging and committing nothing. When git moved HEAD, the image takes it first, which refuses before anything is written when the files hold changes the image lacks. Iceberg's marks stay as they are: they compare the image with the commit it refers to."
 
-	| files lagWarnings repository unloadedPackageNames |
+	| files repository unloadedPackageNames |
 	^ self
 		  executeOperationFor: request
 		  work: [
@@ -86,7 +86,7 @@ MCPToolExportRepository >> mutateWith: request [
 				  repository := self repositoryFor: request.
 				  steps := MCPRepositoryWorkingCopyCommand new.
 				  self refuseExportWithNothingToWriteFor: repository.
-				  lagWarnings := steps referenceLagWarningsFor: repository.
+				  (MCPTakeHeadCommand repository: repository) execute.
 				  directoriesBefore := steps existingLoadedPackageDirectoryPathsFor: repository.
 				  before := steps snapshotFilesFor: repository.
 				  steps exportLoadedPackagesFrom: repository.
@@ -101,8 +101,7 @@ MCPToolExportRepository >> mutateWith: request [
 				  self
 					  successResultText: (self summaryForExportOf: repository files: files)
 					  data: (self dataForFiles: files)
-					  warnings:
-					  warnings , lagWarnings , (files at: #warnings) , (self warningsForUnloadedPackages: unloadedPackageNames of: repository) ]
+					  warnings: warnings , (files at: #warnings) , (self warningsForUnloadedPackages: unloadedPackageNames of: repository) ]
 ]
 
 { #category : 'private - export' }

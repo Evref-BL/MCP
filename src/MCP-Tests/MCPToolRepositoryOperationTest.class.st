@@ -2091,7 +2091,7 @@ MCPToolRepositoryOperationTest >> testDiffCanReportImageModifiedPackagesWithoutW
 
 { #category : 'tests' }
 MCPToolRepositoryOperationTest >> testDiffComparesEveryPackageWhenGitMovedHeadOutsideTheImage [
-	"A commit made outside the image leaves it referring to the commit before, against which nothing is marked; the change list still finds the package whose files differ, and says the image is behind HEAD."
+	"A commit made outside the image leaves it referring to the commit before, against which nothing is marked; the change list still finds the package whose files differ, and names what the image lacks."
 
 	| data location packageName repositoryName result |
 	repositoryName := 'MCP Diff Behind Head Test'.
@@ -2111,7 +2111,9 @@ MCPToolRepositoryOperationTest >> testDiffComparesEveryPackageWhenGitMovedHeadOu
 					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
 					self assert: (data at: #imageModifiedPackages) equals: { packageName }.
 					self assert: (self warningsFrom: result) size equals: 1.
-					self assert: ((self warningsFrom: result) first includesSubstring: 'git moved the checkout outside the image') ] ]
+					self assert:
+						((self warningsFrom: result) first includesSubstring:
+							 'MCPToolRepositoryOperationDiffBehindClass>>probe, which the image lacks') ] ]
 ]
 
 { #category : 'tests' }
@@ -3190,54 +3192,6 @@ MCPToolRepositoryOperationTest >> testExportWarnsOfARegisteredPackageNotInTheIma
 							'src/.properties'.
 							('src/{1}/' format: { packageName }) }.
 					self assert: (data at: #packages) asArray equals: { packageName } ] ]
-]
-
-{ #category : 'tests' }
-MCPToolRepositoryOperationTest >> testExportWarnsWhenGitMadeTheFirstCommit [
-	"An agent may export before the first commit, then make that commit with git. The image still refers to no commit, and the warning says so rather than naming a commit with no id."
-
-	| location packageName repositoryName result warning |
-	repositoryName := 'MCP Export First Commit By Git Test'.
-	packageName := 'MCPToolRepositoryOperationFirstCommitByGitPackage'.
-	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestExportFirstCommitByGit'.
-	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationFirstCommitByGitClass' do: [
-			self withCleanRepositoryNamed: repositoryName location: location do: [
-					self
-						createRepositoryNamed: repositoryName
-						location: location
-						subdirectory: 'src'
-						packages: { packageName }.
-					self exportRepositoryNamed: repositoryName.
-					self commitAllIn: location message: 'Write the package with git'.
-					result := self exportRepositoryNamed: repositoryName.
-					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
-					warning := (self warningsFrom: result) detect: [ :each | each includesSubstring: 'git moved the checkout outside the image' ].
-					self assert:
-						(warning beginsWith: ('The image refers to no commit of repository {1}, but HEAD is ' format: { repositoryName })) ] ]
-]
-
-{ #category : 'tests' }
-MCPToolRepositoryOperationTest >> testExportWarnsWhenGitMovedHeadOutsideTheImage [
-	"Export writes what the image holds; after a commit made outside the image, that undoes the commit in the files, which the answer says, beside the files it names."
-
-	| className location packageName repositoryName result |
-	repositoryName := 'MCP Export Behind Head Test'.
-	packageName := 'MCPToolRepositoryOperationExportBehindPackage'.
-	className := 'MCPToolRepositoryOperationExportBehindClass'.
-	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestExportBehind'.
-	self withExportPackageNamed: packageName className: className do: [
-			self withCleanRepositoryNamed: repositoryName location: location do: [
-					self
-						createRepositoryNamed: repositoryName
-						location: location
-						subdirectory: 'src'
-						packages: { packageName }.
-					self commitRepositoryNamed: repositoryName message: 'Write the package'.
-					self commitProbeOutsideTheImageTo: location / 'src' / packageName / (className , '.class.st').
-					result := self exportRepositoryNamed: repositoryName.
-					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
-					self assert:
-						((self warningsFrom: result) anySatisfy: [ :each | each includesSubstring: 'git moved the checkout outside the image' ]) ] ]
 ]
 
 { #category : 'tests' }

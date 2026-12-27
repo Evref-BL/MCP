@@ -133,7 +133,8 @@ MCPRepositoryWorkingCopyCommand >> exportLoadedPackagesFrom: aRepository [
 	loadedPackages := aRepository workingCopy loadedPackages.
 	loadedPackages ifEmpty: [ ^ self ].
 	self exportPropertiesFileFor: aRepository.
-	loadedPackages do: [ :package | self exportPackage: package in: aRepository through: writerClass ]
+	loadedPackages do: [ :package | self exportPackage: package in: aRepository through: writerClass ].
+	self keepWhatTheFilesHoldOf: aRepository
 ]
 
 { #category : 'private - export' }
