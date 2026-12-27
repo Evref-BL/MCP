@@ -20,8 +20,8 @@ critiques it. A `.st` file written from the shell gets none of that.
 - For each part of the work: compile it, run its tests, run the critiques on
   what you changed with `critique_run`, fix those that are right, then export.
 - Before saying the work is done, run the critiques on every package it
-  touches, and read every page. Of those on your own code, say which you leave
-  and why.
+  touches, and read every page. The first of several pages counts the hits of
+  each rule. Of those on your own code, say which you leave and why.
 - Loading the files in a fresh image, as CI does, is a last check of the work,
   not a way to write it.
 - To review code, load it and run the critiques yourself.
