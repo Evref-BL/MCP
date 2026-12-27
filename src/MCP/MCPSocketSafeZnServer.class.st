@@ -209,10 +209,15 @@ MCPSocketSafeZnServer >> refuseToSharePortOf: aSocket [
 
 { #category : 'private' }
 MCPSocketSafeZnServer >> releaseServerSocketAfterSocketError [
+	"No error may leave this method. The listening process sends it while it handles one, and another would quit a headless image."
 
+	| socket |
+	socket := serverSocket.
 	[ self releaseServerSocket ]
-		on: SocketError
-		do: [ :ignored | serverSocket := nil ]
+		on: Error
+		do: [ :ignored |
+				serverSocket := nil.
+				socket ifNotNil: [ socket destroy ] ]
 ]
 
 { #category : 'request handling' }

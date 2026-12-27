@@ -237,11 +237,13 @@ MCPTakeHeadCommand >> snapshotLastKnownOf: anIcePackage [
 
 { #category : 'private - comparing' }
 MCPTakeHeadCommand >> snapshotOf: anIcePackage at: aCommit [
-	"Of a commit the clone does not have, nothing is known."
+	"Of a commit the clone does not have, nothing is known. A file that a partial clone left on its remote is no such case: taken as absent, it would read as a change."
 
 	^ [ aCommit snapshotFor: anIcePackage ]
 		  on: Error
-		  do: [ MCSnapshot empty ]
+		  do: [ :error |
+				  (self isError: error ofAFileLeftOnTheRemoteOf: repository) ifTrue: [ error pass ].
+				  MCSnapshot empty ]
 ]
 
 { #category : 'accessing' }

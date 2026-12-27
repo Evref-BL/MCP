@@ -61,6 +61,17 @@ MCPToolEvaluateTest >> liveProcessesNamed: aString [
 ]
 
 { #category : 'private' }
+MCPToolEvaluateTest >> markChanged: packageNames during: aBlock [
+
+	| copies marks |
+	copies := packageNames collect: [ :each | (MCPackage named: each) workingCopy ].
+	marks := copies collect: [ :each | each modified ].
+	[
+		copies do: [ :each | each modified: true ].
+		aBlock value ] ensure: [ copies with: marks do: [ :copy :mark | copy modified: mark ] ]
+]
+
+{ #category : 'private' }
 MCPToolEvaluateTest >> notStartedTextHeldBy: processes [
 	"The text of an evaluation that never started within 1 s, while these processes held the priority evaluations run at."
 
@@ -344,25 +355,26 @@ MCPToolEvaluateTest >> testEvaluateDoesNotLoadOverUnsavedChanges [
 	"Monticello asks a person before it loads over the image's unsaved changes, and a call has none: Pharo 14 opened its dialog in a headless image, and the call waited out its time limit. The warning answers nil, which cancels only the step loading the packages it names, and says so rather than what loading would lose."
 
 	| data result |
-	result := self callToolNamed: 'evaluate' withArguments: {
-			          (#code -> 'MCMergeOrLoadWarning signalFor: { (MCPackage named: ''MCP-Tests-RunResources'') workingCopy }').
-			          (#timeoutSeconds -> 10) } asDictionary.
-	self deny: (result includesKey: #isError).
-	data := self dataFrom: result.
-	self assert: (data at: #resultPrintString) equals: 'nil'.
-	self
-		assert: (self warningsFrom: result) asArray
-		equals:
-		{ 'MCMergeOrLoadWarning: Did not load MCP-Tests-RunResources: loading it would lose the image''s unsaved changes to it. The rest of the load went on, without the packages loaded together with it. To load over the changes, handle MCMergeOrLoadWarning with load.' }.
-	result := self callToolNamed: 'evaluate' withArguments: {
-			          (#code
-			           ->
-			           'MCMergeOrLoadWarning signalFor: { (MCPackage named: ''MCP-Tests-RunResources'') workingCopy. (MCPackage named: ''MCP-Tests-Resources'') workingCopy }').
-			          (#timeoutSeconds -> 10) } asDictionary.
-	self
-		assert: (self warningsFrom: result) asArray
-		equals:
-		{ 'MCMergeOrLoadWarning: Did not load MCP-Tests-Resources, MCP-Tests-RunResources: loading them would lose the image''s unsaved changes to them. The rest of the load went on, without the packages loaded together with them. To load over the changes, handle MCMergeOrLoadWarning with load.' }
+	self markChanged: #( 'MCP-Tests-RunResources' 'MCP-Tests-Resources' ) during: [
+			result := self callToolNamed: 'evaluate' withArguments: {
+					          (#code -> 'MCMergeOrLoadWarning signalFor: { (MCPackage named: ''MCP-Tests-RunResources'') workingCopy }').
+					          (#timeoutSeconds -> 10) } asDictionary.
+			self deny: (result includesKey: #isError).
+			data := self dataFrom: result.
+			self assert: (data at: #resultPrintString) equals: 'nil'.
+			self
+				assert: (self warningsFrom: result) asArray
+				equals:
+				{ 'MCMergeOrLoadWarning: Did not load MCP-Tests-RunResources: loading it would lose the image''s unsaved changes to it. The rest of the load went on, without the packages loaded together with it. To load over the changes, handle MCMergeOrLoadWarning with load.' }.
+			result := self callToolNamed: 'evaluate' withArguments: {
+					          (#code
+					           ->
+					           'MCMergeOrLoadWarning signalFor: { (MCPackage named: ''MCP-Tests-RunResources'') workingCopy. (MCPackage named: ''MCP-Tests-Resources'') workingCopy }').
+					          (#timeoutSeconds -> 10) } asDictionary.
+			self
+				assert: (self warningsFrom: result) asArray
+				equals:
+				{ 'MCMergeOrLoadWarning: Did not load MCP-Tests-Resources, MCP-Tests-RunResources: loading them would lose the image''s unsaved changes to them. The rest of the load went on, without the packages loaded together with them. To load over the changes, handle MCMergeOrLoadWarning with load.' } ]
 ]
 
 { #category : 'tests' }
@@ -464,6 +476,43 @@ MCPToolEvaluateTest >> testEvaluateIsMarkedAsAdvancedEscapeHatch [
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateLeavesABaselineThatReadsADeprecatedNameAsItIs [
+	"A baseline is read by older Pharo versions too, which may lack the new name, and a load runs its methods. Before Pharo 14 a deprecation signalled by hand rewrites nothing anyway."
+
+	| className result source warnings |
+	className := 'BaselineOfMCPDeprecatedNameFixture'.
+	source := 'projectClass
+
+	^ self formerName'.
+	self
+		createClassNamed: className
+		superclassName: 'BaselineOf'
+		slots: #(  )
+		classSlots: #(  ).
+	[
+		self
+			ensureMethodSource: 'formerName
+
+	Deprecation new
+		context: thisContext;
+		explanation: ''Use #newName instead.'';
+		version: #Pharo9;
+		rule: ''`@receiver formerName'' -> ''`@receiver newName'';
+		signal.
+	^ 42'
+			protocol: 'tests' on: (self classNamed: className);
+			ensureMethodSource: source protocol: 'tests' on: (self classNamed: className).
+		result := self callToolNamed: 'evaluate' withArguments: { (#code -> (className , ' new projectClass')) } asDictionary.
+		warnings := self warningsFrom: result.
+		self assert: ((self dataFrom: result) at: #resultPrintString) equals: '42'.
+		self assert: warnings size equals: 1.
+		self assert: (warnings first includesSubstring: 'Use #newName instead.').
+		self deny: (warnings first includesSubstring: 'Automatic').
+		self assert: ((self classNamed: className) >> #projectClass) sourceCode equals: source ] ensure: [
+		self removeClassNamed: className ]
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateLeavesACapitalizedNameUndeclared [
 
 	| result |
@@ -560,6 +609,27 @@ MCPToolEvaluateTest >> testEvaluateLetsTheSaveToolSaveAsASave [
 		        method: MCPSaveImageCommand >> #execute
 		        arguments: #(  ).
 	self assert: (command isSavingIn: save)
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateLoadsOverWhatTheLoadItselfMarked [
+	"A load marks a package when another takes a class from it, as Zinc's packages do from those of the image. Left out for that, the package would lack the class, and the server that runs on Zinc could not answer."
+
+	| copy modified result |
+	copy := (MCPackage named: 'MCP-Tests-RunResources') workingCopy.
+	modified := copy modified.
+	[
+		copy modified: false.
+		result := self callToolNamed: 'evaluate' withArguments: {
+				          (#code
+				           ->
+				           '| copy | copy := (MCPackage named: ''MCP-Tests-RunResources'') workingCopy. copy modified: true. MCMergeOrLoadWarning signalFor: { copy }').
+				          (#timeoutSeconds -> 10) } asDictionary ] ensure: [ copy modified: modified ].
+	self assert: ((self dataFrom: result) at: #resultPrintString) equals: 'true'.
+	self
+		assert: (self warningsFrom: result) asArray
+		equals:
+		{ 'MCMergeOrLoadWarning: Loaded MCP-Tests-RunResources over what changed in it during this call: there was no unsaved change before it.' }
 ]
 
 { #category : 'tests' }

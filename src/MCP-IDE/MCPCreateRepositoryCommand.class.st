@@ -5,6 +5,8 @@ execute starts a repository with no history where nothing is yet: a location tha
 
 attach registers an existing Git checkout as it is, without writing to it, after the first two refusals and those of a location that does not exist or is no Git root. The registrations of its name that have no checkout, as a load from a remote leaves, do not refuse it: it takes their place, and replacedRepositories names them. Without a subdirectory, a checkout whose HEAD holds no .project takes its project from the .project it holds, and uncommittedProjectFile says what came of that. A checkout with no commit has the packages its source directory holds, and so does one attached with a subdirectory other than the one the .project at HEAD names.
 
+attach also refuses the clones that libgit2 cannot read, and names the git commands that make them readable: one with extensions.worktreeConfig, and a partial one that left on its remote the files attach reads.
+
 Each adds the requested packages to the repository and answers it.
 
 "
@@ -93,11 +95,9 @@ MCPCreateRepositoryCommand >> attach [
 
 { #category : 'private - location' }
 MCPCreateRepositoryCommand >> checkoutHasNoCommit: aLocation [
-	"Asked of a repository made for the question and never registered."
+	"Asked of a repository made for the question and never registered. Like the one attach registers, it reads the commit of a shallow clone."
 
-	^ MCPIcebergCommitInfo isNoCommit: (IceLibgitRepository new
-			   location: aLocation;
-			   yourself) headCommit
+	^ MCPIcebergCommitInfo isNoCommit: (self unregisteredRepositoryAt: aLocation) headCommit
 ]
 
 { #category : 'private - creating' }
@@ -310,15 +310,25 @@ MCPCreateRepositoryCommand >> refuseRelativeLocation [
 		details: self requestedDetails
 ]
 
+{ #category : 'private - signaling' }
+MCPCreateRepositoryCommand >> refuseWorktreeConfigurationOf: aRepository [
+	"Many versions of libgit2 open no repository that has extensions.worktreeConfig, which git sparse-checkout sets."
+
+	[ aRepository repositoryHandle ]
+		on: LGitAbstractError
+		do: [ :error |
+				(error messageText asString includesSubstring: 'extensions.worktreeconfig' caseSensitive: false) ifTrue: [
+					self signalWorktreeConfigurationOf: aRepository ].
+				error pass ]
+]
+
 { #category : 'private - creating' }
 MCPCreateRepositoryCommand >> registerCheckoutAt: aLocation during: aBlock [
 	"Register the Git checkout at aLocation without writing to it, letting aBlock set the repository up before it is announced. It is an MCPAttachedRepository, whose checkout a Metacello load leaves where it is."
 
 	| repository |
-	repository := MCPAttachedRepository new
-		              name: name;
-		              location: aLocation;
-		              yourself.
+	repository := self unregisteredRepositoryAt: aLocation.
+	self refuseWorktreeConfigurationOf: repository.
 	repository pluginManager repositoryWillBeCreated: repository.
 	repository workingCopy initializePackagesFromRepository.
 	aBlock value: repository.
@@ -447,6 +457,40 @@ MCPCreateRepositoryCommand >> signalPackageNotInImageNamed: aPackageName [
 				(#suggestions -> suggestions) } asDictionary
 ]
 
+{ #category : 'private - signaling' }
+MCPCreateRepositoryCommand >> signalWorktreeConfigurationOf: aRepository [
+	"The settings that git keeps for this worktree alone would be lost without the extension, so the commands move them first. A clone that git sparse-checkout made is often a partial one too, which attach could not read either."
+
+	| commands isPartial |
+	commands := (self worktreeSettingsOf: aRepository) collect: [ :each |
+			            self gitCommandFor: aRepository arguments: {
+					            'config'.
+					            '--local'.
+					            each key.
+					            each value } ].
+	commands := commands copyWith:
+		            (self gitCommandFor: aRepository arguments: #( 'config' '--local' '--unset' 'extensions.worktreeConfig' )).
+	isPartial := self isPartialClone: aRepository.
+	isPartial ifTrue: [ commands := commands copyWith: (self gitCommandBringingFilesOf: 'HEAD' in: aRepository) ].
+	MCPCommandError
+		signalErrorCode: #RepositoryWorktreeConfigUnsupported
+		message: (String streamContents: [ :stream |
+					 stream << self refusalPrefix
+					 <<
+					 'the clone has extensions.worktreeConfig, as git sparse-checkout sets it, and the libgit2 of this image opens no such clone. Move the settings of this worktree to the configuration of the clone, where they hold for all its worktrees'.
+					 isPartial ifTrue: [
+						 stream
+						 << ', and have git bring the contents of files that this partial clone left on its remote, which the image reads too' ].
+					 stream << '. Then attach again. Run:'.
+					 commands do: [ :each |
+							 stream
+								 lf;
+								 << each ] ])
+		details: (self requestedDetails copy
+				 at: #commands put: commands;
+				 yourself)
+]
+
 { #category : 'private - creating' }
 MCPCreateRepositoryCommand >> takePackagesOfSourceDirectoryOf: aRepository [
 	"HEAD does not say which packages the source directory holds, so register those found there, read in the format it declares, in place of any other. A source directory that is not there yet leaves the packages as they are."
@@ -465,4 +509,30 @@ MCPCreateRepositoryCommand >> uncommittedProjectFile [
 	"What attach, given no subdirectory, did with the .project of a checkout whose HEAD holds none: #read when it took the project from it, #unread when the file did not parse. nil otherwise."
 
 	^ uncommittedProjectFile
+]
+
+{ #category : 'accessing' }
+MCPCreateRepositoryCommand >> unregisteredRepository [
+	"A repository at the location that nothing registers, to ask something of the checkout."
+
+	^ self unregisteredRepositoryAt: location asFileReference
+]
+
+{ #category : 'private - creating' }
+MCPCreateRepositoryCommand >> unregisteredRepositoryAt: aLocation [
+
+	^ MCPAttachedRepository new
+		  name: name;
+		  location: aLocation;
+		  yourself
+]
+
+{ #category : 'private - signaling' }
+MCPCreateRepositoryCommand >> worktreeSettingsOf: aRepository [
+	"The settings git keeps for this worktree alone, as name -> value."
+
+	| result |
+	result := self runGitArguments: #( 'config' '--worktree' '--list' ) in: aRepository.
+	(result at: #status) = 0 ifFalse: [ ^ #(  ) ].
+	^ ((result at: #output) lines reject: [ :each | each isEmpty ]) collect: [ :each | (each copyUpTo: $=) -> (each copyAfter: $=) ]
 ]

@@ -41,6 +41,9 @@ change, the rules run again.
 A search answers what identifies each hit, not everything known about it.
 `repository_search` says how many packages a repository holds rather than
 naming them, which `package_search` answers.
+So does the answer of a tool that acts on a repository, `repository_attach` for
+example, when the packages are too many to name: `data` then carries
+`packageCount` instead of `packages`.
 
 ## Several Targets At Once
 
@@ -151,10 +154,14 @@ arrives with the deprecation that qualifies it, and so is what the code wrote to
 the Transcript. A load skips, instead of asking, a package whose unsaved changes
 in the image it would lose, and the packages loaded together with it; the rest
 of the load goes on, and the warning says so. To load over the changes, handle
-`MCMergeOrLoadWarning` with `load` in the code. Code that ends on the Transcript
-itself answers only what it wrote. As in a Playground, a lowercase name the code
-assigns without declaring is a variable of that one call; a name it only reads
-stays undeclared.
+`MCMergeOrLoadWarning` with `load` in the code. A package that had no unsaved
+change when the call began is loaded: a load marks a package as changed when
+another package takes a class from it. Pharo rewrites a method that uses a
+deprecated name, when its settings say so, and the warning says so; the methods
+of a baseline stay as they are, because older Pharo versions read them too. Code
+that ends on the Transcript itself answers only what it wrote. As in a
+Playground, a lowercase name the code assigns without declaring is a variable of
+that one call; a name it only reads stays undeclared.
 
 A line written to the Transcript many times in a row is shown once, with its
 count. A Transcript too long for an answer shows each different line once, with
