@@ -82,6 +82,7 @@ MCPToolMethodMutation >> allowedNonErrorCritiqueRuleClasses [
 
 	^ {
 		  MCPAssertEachElementRule.
+		  MCPBackportedSendRule.
 		  MCPCollectConversionRule.
 		  MCPCollectionAssertionRule.
 		  MCPCollectionThenDoRule.
