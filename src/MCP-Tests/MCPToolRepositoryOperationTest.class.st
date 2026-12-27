@@ -421,6 +421,36 @@ MCPToolRepositoryOperationTest >> testAGitThatFailsNeverReadsAsNoChange [
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testALoadAfterAReloadKeepsTheVersionOfTheCheckout [
+	"Version 1 was loaded from GitHub, and the reload brought version 2 of the checkout. A load that keeps what the image holds does not bring version 1 back, and one from the checkout meets no conflict."
+
+	self withCheckoutOfTwoVersionsOfProject: 'MCPReloadedLoadTest' do: [ :location |
+			| baselineName load urlOfCheckout |
+			baselineName := 'BaselineOfMCPReloadedLoadTest'.
+			load := [ :url :options |
+				        | result |
+				        result := self
+					                  callToolNamed: 'evaluate'
+					                  withArguments:
+						                  { (#code -> ('Metacello new baseline: ''MCPReloadedLoadTest''; repository: ''{1}''; {2} load' format: {
+								                    url.
+								                    options })) } asDictionary.
+				        self deny: (self resultIndicatesError: result) description: (self summaryFrom: result) ].
+			self removeClassNamed: baselineName.
+			self removePackageNamed: baselineName.
+			load value: 'github://mcp-tests/MCPReloadedLoadTest:v1/src' value: ''.
+			self deny: ((self classNamed: baselineName) includesSelector: #version).
+			self deny: (self resultIndicatesError:
+					 (self callToolNamed: 'repository_reload' withArguments: { (#repository -> 'MCPReloadedLoadTest') } asDictionary)).
+			self assert: ((self classNamed: baselineName) includesSelector: #version).
+
+			urlOfCheckout := 'tonel://' , ((location / 'src') pathString copyReplaceAll: '\' with: '/').
+			{ 'onConflictUseLoaded;'. '' } do: [ :options |
+					load value: urlOfCheckout value: options.
+					self assert: ((self classNamed: baselineName) includesSelector: #version) ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testALoadFindsAnOlderVersionsSourcesWithoutAProjectFile [
 	"The load names the directory in its URL, which Iceberg does not hand over, so the package is looked for in the commit. In two directories, there is no telling which is meant."
 

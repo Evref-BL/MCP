@@ -89,6 +89,8 @@ image in step with the checkout:
 Change code in one image and export it; reload the other. For a package or
 dependency the baseline gained, reload first, which brings the new baseline,
 then load with Metacello again.
+The same holds for a group the image lacks, such as the tests: after a reload,
+Metacello has the project from the checkout, not from where it was loaded.
 Loading again is no substitute for reloading: a Tonel package's version name
 never changes, so a repeated Metacello or Monticello load can answer success
 and change nothing, and `MCPackageLoader installSnapshot:` keeps what the
@@ -105,8 +107,11 @@ files dropped.
   the libraries MCP loads. Follow the project's documented or CI policy. To take
   the incoming version, send `onConflictUseIncoming; ignoreImage; get` before
   `load`: without the last two, the image can keep its old baseline, and miss
-  packages without an error. To keep the image's version, as a library you work
-  on in a worktree, send `onConflictUseLoaded`. An upgrade needs neither.
+  packages without an error. To keep the image's version, send
+  `onConflictUseLoaded`: Metacello then loads what is missing from where it
+  has the project. For a library you work on in a worktree, attach the worktree
+  and call `repository_reload` first, so that this is the worktree. An upgrade
+  needs neither.
 - `NotFound` or `KeyNotFound` that names a package, after a conflict: the image
   kept the old baseline of a library. Load that library by itself first, with
   the three messages above, then the project.

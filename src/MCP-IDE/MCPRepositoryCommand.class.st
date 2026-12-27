@@ -252,6 +252,15 @@ MCPRepositoryCommand >> isError: anError ofAFileLeftOnTheRemoteOf: aRepository [
 	^ (anError messageText asString includesSubstring: 'no match for id') and: [ self isPartialClone: aRepository ]
 ]
 
+{ #category : 'private - loading' }
+MCPRepositoryCommand >> isMetacelloSpec: aProjectSpec from: aDirectory [
+	"Whether the project comes from aDirectory, however its URL writes the path."
+
+	^ aProjectSpec repositoryDescriptions anySatisfy: [ :each |
+			  (#( 'tonel://' 'filetree://' ) anySatisfy: [ :scheme | each beginsWith: scheme ]) and: [
+				  ((each copyAfter: $:) allButFirst: 2) asFileReference = aDirectory ] ]
+]
+
 { #category : 'private - git' }
 MCPRepositoryCommand >> isPartialClone: aRepository [
 	"Whether git left objects of the clone on a remote, as git clone --filter has it do."
@@ -353,6 +362,17 @@ MCPRepositoryCommand >> loadedPackagesHeadAddsTo: aRepository [
 	^ ((self packageNamesOf: aRepository at: aRepository headCommit) asArray sort
 		   reject: [ :each | registeredNames includes: each ]
 		   thenCollect: [ :each | IcePackage named: each asSymbol repository: aRepository ]) select: [ :each | each isLoaded ]
+]
+
+{ #category : 'private - loading' }
+MCPRepositoryCommand >> metacelloUrlOf: aDirectory in: aRepository [
+
+	| path scheme |
+	scheme := (self sourceWriterClassFor: aRepository) id = #filetree
+		          ifTrue: [ 'filetree://' ]
+		          ifFalse: [ 'tonel://' ].
+	path := aDirectory pathString copyReplaceAll: aDirectory fileSystem delimiter asString with: '/'.
+	^ scheme , path
 ]
 
 { #category : 'iceberg state' }
@@ -484,6 +504,35 @@ MCPRepositoryCommand >> referenceCommitLagsHeadIn: aRepository [
 	headCommit := aRepository headCommit.
 	(headCommit isNil or: [ MCPIcebergCommitInfo isNoCommit: headCommit ]) ifTrue: [ ^ false ].
 	^ (self commit: (self referenceCommitFor: aRepository) equals: headCommit) not
+]
+
+{ #category : 'private - loading' }
+MCPRepositoryCommand >> registerBaselineNamed: aName from: aUrl [
+	"An older Metacello merges what register is given with what the project had, so that goes first."
+
+	Metacello registry
+		baseline: aName;
+		unregister.
+	Metacello new
+		baseline: aName;
+		repository: aUrl;
+		register
+]
+
+{ #category : 'private - loading' }
+MCPRepositoryCommand >> registerInMetacelloBaselinesOf: aRepository [
+	"The image now holds what the files of an attached checkout do. Metacello still has the project from where it was loaded, and a load that keeps the version it has, or that reads another group from there, would put that version back over the checkout's. So have it read the project from the checkout."
+
+	| directory names |
+	aRepository mcpIsAttached ifFalse: [ ^ self ].
+	directory := self repositorySourceDirectoryFor: aRepository.
+	names := aRepository workingCopy loadedPackages
+		         select: [ :each | each isMetacelloBaseline ]
+		         thenCollect: [ :each | each name asString ].
+	MetacelloProjectRegistration registry registrations asArray
+		select: [ :each |
+			(names includes: each projectSpec className asString) and: [ (self isMetacelloSpec: each projectSpec from: directory) not ] ]
+		thenDo: [ :each | self registerBaselineNamed: each baseName from: (self metacelloUrlOf: directory in: aRepository) ]
 ]
 
 { #category : 'packages' }

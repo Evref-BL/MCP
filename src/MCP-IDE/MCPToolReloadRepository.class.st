@@ -38,7 +38,7 @@ MCPToolReloadRepository >> failureSummaryPrefixFor: request [
 
 { #category : 'private - execution' }
 MCPToolReloadRepository >> mutateWith: request [
-	"Load the packages the image has from the checkout's files, replacing what the image holds of them, and adopt the HEAD commit."
+	"Load the packages the image has from the checkout's files, replacing what the image holds of them, adopt the HEAD commit, and have Metacello know that the project now comes from the checkout."
 
 	| packageNames removedNames repository |
 	^ self
@@ -48,7 +48,8 @@ MCPToolReloadRepository >> mutateWith: request [
 				  repository := self repositoryFor: request.
 				  steps := MCPRepositoryCommand new.
 				  packageNames := steps sortedStringsFrom: ((steps loadedPackagesAtHeadOf: repository) collect: [ :each | each name ]).
-				  removedNames := steps namesOfDefinitions: (steps loadLoadedPackagesFromDiskIn: repository) ]
+				  removedNames := steps namesOfDefinitions: (steps loadLoadedPackagesFromDiskIn: repository).
+				  steps registerInMetacelloBaselinesOf: repository ]
 		  successResult: [ :warnings |
 				  self
 					  successResultText: (self summaryForReloadOf: repository packageNames: packageNames) , (self removalNoteFor: removedNames)

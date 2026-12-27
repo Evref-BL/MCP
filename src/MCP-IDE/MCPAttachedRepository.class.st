@@ -43,6 +43,12 @@ MCPAttachedRepository >> fileUrlOf: aString [
 	^ (self location asFileReference resolveString: aString) canonicalize asZnUrl printString
 ]
 
+{ #category : 'testing' }
+MCPAttachedRepository >> mcpIsAttached [
+
+	^ true
+]
+
 { #category : 'accessing' }
 MCPAttachedRepository >> metacelloAdapter: version [
 
