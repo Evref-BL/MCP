@@ -275,8 +275,7 @@ MCPRepositoryCommand >> loadedPackagesHeadAddsTo: aRepository [
 	registeredNames := self sortedStringsFrom: aRepository workingCopy packageNames.
 	^ ((self packageNamesOf: aRepository at: aRepository headCommit) asArray sort
 		   reject: [ :each | registeredNames includes: each ]
-		   thenCollect: [ :each | IcePackage named: each asSymbol workingCopy: aRepository workingCopy ]) select: [ :each |
-		  each isLoaded ]
+		   thenCollect: [ :each | IcePackage named: each asSymbol repository: aRepository ]) select: [ :each | each isLoaded ]
 ]
 
 { #category : 'iceberg state' }
