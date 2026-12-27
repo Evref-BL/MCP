@@ -148,6 +148,21 @@ MCPToolLostChangesTest >> list [
 ]
 
 { #category : 'private - history' }
+MCPToolLostChangesTest >> logInNoPackage: aClass from: aClassDefinition [
+	"Log that aClass, which was as aClassDefinition, changed to what it is now, as Pharo 13 does while the class it builds has no package yet: its definition, which ends with the tag and the package, names no tag."
+
+	| definition source start |
+	definition := aClass asEpiceaRingDefinition.
+	source := definition definitionSource.
+	start := source findString: 'tag: '''.
+	start = 0 ifTrue: [ start := source findString: 'package: ''' ].
+	definition
+		definitionSource: (source first: start - 1) , 'package: ''_UnpackagedPackage''';
+		package: (RGPackageDefinition named: #_UnpackagedPackage).
+	EpMonitor current addEvent: (EpClassModification oldClass: aClassDefinition newClass: definition)
+]
+
+{ #category : 'private - history' }
 MCPToolLostChangesTest >> logNamed: aName startingAt: aReference [
 	"A session's log, whose first entry follows aReference: the save the session started from."
 
@@ -265,6 +280,24 @@ MCPToolLostChangesTest >> savedClassWithTrait [
 ]
 
 { #category : 'private - classes' }
+MCPToolLostChangesTest >> savedClassesBuiltTwice [
+	"Two classes the image had at its save, which use a trait with a class-side slot and have a subclass each, so that Pharo 13 builds them twice to change them."
+
+	| trait |
+	trait := self savedTraitWithSlots: #(  ).
+	self withoutEpiceaDuring: [ trait classSide addInstVarNamed: 'shared' ].
+	{
+		(self savedClassName -> self subclassName).
+		(self otherSavedClassName -> self addedClassName) } do: [ :each |
+			self createClassNamed: each key superclassName: 'Object' traits: { self savedTraitName }.
+			self
+				createClassNamed: each value
+				superclassName: each key
+				slots: #(  )
+				classSlots: #(  ) ]
+]
+
+{ #category : 'private - classes' }
 MCPToolLostChangesTest >> savedSubclass [
 	"A subclass the saved class had at the save, with a method of its own, created without logging it."
 
@@ -355,6 +388,30 @@ MCPToolLostChangesTest >> testACallLeavesItsChangesInTheHistoryFile [
 			(#class -> self savedClassName).
 			(#source -> 'rescued ^ 1') } asDictionary.
 	self assert: ((logDirectory / 'current.ombu') contents includesSubstring: 'rescued')
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testAClassBuiltAgainStaysInItsPackage [
+	"Pharo 13 logs a class as in no package while it builds it again, here with what else the change made of it, then alone."
+
+	| class data |
+	class := self savedClass.
+	self inSessionNamed: 'lost' do: [
+			| saved |
+			saved := class asEpiceaRingDefinition.
+			self withoutEpiceaDuring: [ class addInstVarNamed: 'own' ].
+			self logInNoPackage: class from: saved.
+			self logInNoPackage: class from: class asEpiceaRingDefinition ].
+	self removeFixtureClasses.
+	class := self savedClass.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assertCollection: class slotNames hasSameElements: #( own ).
+	self assert: class package name asString equals: self generatedPackageName.
+	self logInNoPackage: class from: class asEpiceaRingDefinition.
+	self assertNothingIsLost
 ]
 
 { #category : 'tests' }
@@ -1497,6 +1554,31 @@ MCPToolLostChangesTest >> testRestoresAgainWhenTheRestoreStoppedBeforeTheRemoval
 	self assertTheOtherHasTheNameOfTheRemovedClassAfter: [
 			(self classNamed: self savedClassName) rename: self savedClassName , 'Renamed'.
 			(self classNamed: self otherSavedClassName) rename: self savedClassName ]
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresClassesToTheirPackagesWhenTheRestoreIsLostToo [
+	"Pharo 13 builds each class again for its trait, and logs it once as in no package."
+
+	| data names |
+	names := {
+		         self savedClassName.
+		         self otherSavedClassName }.
+	self savedClassesBuiltTwice.
+	self inSessionNamed: 'lost' do: [ names do: [ :each | self addSlot: 'own' toClassNamed: each ] ].
+	self removeFixtureClasses.
+	self savedClassesBuiltTwice.
+	self inSessionNamed: 'restored' do: [ self restore: #(  ) ].
+	self removeFixtureClasses.
+	self savedClassesBuiltTwice.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	names do: [ :each |
+			self assertCollection: (self classNamed: each) slotNames hasSameElements: #( own ).
+			self assert: (self classNamed: each) package name asString equals: self generatedPackageName ].
+	self assert: ((self summaryFrom: self list) beginsWith: 'Nothing is lost')
 ]
 
 { #category : 'tests' }

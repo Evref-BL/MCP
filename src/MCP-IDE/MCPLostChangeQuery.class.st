@@ -363,6 +363,7 @@ MCPLostChangeQuery >> recordModification: aChange from: aClassDefinition to: ano
 	"Pharo also logs as modified a class it only built again, when the text of its class side changed with a trait of its superclass: what was made of that class before stands."
 
 	aChange mcpKeepsDefinition ifTrue: [ ^ self ].
+	MCPLostClassChange keepPackageOf: aClassDefinition in: anotherClassDefinition.
 	self
 		recordDefinitionOf: (self classNameOf: aChange)
 		from: aClassDefinition

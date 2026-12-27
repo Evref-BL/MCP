@@ -33,19 +33,20 @@ MCPLostClassChange class >> classNamesIn: aClassDefinition [
 ]
 
 { #category : 'comparing' }
+MCPLostClassChange class >> definition: aClassDefinition becomesTheSameAs: anotherClassDefinition [
+	"Whether a change from aClassDefinition to anotherClassDefinition, as Epicea recorded them, leaves the class as it was."
+
+	^ (self source: anotherClassDefinition definition keepingPackageOf: aClassDefinition definition) = aClassDefinition definition
+		  and: [
+		  self sourceOfClassSide: aClassDefinition classSide definition saysTheSameAs: anotherClassDefinition classSide definition ]
+]
+
+{ #category : 'comparing' }
 MCPLostClassChange class >> definition: aClassDefinition readsAs: anotherClassDefinition [
 	"Whether both, as Epicea recorded them, are the same text on both sides."
 
 	^ aClassDefinition definition = anotherClassDefinition definition and: [
 		  aClassDefinition classSide definition = anotherClassDefinition classSide definition ]
-]
-
-{ #category : 'comparing' }
-MCPLostClassChange class >> definition: aClassDefinition saysTheSameAs: anotherClassDefinition [
-	"Whether both, as Epicea recorded them, define the same class."
-
-	^ aClassDefinition definition = anotherClassDefinition definition and: [
-		  self sourceOfClassSide: aClassDefinition classSide definition saysTheSameAs: anotherClassDefinition classSide definition ]
 ]
 
 { #category : 'renaming' }
@@ -64,6 +65,30 @@ MCPLostClassChange class >> giveNamesTo: aClassDefinition from: aBlock [
 	aClassDefinition
 		name: newName asSymbol;
 		definitionSource: (aClassDefinition definitionSource copyReplaceTokens: '#' , oldName with: '#' , newName)
+]
+
+{ #category : 'packaging' }
+MCPLostClassChange class >> keepPackageOf: aClassDefinition in: anotherClassDefinition [
+	"A change made anotherClassDefinition of aClassDefinition. The definition comes from an entry read for one change alone, so it is changed in place."
+
+	| source |
+	source := self source: anotherClassDefinition definitionSource keepingPackageOf: aClassDefinition definitionSource.
+	source = anotherClassDefinition definitionSource ifTrue: [ ^ self ].
+	anotherClassDefinition
+		definitionSource: source;
+		package: aClassDefinition package
+]
+
+{ #category : 'packaging' }
+MCPLostClassChange class >> source: aString keepingPackageOf: anotherString [
+	"aString, the definition a change gave to a class, anotherString the one before it. Pharo 13 logs a class as in no package while it builds it again, and nobody moved it: then the class keeps its package, and its tag, which comes just before."
+
+	| noPackage start |
+	noPackage := 'package: ''_UnpackagedPackage'''.
+	((aString includesSubstring: noPackage) and: [ (anotherString includesSubstring: noPackage) not ]) ifFalse: [ ^ aString ].
+	start := anotherString findString: String tab , 'tag: '''.
+	start = 0 ifTrue: [ start := anotherString findString: String tab , 'package: ''' ].
+	^ aString copyReplaceAll: noPackage with: (anotherString allButFirst: start)
 ]
 
 { #category : 'renaming' }
