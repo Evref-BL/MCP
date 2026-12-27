@@ -146,7 +146,7 @@ MCPExportSinceBaseTest >> testExportToASparseCheckoutWritesOnlyWhatTheImageChang
 	"The directory of the second package is left out. Its files come from HEAD, and a commit takes the one the image changed."
 
 	self withOlderImageDo: [ :repositoryName :location |
-			self git: 'sparse-checkout set --no-cone /* !/src/MCPLineEnds-B/' in: location.
+			self git: 'sparse-checkout set --cone src/MCPLineEnds-A' in: location.
 			self deny: (self betaFileIn: location) exists.
 			self assertSilentExportOf: repositoryName.
 			self deny: (self betaFileIn: location) parent exists.
