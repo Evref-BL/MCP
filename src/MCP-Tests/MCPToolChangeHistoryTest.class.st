@@ -457,11 +457,13 @@ MCPToolChangeHistoryTest >> testListEntriesSupportsHistoryFileName [
 
 { #category : 'tests' }
 MCPToolChangeHistoryTest >> testListFilesReportsFilePathAsNotDirectory [
+	"The file in progress is one even before it is written to disk. A path in memory reads otherwise than one on disk on Windows, so the log is one on disk."
 
-	| data error file filePath result |
-	data := self dataFrom: (self callToolNamed: 'history_file_list' withArguments: {  } asDictionary).
-	file := (data at: #files) detect: [ :each | each at: #isCurrent ifAbsent: [ false ] ].
-	filePath := (self defaultHistoryDirectoryPath asFileReference / (file at: #file)) fullName.
+	| error file filePath result |
+	self useDiskBackedTemporaryLog.
+	file := EpMonitor current log store writingFileReference.
+	self deny: file exists.
+	filePath := file fullName.
 	result := self callToolNamed: 'history_file_list' withArguments: { (#directoryPath -> filePath) } asDictionary.
 	error := self errorFrom: result.
 	self assert: (result at: #isError).

@@ -12,7 +12,7 @@ Class {
 
 { #category : 'instance creation' }
 MCPOpenTelemetrySettings class >> environment: aDictionary [
-	"Settings read from aDictionary instead of the process's environment, on a Unix-like system."
+	"Settings read from aDictionary instead of the process's environment, on the system this image runs on."
 
 	^ self withEnvironment: aDictionary
 ]

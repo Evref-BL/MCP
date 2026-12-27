@@ -30,6 +30,14 @@ read, so a page of classes is shorter than a page of repositories. When another
 page exists, the summary names the offset to ask for: call the same tool again
 with that `offset`. With structured content, `data` also carries `nextOffset`.
 
+When the hits of `critique_run` fill more than one page, the first page also
+says how many there are in all and how many each rule has, under `hitsByRule`
+in `data`. To read the hits of one rule, name it in `ruleClasses`. A run over
+the whole image, or over a scope with too many methods to count in one call,
+gives no total: it stops when its page is full, and that page is shorter. A
+later page is read from the last run as long as no code changed since. After a
+change, the rules run again.
+
 A search answers what identifies each hit, not everything known about it.
 `repository_search` says how many packages a repository holds rather than
 naming them, which `package_search` answers.

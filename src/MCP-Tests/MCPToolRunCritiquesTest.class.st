@@ -15,6 +15,30 @@ MCPToolRunCritiquesTest >> callCritiqueRunWithArguments: arguments [
 ]
 
 { #category : 'running' }
+MCPToolRunCritiquesTest >> compileAssignmentsInBlocks: aNumber [
+	"A method of the fixture with that many hits of ReAssignmentInBlockRule. The fixture has two others."
+
+	self compileFixtureMethodSource: (String streamContents: [ :stream |
+				 stream
+					 nextPutAll: 'manyAssignmentsInBlocksProbe';
+					 lf;
+					 lf;
+					 tab;
+					 nextPutAll: '| value |'.
+				 1 to: aNumber do: [ :index |
+						 stream
+							 lf;
+							 tab;
+							 nextPutAll: '[ value := ';
+							 print: index;
+							 nextPutAll: ' ] ensure: [  ].' ].
+				 stream
+					 lf;
+					 tab;
+					 nextPutAll: '^ value' ])
+]
+
+{ #category : 'running' }
 MCPToolRunCritiquesTest >> compileFixtureMethodSource: source [
 
 	self ensureMethodSource: source protocol: 'tests' on: self fixtureClass
@@ -66,6 +90,20 @@ MCPToolRunCritiquesTest >> fixtureClass [
 MCPToolRunCritiquesTest >> fixtureClassName [
 
 	^ 'MCPCritiqueRunFixture'
+]
+
+{ #category : 'private' }
+MCPToolRunCritiquesTest >> imageSummaryAt: offset [
+	"What a run of ReAssignmentInBlockRule over the whole image says from offset on, in an image that holds only the fixture."
+
+	| arguments hits scopeQuery tool |
+	tool := MCPToolRunCritiques new.
+	arguments := {
+		             (#ruleClasses -> { ReAssignmentInBlockRule name }).
+		             (#offset -> offset) } asDictionary.
+	scopeQuery := MCPOneClassImageScopeQuery new onlyClass: self fixtureClass.
+	hits := tool queryEntriesForRequest: (MCPToolRequest tool: tool arguments: arguments) scopeQuery: scopeQuery.
+	^ self summaryOf: tool forArguments: arguments page: (tool queryPageForEntries: hits limit: tool defaultPageLimit offset: offset)
 ]
 
 { #category : 'private' }
@@ -136,6 +174,48 @@ MCPToolRunCritiquesTest >> tearDown [
 	self removeFixtureManifest.
 	self removeFixtureClass.
 	super tearDown
+]
+
+{ #category : 'tests' }
+MCPToolRunCritiquesTest >> testACodeChangeDuringARunOutdatesItsHits [
+	"Another call can change code while the rules run, so the hits of that run are not what a later page would find."
+
+	| changing request tool unchanged |
+	tool := MCPToolRunCritiques new.
+	request := MCPToolRequest tool: tool arguments: { (#offset -> 1) } asDictionary.
+	changing := MCPCountingScopeQuery new
+		            classNames: { self fixtureClassName };
+		            whenGathered: [ self compileAssignmentsInBlocks: 1 ];
+		            yourself.
+	tool queryEntriesForRequest: request scopeQuery: changing.
+	unchanged := MCPCountingScopeQuery new
+		             classNames: { self fixtureClassName };
+		             yourself.
+	tool queryEntriesForRequest: request scopeQuery: unchanged.
+	self assert: unchanged methodsCount equals: 1
+]
+
+{ #category : 'tests' }
+MCPToolRunCritiquesTest >> testALaterPageDoesNotRunTheRulesAgain [
+	"The hits the last run kept answer it, until code changes. A first page always runs the rules."
+
+	| methodsCountAt tool |
+	tool := MCPToolRunCritiques new.
+	methodsCountAt := [ :offset |
+		                  | scopeQuery |
+		                  scopeQuery := MCPCountingScopeQuery new
+			                                classNames: { self fixtureClassName };
+			                                yourself.
+		                  tool
+			                  queryEntriesForRequest: (MCPToolRequest tool: tool arguments: { (#offset -> offset) } asDictionary)
+			                  scopeQuery: scopeQuery.
+		                  scopeQuery methodsCount ].
+	self assert: (methodsCountAt value: 1) equals: 1.
+	self assert: (methodsCountAt value: 1) equals: 0.
+	self assert: (methodsCountAt value: 0) equals: 1.
+	self assert: (methodsCountAt value: 1) equals: 0.
+	self compileAssignmentsInBlocks: 1.
+	self assert: (methodsCountAt value: 1) equals: 1
 ]
 
 { #category : 'tests' }
@@ -292,6 +372,34 @@ MCPToolRunCritiquesTest >> testEachElementOnlyForOneStatementWhoseAnswerNothingR
 	aTest yourself assert: (aCollection allSatisfy: [ :each | each odd ])'.
 
 	self assert: (self selectorsHitBy: MCPAssertEachElementRule) equals: (Set with: #allProbe:on: with: #noneProbe:on:)
+]
+
+{ #category : 'tests' }
+MCPToolRunCritiquesTest >> testFirstOfSeveralPagesCountsTheHitsOfEachRule [
+	"The rule a page ends in, and those after it, are counted whole. The next page does not count again, and neither does an answer of one page, which lists every hit."
+
+	| arguments counted pageSize rules |
+	pageSize := MCPToolRunCritiques new defaultPageLimit.
+	rules := {
+		         ReAssignmentInBlockRule.
+		         ReNoClassCommentRule } collect: [ :each | each name asString ].
+	arguments := {
+		             (#scope -> { (#classes -> { self fixtureClassName }) } asDictionary).
+		             (#ruleClasses -> rules) } asDictionary.
+	self deny: ((self dataForArguments: arguments) includesKey: #hitsByRule).
+	self compileAssignmentsInBlocks: pageSize.
+	counted := (self dataForArguments: arguments) at: #hitsByRule.
+	self assert: counted size equals: 2.
+	self assert: (counted at: rules first) equals: pageSize + 2.
+	self assert: (counted at: rules second) equals: 1.
+	self
+		assert: ((self textFrom: (self callCritiqueRunWithArguments: arguments)) lines at: 2)
+		equals: ('Hits by rule: {1} {2}, {3} 1' format: {
+					 rules first.
+					 (pageSize + 2).
+					 rules second }).
+	arguments at: #offset put: pageSize.
+	self deny: ((self dataForArguments: arguments) includesKey: #hitsByRule)
 ]
 
 { #category : 'tests' }
@@ -786,52 +894,47 @@ MCPToolRunCritiquesTest >> testSummaryCountsAPageThatHoldsEveryHit [
 
 { #category : 'tests' }
 MCPToolRunCritiquesTest >> testSummaryNeverStatesATotalItDidNotCount [
-	"Collection stops one hit past the page, so a page says which hits it holds and never how many there are in all."
+	"A run over the whole image stops one hit past the page, so a page says which hits it holds, and how many there are in all only once the run came to its end."
 
-	| summaryAt |
-	self compileFixtureMethodSource: (String streamContents: [ :stream |
-				 stream
-					 nextPutAll: 'manyAssignmentsInBlocksProbe';
-					 lf;
-					 lf;
-					 tab;
-					 nextPutAll: '| value |'.
-				 1 to: 45 do: [ :index |
-						 stream
-							 lf;
-							 tab;
-							 nextPutAll: '[ value := ';
-							 print: index;
-							 nextPutAll: ' ] ensure: [  ].' ].
-				 stream
-					 lf;
-					 tab;
-					 nextPutAll: '^ value' ]).
+	self compileAssignmentsInBlocks: 45.
+	self
+		assert: (self imageSummaryAt: 0)
+		equals:
+		'First 20 critique hits in the image. Line numbers count each method as stored; method_get shows it. Next page: offset 20.'.
+	self
+		assert: (self imageSummaryAt: 20)
+		equals:
+		'Critique hits 21 to 40 in the image. Line numbers count each method as stored; method_get shows it. Next page: offset 40.'.
+	self
+		assert: (self imageSummaryAt: 40)
+		equals: 'Critique hits 41 to 47 of 47 in the image. Line numbers count each method as stored; method_get shows it.'
+]
+
+{ #category : 'tests' }
+MCPToolRunCritiquesTest >> testSummaryOfEachPageCountsEveryHitOfTheScope [
+
+	| pageSize summaryAt total |
+	pageSize := MCPToolRunCritiques new defaultPageLimit.
+	total := pageSize * 2 + 1.
+	self compileAssignmentsInBlocks: total - 2.
 	summaryAt := [ :offset |
 		             self summaryFrom: (self callCritiqueRunWithArguments: {
 					              (#scope -> { (#classes -> { self fixtureClassName }) } asDictionary).
 					              (#ruleClasses -> { ReAssignmentInBlockRule name }).
 					              (#offset -> offset) } asDictionary) ].
-	self
-		assert: (summaryAt value: 0)
-		equals:
-			('First 20 critique hits in {1}. Line numbers count each method as stored; method_get shows it. Next page: offset 20.' format:
-				 { self fixtureClassName }).
-	self
-		assert: (summaryAt value: 20)
-		equals:
-			('Critique hits 21 to 40 in {1}. Line numbers count each method as stored; method_get shows it. Next page: offset 40.' format:
-				 { self fixtureClassName }).
-	self
-		assert: (summaryAt value: 40)
-		equals:
-		('Critique hits 41 to 47 in {1}. Line numbers count each method as stored; method_get shows it.' format:
-			 { self fixtureClassName }).
-	self
-		assert: (summaryAt value: 46)
-		equals:
-		('Critique hit 47 in {1}. Line numbers count each method as stored; method_get shows it.' format: { self fixtureClassName }).
-	self assert: (summaryAt value: 60) equals: ('No critique hits from offset 60 in {1}.' format: { self fixtureClassName })
+	{
+		(0 -> '{1} of {3} critique hits in {4}. Line numbers count each method as stored; method_get shows it. Next page: offset {1}.').
+		(pageSize
+		 ->
+		 'Critique hits {5} to {2} of {3} in {4}. Line numbers count each method as stored; method_get shows it. Next page: offset {2}.').
+		(pageSize * 2 -> 'Critique hit {3} of {3} in {4}. Line numbers count each method as stored; method_get shows it.').
+		(total -> 'No critique hits from offset {3} in {4}.') } do: [ :each |
+			self assert: (summaryAt value: each key) equals: (each value format: {
+						 pageSize.
+						 (pageSize * 2).
+						 total.
+						 self fixtureClassName.
+						 (pageSize + 1) }) ]
 ]
 
 { #category : 'tests' }

@@ -49,11 +49,11 @@ MCPUserSettings class >> textOf: aFile [
 
 { #category : 'instance creation' }
 MCPUserSettings class >> withEnvironment: aDictionary [
-	"Settings read from aDictionary instead of the process's environment, on a Unix-like system."
+	"Settings read from aDictionary instead of the process's environment, on the system this image runs on."
 
 	^ self new
 		  environment: aDictionary;
-		  windows: false;
+		  windows: OSPlatform current isWindows;
 		  home: self homeDirectory;
 		  yourself
 ]

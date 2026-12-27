@@ -72,7 +72,9 @@ MCPSocketSafeZnServer >> initializeServerSocket [
 	| socket |
 	socket := self newServerSocket.
 	[
+		self refuseAHeldPort.
 		ZnNetworkingUtils default setServerSocketOptions: socket.
+		self refuseToSharePortOf: socket.
 		self bindingAddress
 			ifNil: [ socket listenOn: self port backlogSize: ZnNetworkingUtils listenBacklogSize ]
 			ifNotNil: [ :address | socket listenOn: self port backlogSize: ZnNetworkingUtils listenBacklogSize interface: address ].
@@ -157,11 +159,13 @@ MCPSocketSafeZnServer >> newServerSocket [
 
 { #category : 'private' }
 MCPSocketSafeZnServer >> pollSockets [
-	"The virtual machine reads its sockets only when the image relinquishes the processor, which the idle process does once nothing else runs. Code computing below this process, an evaluation or a process forked below it, would keep every call from being accepted, read or answered until it ended. Woken at this priority, above all of it, this process tells the machine to read them, without waiting."
+	"The virtual machine reads its sockets only when the image relinquishes the processor, which the idle process does once nothing else runs. Code computing below this process, an evaluation or a process forked below it, would keep every call from being accepted, read or answered until it ended. Woken at this priority, above all of it, this process tells the machine to read them."
 
+	| microseconds |
+	microseconds := self socketReadingMicroseconds.
 	[
 		(Delay forMilliseconds: self socketPollingMilliseconds) wait.
-		ProcessorScheduler relinquishProcessorForMicroseconds: 0 ] repeat
+		ProcessorScheduler relinquishProcessorForMicroseconds: microseconds ] repeat
 ]
 
 { #category : 'request handling' }
@@ -185,6 +189,22 @@ MCPSocketSafeZnServer >> readRequest: stream timing: timing [
 MCPSocketSafeZnServer >> readRequestTerminationExceptionSet [
 
 	^ super readRequestTerminationExceptionSet , SocketError
+]
+
+{ #category : 'private' }
+MCPSocketSafeZnServer >> refuseAHeldPort [
+	"Windows lets this server listen beside another one whose addresses include one of its own, unless both ask for the same address. The table of listeners tells."
+
+	(OSPlatform current isWindows and: [ self port > 0 ]) ifFalse: [ ^ self ].
+	(MCPWindowsListeners current holdPort: self port at: self bindingAddress) ifTrue: [
+		SocketError signal: ('Cannot listen on port {1}: another server listens there' format: { self port }) ]
+]
+
+{ #category : 'private' }
+MCPSocketSafeZnServer >> refuseToSharePortOf: aSocket [
+	"The virtual machine sets SO_REUSEADDR on each socket it makes. On Windows that lets the socket listen at an address and port where another one listens, and a call then reaches either of them. On the other systems it only lets a server listen again on a port that a closed connection still holds, which Windows allows without it."
+
+	OSPlatform current isWindows ifTrue: [ aSocket setOption: 'SO_REUSEADDR' value: 0 ]
 ]
 
 { #category : 'private' }
@@ -230,6 +250,15 @@ MCPSocketSafeZnServer >> socketPollingMilliseconds [
 	"How often the sockets are read while code computes below the calls. Accepting, reading and answering a call each take a read."
 
 	^ 20
+]
+
+{ #category : 'private' }
+MCPSocketSafeZnServer >> socketReadingMicroseconds [
+	"How long the virtual machine may wait for its sockets at each read: not at all. The one of Pharo 9 on Windows finds nothing in less than a millisecond, so there code runs slower while the server does."
+
+	^ (OSPlatform current isWindows and: [ SystemVersion current major < 10 ])
+		  ifTrue: [ 1000 ]
+		  ifFalse: [ 0 ]
 ]
 
 { #category : 'private' }

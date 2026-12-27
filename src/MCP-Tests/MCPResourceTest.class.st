@@ -37,17 +37,24 @@ MCPResourceTest >> testAFileResourceReadsItsFileAtEachRead [
 
 { #category : 'tests' }
 MCPResourceTest >> testAFileResourceTakesAURIWrittenByHand [
-	"A user writes a file's URI as its path reads: an accented letter, a space, a # or a ?, a % that starts no escape, each stands for itself. The resource is listed under the escaped URI, which a client may normalize the URI it reads with to, and an escape decodes."
+	"A user writes a file's URI as its path reads: an accented letter, a space, a # or a ?, a % that starts no escape, each stands for itself. The resource is listed under the escaped URI, which a client may normalize the URI it reads with to, and an escape decodes. Windows takes no ? in a file name."
 
-	| directory server |
+	| directory names server |
 	directory := FileLocator temp asFileReference / ('mcp-file-resource-' , UUID new asString).
 	directory ensureCreateDirectory.
 	server := self mcpWithoutObservabilityExport.
+	names := {
+		         'conventions-équipe.md'.
+		         '100%.md'.
+		         (OSPlatform current isWindows
+			          ifTrue: [ 'a b#c.md' ]
+			          ifFalse: [ 'a b#c?.md' ]).
+		         'a^b[c].md' }.
 	[
-		#( 'conventions-équipe.md' '100%.md' 'a b#c?.md' 'a^b[c].md' ) do: [ :each |
+		names do: [ :each |
 				| resource |
 				directory / each writeStreamDo: [ :stream | stream nextPutAll: each ].
-				resource := MCPFileResource uri: ('file://{1}' format: { (directory / each) fullName }).
+				resource := MCPFileResource uri: (self uriWrittenByHandFor: directory / each).
 				self assert: resource uri equals: (directory / each) asZnUrl printString.
 				self assert: resource uri isAsciiString.
 				self assert: resource name equals: each.
@@ -179,4 +186,11 @@ MCPResourceTest >> testTemplatesListSeparatelyFromResources [
 		self deny: (each at: #uri) equals: MCPResourceTemplateTestFixture resourceUriTemplate ].
 	self assert: ((mcp rpcResourcesTemplateList at: #resourceTemplates) anySatisfy: [ :each |
 			 (each at: #uriTemplate) = MCPResourceTemplateTestFixture resourceUriTemplate ])
+]
+
+{ #category : 'private' }
+MCPResourceTest >> uriWrittenByHandFor: aFile [
+	"The path after file:// with nothing escaped. A path with a drive takes a slash before it."
+
+	^ 'file:///' , ('/' join: aFile path segments)
 ]

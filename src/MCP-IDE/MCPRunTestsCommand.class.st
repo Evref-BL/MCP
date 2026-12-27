@@ -10,7 +10,8 @@ Class {
 		'selections',
 		'timeoutMilliseconds',
 		'resources',
-		'warnings'
+		'warnings',
+		'suites'
 	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
@@ -32,7 +33,7 @@ MCPRunTestsCommand class >> selections: someSelections timeoutMilliseconds: anIn
 ]
 
 { #category : 'private - not run' }
-MCPRunTestsCommand >> addNotRunStartingAt: startIndex seenTestCaseNames: seenTestCaseNames to: notRun [
+MCPRunTestsCommand >> addNotRunStartingAt: startIndex to: notRun [
 	"The selections from startIndex on, after the one a timeout fell in, each whole when none of its cases was lost to an earlier selection, else its cases as methods. Answers how many tests they hold."
 
 	| count |
@@ -41,19 +42,13 @@ MCPRunTestsCommand >> addNotRunStartingAt: startIndex seenTestCaseNames: seenTes
 			| selection testCases uniqueTestCases |
 			selection := selections at: index.
 			testCases := self testCasesFor: selection.
-			uniqueTestCases := self uniqueTestCasesFrom: testCases seenTestCaseNames: seenTestCaseNames.
+			uniqueTestCases := suites takeNewAmong: testCases.
 			count := count + uniqueTestCases size.
 			uniqueTestCases ifNotEmpty: [
 					notRun addAll: (uniqueTestCases size = testCases size
 							 ifTrue: [ { selection } ]
 							 ifFalse: [ self methodSelectionsForTestCases: uniqueTestCases ]) ] ].
 	^ count
-]
-
-{ #category : 'executing' }
-MCPRunTestsCommand >> addTestCasesFrom: aTestOrSuite to: testCases [
-
-	aTestOrSuite mcpAddTestCasesTo: testCases using: self
 ]
 
 { #category : 'private - timeout' }
@@ -85,7 +80,8 @@ MCPRunTestsCommand >> initialize [
 
 	super initialize.
 	resources := OrderedCollection new.
-	warnings := OrderedCollection new
+	warnings := OrderedCollection new.
+	suites := MCPTestSuites new
 ]
 
 { #category : 'initialization' }
@@ -107,7 +103,7 @@ MCPRunTestsCommand >> isTestSelector: aSelector in: aTestClass [
 	"Whether a test_run selection that names aSelector in aTestClass runs it as a test: the class answers it, and the class's suite holds a case of it. A class that uses a trait can leave out the trait's test, and a trait's helper is no test anywhere."
 
 	^ (aTestClass lookupSelector: aSelector) isNotNil and: [
-		  (self testCasesFromSuite: aTestClass suite) anySatisfy: [ :each | each selector == aSelector ] ]
+		  (suites casesOf: aTestClass) anySatisfy: [ :each | each selector == aSelector ] ]
 ]
 
 { #category : 'private - timeout' }
@@ -119,7 +115,7 @@ MCPRunTestsCommand >> locationOf: aContext in: aTestCase [
 
 { #category : 'private - not run' }
 MCPRunTestsCommand >> methodSelectionsForTestCases: someTestCases [
-	"One method each, in order, so that the cases of a parameterized test name their method once."
+	"One selection each, in order, so that the cases of a parameterized test name their method once."
 
 	| names |
 	names := Set new.
@@ -158,7 +154,7 @@ MCPRunTestsCommand >> notRunSelectionsFor: aSelection testCases: testCases uniqu
 	aSelection isPackageSelection ifFalse: [ ^ self methodSelectionsForTestCases: left ].
 	^ Array streamContents: [ :stream |
 			  (self testCasesByClassIn: left) do: [ :each |
-					  (testCases count: [ :testCase | testCase class == each key ]) = each value size
+					  (testCases count: [ :testCase | (suites suiteClassOf: testCase) == each key ]) = each value size
 						  ifTrue: [ stream nextPut: (MCPTestSelectionSpec className: each key name asString) ]
 						  ifFalse: [ stream nextPutAll: (self methodSelectionsForTestCases: each value) ] ] ]
 ]
@@ -260,21 +256,20 @@ MCPRunTestsCommand >> resumingNotificationsOf: aTestCase into: aResult during: a
 MCPRunTestsCommand >> runEachSelectionUntil: deadline [
 	"Runs the selections in order until the deadline. The first test it stops ends the run, and what is left of its selection and of the later ones is listed to run next."
 
-	| allOutcomes seenTestCaseNames |
+	| allOutcomes |
 	allOutcomes := OrderedCollection new.
-	seenTestCaseNames := Set new.
 	selections withIndexDo: [ :selection :index |
 			| notRun notRunCount outcomes stopped testCases uniqueTestCases |
 			(self hasTimedOutAt: deadline) ifTrue: [
 					notRun := OrderedCollection new.
-					notRunCount := self addNotRunStartingAt: index seenTestCaseNames: seenTestCaseNames to: notRun.
+					notRunCount := self addNotRunStartingAt: index to: notRun.
 					^ self
 						  timedOutResultFor: allOutcomes
 						  interruption: nil
 						  notRun: notRun
 						  notRunCount: notRunCount ].
 			testCases := self testCasesFor: selection.
-			uniqueTestCases := self uniqueTestCasesFrom: testCases seenTestCaseNames: seenTestCaseNames.
+			uniqueTestCases := suites takeNewAmong: testCases.
 			outcomes := OrderedCollection new.
 			stopped := self runTestCases: uniqueTestCases until: deadline into: outcomes.
 			allOutcomes addAll: outcomes.
@@ -284,8 +279,7 @@ MCPRunTestsCommand >> runEachSelectionUntil: deadline [
 							           testCases: testCases
 							           uniqueTestCases: uniqueTestCases
 							           startingAt: outcomes size + 1).
-					notRunCount := uniqueTestCases size - outcomes size
-					               + (self addNotRunStartingAt: index + 1 seenTestCaseNames: seenTestCaseNames to: notRun).
+					notRunCount := uniqueTestCases size - outcomes size + (self addNotRunStartingAt: index + 1 to: notRun).
 					^ self
 						  timedOutResultFor: allOutcomes
 						  interruption: (stopped isInterrupted ifTrue: [ stopped ])
@@ -342,7 +336,9 @@ MCPRunTestsCommand >> runTestCases: someTestCases until: deadline into: outcomes
 
 { #category : 'private - not run' }
 MCPRunTestsCommand >> selectionForTestCase: aTestCase [
+	"The method, in the class of the case. A case that only the suite of another class makes is run by no method of its own class, so that other class is named."
 
+	(suites isHeldByItsClass: aTestCase) ifFalse: [ ^ MCPTestSelectionSpec className: (suites suiteClassOf: aTestCase) name asString ].
 	^ MCPTestSelectionSpec className: aTestCase class name asString testMethodName: aTestCase selector asString
 ]
 
@@ -357,18 +353,6 @@ MCPRunTestsCommand >> shortenTimeLimitOf: aTestCase [
 	"The test a timeout interrupts gets a short time for its tearDown, so the call answers about that much late. A deadline that falls outside the test's managed run has no limit to shorten."
 
 	aTestCase executionEnvironment isTest ifTrue: [ aTestCase timeLimit: self interruptedTearDownTimeLimit ]
-]
-
-{ #category : 'private' }
-MCPRunTestsCommand >> testCaseDeduplicationKeyFor: aTestCase [
-
-	^ String streamContents: [ :stream |
-			  stream
-				  nextPutAll: aTestCase class name;
-				  nextPut: $/;
-				  nextPutAll: aTestCase selector asString;
-				  nextPut: $/;
-				  nextPutAll: aTestCase nameForReport ]
 ]
 
 { #category : 'private - validation' }
@@ -386,15 +370,17 @@ MCPRunTestsCommand >> testCaseSuperclassAdviceOn: aStream for: aClass [
 
 { #category : 'private - not run' }
 MCPRunTestsCommand >> testCasesByClassIn: someTestCases [
-	"Each class of someTestCases, in order, with its cases among them."
+	"Each class whose suite holds some of someTestCases, in order, with its cases among them."
 
 	| groups |
 	groups := OrderedCollection new.
 	someTestCases do: [ :each |
+			| suiteClass |
+			suiteClass := suites suiteClassOf: each.
 			groups
-				detect: [ :group | group key == each class ]
+				detect: [ :group | group key == suiteClass ]
 				ifFound: [ :group | group value add: each ]
-				ifNone: [ groups add: each class -> (OrderedCollection with: each) ] ].
+				ifNone: [ groups add: suiteClass -> (OrderedCollection with: each) ] ].
 	^ groups
 ]
 
@@ -403,7 +389,7 @@ MCPRunTestsCommand >> testCasesFor: aSelection [
 
 	| testCases testMethodSelector |
 	aSelection isPackageSelection ifTrue: [ ^ self testCasesForPackageNamed: aSelection packageName ].
-	testCases := self testCasesFromSuite: aSelection testClass suite.
+	testCases := suites casesOf: aSelection testClass.
 	aSelection testMethodName ifNotNil: [ :testMethodName |
 			testMethodSelector := testMethodName asSymbol.
 			^ testCases select: [ :each | each selector = testMethodSelector ] ].
@@ -414,17 +400,7 @@ MCPRunTestsCommand >> testCasesFor: aSelection [
 MCPRunTestsCommand >> testCasesForPackageNamed: aPackageName [
 
 	^ Array streamContents: [ :stream |
-			  (self testClassesInPackageNamed: aPackageName) do: [ :testClass |
-				  (self testCasesFromSuite: testClass suite) do: [ :testCase | stream nextPut: testCase ] ] ]
-]
-
-{ #category : 'private' }
-MCPRunTestsCommand >> testCasesFromSuite: aSuite [
-
-	| testCases |
-	testCases := OrderedCollection new.
-	self addTestCasesFrom: aSuite to: testCases.
-	^ testCases asArray
+		  (self testClassesInPackageNamed: aPackageName) do: [ :testClass | stream nextPutAll: (suites casesOf: testClass) ] ]
 ]
 
 { #category : 'private' }
@@ -534,20 +510,6 @@ MCPRunTestsCommand >> traitTestClassesOn: aStream for: aTrait selection: aSelect
 		nextPutAll: 'Name ';
 		nextPutAll: names first;
 		nextPutAll: ' instead.'
-]
-
-{ #category : 'private' }
-MCPRunTestsCommand >> uniqueTestCasesFrom: testCases seenTestCaseNames: seenTestCaseNames [
-
-	| uniqueTestCases |
-	uniqueTestCases := OrderedCollection new.
-	testCases do: [ :testCase |
-			| testCaseName |
-			testCaseName := self testCaseDeduplicationKeyFor: testCase.
-			(seenTestCaseNames includes: testCaseName) ifFalse: [
-					seenTestCaseNames add: testCaseName.
-					uniqueTestCases add: testCase ] ].
-	^ uniqueTestCases asArray
 ]
 
 { #category : 'private - validation' }

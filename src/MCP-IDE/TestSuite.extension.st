@@ -1,7 +1,7 @@
 Extension { #name : 'TestSuite' }
 
 { #category : '*MCP-IDE' }
-TestSuite >> mcpAddTestCasesTo: testCases using: aCommand [
+TestSuite >> mcpTestCasesDo: aBlock [
 
-	self tests do: [ :each | aCommand addTestCasesFrom: each to: testCases ]
+	self tests do: [ :each | each mcpTestCasesDo: aBlock ]
 ]

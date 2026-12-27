@@ -124,21 +124,17 @@ MCPOpenTelemetrySettingsTest >> testEachSignalIsAskedForByItsExporterAndAnEndpoi
 MCPOpenTelemetrySettingsTest >> testOnWindowsAConfigurationHomeWithADriveIsAbsolute [
 	"As Node reads it, so MCP looks where a tool written for Node wrote the file."
 
-	| windows |
-	windows := (MCPOpenTelemetrySettings environment: Dictionary new)
-		           windows: true;
-		           yourself.
+	| settings |
+	settings := MCPOpenTelemetrySettings environment: (Dictionary newFrom: {
+				             ('XDG_CONFIG_HOME' -> 'C:/Users/me/.config').
+				             ('APPDATA' -> '/roaming') }).
+	settings windows: true.
 	#( 'C:/Users/me/.config' 'c:\Users\me\.config' '\\server\share' '/config' ) do: [ :each |
-		self assert: (windows isAbsolutePath: each) description: each ].
-	#( 'relative' 'C:relative' 'C:' '' ) do: [ :each | self deny: (windows isAbsolutePath: each) description: each ].
-	self deny: ((MCPOpenTelemetrySettings environment: Dictionary new) isAbsolutePath: 'C:/Users/me/.config').
-	self
-		assert: ((MCPOpenTelemetrySettings environment: (Dictionary newFrom: {
-								   ('XDG_CONFIG_HOME' -> 'C:/Users/me/.config').
-								   ('APPDATA' -> '/roaming') }))
-				 windows: true;
-				 settingsFile)
-		equals: 'C:/Users/me/.config' asFileReference / 'pharo-mcp' / 'otel.env'
+		self assert: (settings isAbsolutePath: each) description: each ].
+	#( 'relative' 'C:relative' 'C:' '' ) do: [ :each | self deny: (settings isAbsolutePath: each) description: each ].
+	self assert: settings settingsFile equals: 'C:/Users/me/.config' asFileReference / 'pharo-mcp' / 'otel.env'.
+	settings windows: false.
+	self deny: (settings isAbsolutePath: 'C:/Users/me/.config')
 ]
 
 { #category : 'tests' }
@@ -175,7 +171,7 @@ not a setting
 { #category : 'tests' }
 MCPOpenTelemetrySettingsTest >> testTheFileIsInMCPsConfigurationDirectory [
 
-	| home |
+	| home roaming |
 	home := FileLocator home asFileReference.
 	self
 		assert: (MCPOpenTelemetrySettings environment: (Dictionary newFrom: { ('XDG_CONFIG_HOME' -> '/config') })) settingsFile
@@ -183,14 +179,11 @@ MCPOpenTelemetrySettingsTest >> testTheFileIsInMCPsConfigurationDirectory [
 	self
 		assert: (MCPOpenTelemetrySettings environment: (Dictionary newFrom: { ('XDG_CONFIG_HOME' -> 'relative') })) settingsFile
 		equals: home / '.config' / 'pharo-mcp' / 'otel.env'.
-	self
-		assert: ((MCPOpenTelemetrySettings environment: (Dictionary newFrom: { ('APPDATA' -> '/roaming') }))
-				 windows: true;
-				 settingsFile)
-		equals: '/roaming/pharo-mcp/otel.env' asFileReference.
-	self
-		assert: (MCPOpenTelemetrySettings environment: (Dictionary newFrom: { ('APPDATA' -> '/roaming') })) settingsFile
-		equals: home / '.config' / 'pharo-mcp' / 'otel.env'
+	roaming := MCPOpenTelemetrySettings environment: (Dictionary newFrom: { ('APPDATA' -> '/roaming') }).
+	roaming windows: true.
+	self assert: roaming settingsFile equals: '/roaming/pharo-mcp/otel.env' asFileReference.
+	roaming windows: false.
+	self assert: roaming settingsFile equals: home / '.config' / 'pharo-mcp' / 'otel.env'
 ]
 
 { #category : 'tests' }

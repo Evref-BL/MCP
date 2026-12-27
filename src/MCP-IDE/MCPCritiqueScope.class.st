@@ -44,6 +44,13 @@ MCPCritiqueScope >> initialize [
 	trees := IdentityDictionary new
 ]
 
+{ #category : 'testing' }
+MCPCritiqueScope >> isCountable [
+	"Whether every rule can run to its end while a caller waits: the scope names where to look, and holds no more methods than this keeps the trees of."
+
+	^ scopeQuery usesImplicitImageScope not and: [ self methods size <= self maximumTrees ]
+]
+
 { #category : 'private' }
 MCPCritiqueScope >> maximumTrees [
 	"A scope can be the whole image, whose trees would fill the memory. The methods past this many are parsed again for each rule."

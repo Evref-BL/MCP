@@ -79,6 +79,65 @@ MCPServerLifecycleTest >> testADeferredActionRunsAtOnceOutsideAResponse [
 ]
 
 { #category : 'tests' }
+MCPServerLifecycleTest >> testAPortHeldAtEveryAddressIsNotSharedAtOneOfThem [
+	"Two listeners on one port share the calls between them, unnoticed. macOS still allows this pair."
+
+	| occupiedSocket server |
+	OSPlatform current isMacOSX ifTrue: [ ^ self skip ].
+	occupiedSocket := ZnNetworkingUtils serverSocketOn: 0.
+	server := MCPSocketSafeZnServer new.
+	[
+		server
+			bindingAddress: #[ 127 0 0 1 ];
+			port: occupiedSocket port.
+		self should: [ server initializeServerSocket ] raise: SocketError.
+		self deny: server isListening ] ensure: [
+			server stop: false.
+			occupiedSocket destroy ]
+]
+
+{ #category : 'tests' }
+MCPServerLifecycleTest >> testAPortHeldAtOneAddressIsNotSharedAtEveryAddress [
+	"The other order: the port is held at 127.0.0.1, and a server asks for every address, by naming none or by 0.0.0.0. macOS still allows this pair."
+
+	| holder |
+	OSPlatform current isMacOSX ifTrue: [ ^ self skip ].
+	holder := self aServerOnAFreePort.
+	[
+		holder initializeServerSocket.
+		{
+			nil.
+			#[ 0 0 0 0 ] } do: [ :each |
+				| server |
+				server := MCPSocketSafeZnServer new.
+				[
+					server
+						bindingAddress: each;
+						port: holder port.
+					self should: [ server initializeServerSocket ] raise: SocketError.
+					self deny: server isListening ] ensure: [ server stop: false ] ] ] ensure: [ holder stop: false ]
+]
+
+{ #category : 'tests' }
+MCPServerLifecycleTest >> testAPortHeldAtOneAddressIsNotSharedThere [
+	"The address of an MCP server, held by another process as much as by this image."
+
+	| holder server |
+	holder := self aServerOnAFreePort.
+	server := MCPSocketSafeZnServer new.
+	[
+		holder initializeServerSocket.
+		server
+			bindingAddress: holder bindingAddress;
+			port: holder port.
+		self should: [ server initializeServerSocket ] raise: SocketError.
+		self assert: holder isListening.
+		self deny: server isListening ] ensure: [
+			server stop: false.
+			holder stop: false ]
+]
+
+{ #category : 'tests' }
 MCPServerLifecycleTest >> testAPortHeldByAnotherServerIsNamedInTheError [
 	"The socket error says the address is in use; it does not say that the image itself is using it. Nor will that server let go of the port while this one waits for it, so the start fails at once."
 
