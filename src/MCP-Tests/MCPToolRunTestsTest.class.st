@@ -788,6 +788,42 @@ MCPToolRunTestsTest >> testAnUnexpectedPassIsAFailureThatSaysSo [
 	self assert: (byName at: 'testPassesUnexpectedly') outcome equals: 'failure'
 ]
 
+{ #category : 'tests - generated cases' }
+MCPToolRunTestsTest >> testBorrowedCasesLeftUnrunAreListedByTheClassWhoseSuiteHoldsThem [
+	"No method of their own class runs them, so naming one would lose them."
+
+	| command selections |
+	command := MCPRunTestsCommand new.
+	selections := #( 'MCPToolRunTestsBorrowingTarget' 'MCPToolRunTestsGeneratedTarget' 'MCPToolRunTestsAbstractTarget' ) collect: [
+		              :each | command methodSelectionsForTestCases: (command testCasesFor: (MCPTestSelectionSpec className: each)) ].
+	self
+		assert: (selections collect: [ :each | (each collect: [ :selection | selection displayName ]) sorted ])
+		equals: #( #( 'MCPToolRunTestsBorrowingTarget' ) #( 'MCPToolRunTestsGeneratedTarget>>#testIsBelowSeven' )
+			   #( 'MCPToolRunTestsInheritingTarget>>#testInherited' 'MCPToolRunTestsSlowInheritingTarget>>#testInherited'
+			      'MCPToolRunTestsSlowInheritingTarget>>#testWaits' ) )
+]
+
+{ #category : 'tests - generated cases' }
+MCPToolRunTestsTest >> testCasesASuiteBorrowsFromAnotherClassRun [
+	"A suite can hold cases of another class with data that the suite of that class does not have. They are not the cases of that class, so they run although it was selected first."
+
+	self
+		assert:
+		(self summaryFrom: (self runTests: { (#classes -> #( 'MCPToolRunTestsGeneratedTarget' 'MCPToolRunTestsBorrowingTarget' )) }))
+		equals: 'Ran 9 tests (6 passed). 3 failures.'
+]
+
+{ #category : 'tests - generated cases' }
+MCPToolRunTestsTest >> testCasesOfOneMethodThatFailAlikeAreCounted [
+	"One line names them once and says how many they are. Passing that name back runs the method."
+
+	| name result |
+	result := self runTests: { (#classes -> #( 'MCPToolRunTestsGeneratedTarget' 'MCPToolRunTestsBorrowingTarget' )) }.
+	name := (((self dataFrom: result) at: #failures) first at: #tests) first.
+	self assert: name equals: 'MCPToolRunTestsGeneratedTarget>>#testIsBelowSeven (3 cases)'.
+	self assert: (self summaryFrom: (self runTests: { (#methods -> { name }) })) equals: 'Ran 7 tests (6 passed). 1 failure.'
+]
+
 { #category : 'tests - answers' }
 MCPToolRunTestsTest >> testClassesMadeAgainThatATestStillHoldsShareOneSentence [
 	"Each method that still holds a removed copy is named once, however many of the classes made again it refers to."
@@ -841,6 +877,22 @@ MCPToolRunTestsTest >> testEveryBadSelectionIsNamedInOneRefusal [
 			(#class -> 'MCPToolStructuredOutputTestTarget') } asDictionary
 ]
 
+{ #category : 'tests - generated cases' }
+MCPToolRunTestsTest >> testEveryCaseOfAGeneratedSuiteRuns [
+	"A suite can hold several cases of one method, each with data of its own. All run, as under SUnit, whichever way they are selected, and each once."
+
+	{
+		(#classes -> #( 'MCPToolRunTestsGeneratedTarget' )).
+		(#methods -> #( 'MCPToolRunTestsGeneratedTarget>>#testIsBelowSeven' )) } do: [ :selection |
+		self assert: (self summaryFrom: (self runTests: { selection })) equals: 'Ran 7 tests (6 passed). 1 failure.' ].
+	self
+		assert: (self textFrom: (self runTests: {
+						  (#classes -> #( 'MCPToolRunTestsGeneratedTarget' )).
+						  (#methods -> #( 'MCPToolRunTestsGeneratedTarget>>#testIsBelowSeven' )) })) lines asArray
+		equals:
+		#( 'Ran 7 tests (6 passed). 1 failure.' 'failed MCPToolRunTestsGeneratedTarget>>#testIsBelowSeven: seven is one too many, at self deny: number = 7 description: ''seven is one too many''' )
+]
+
 { #category : 'tests - arguments' }
 MCPToolRunTestsTest >> testEveryMalformedReferenceIsNamed [
 
@@ -851,6 +903,20 @@ MCPToolRunTestsTest >> testEveryMalformedReferenceIsNamed [
 		assert: (self summaryFrom: result)
 		equals:
 		'Invalid arguments for test_run. methods: A is not a method reference; write it as Class>>#selector. methods: B is not a method reference; write it as Class>>#selector.'
+]
+
+{ #category : 'tests - generated cases' }
+MCPToolRunTestsTest >> testGeneratedCasesCountAsUnderSUnit [
+	"What test_run counts for a class is what its suite counts when SUnit runs it."
+
+	#( 'MCPToolRunTestsGeneratedTarget' 'MCPToolRunTestsBorrowingTarget' 'MCPToolRunTestsParameterizedTarget'
+	   'MCPToolRunTestsInheritingTarget' 'MCPToolRunTestsAbstractTarget' ) do: [ :each |
+			| data sunit |
+			sunit := (self classNamed: each) suite run.
+			data := self dataFrom: (self runTests: { (#classes -> { each }) }).
+			self assert: (data at: #runCount) equals: sunit runCount.
+			self assert: (data at: #passedCount) equals: sunit passedCount.
+			self assert: (data at: #failureCount ifAbsent: [ 0 ]) equals: sunit failureCount ]
 ]
 
 { #category : 'tests - answers' }
@@ -949,8 +1015,7 @@ MCPToolRunTestsTest >> testRunTestsAnswersForATestThatLeavesARefactoringWarningU
 	testClass := self class environment
 		             at: #RBExtractSetUpMethodParametrizedTest
 		             ifAbsent: [ ^ self skip: 'This Pharo has no RBExtractSetUpMethodParametrizedTest.' ].
-	cases := (MCPRunTestsCommand new testCasesFromSuite: testClass suite) select: [ :each |
-		         each selector = #testExtractSetUpAndConvertTempsToInstVars ].
+	cases := (MCPTestSuites new casesOf: testClass) select: [ :each | each selector = #testExtractSetUpAndConvertTempsToInstVars ].
 	cases ifEmpty: [
 		^ self skip: 'This Pharo has no RBExtractSetUpMethodParametrizedTest>>#testExtractSetUpAndConvertTempsToInstVars.' ].
 	result := self

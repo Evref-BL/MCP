@@ -381,12 +381,15 @@ MCPToolRunTests >> testSelectionsFrom: request [
 
 { #category : 'private - arguments' }
 MCPToolRunTests >> testSelectorIn: aSelectorText [
-	"The selector of a test as an answer names it. A case of a parameterized test is named Class>>#selector with its parameters, and a test selector is unary, so what follows the selector's first ' with ' is the case's parameters, and passing that name back runs every case of the method."
+	"The selector of a test as an answer names it. A case of a parameterized test is named Class>>#selector with its parameters, and several cases of one method Class>>#selector (2 cases). A test selector is unary, so what follows it there says which cases they are, and passing that name back runs every case of the method."
 
-	| index |
-	index := aSelectorText indexOfSubCollection: ' with '.
-	index isZero ifTrue: [ ^ aSelectorText ].
-	^ (aSelectorText first: index - 1) trimBoth
+	| selectorText |
+	selectorText := aSelectorText.
+	#( ' with ' ' (' ) do: [ :each |
+			| index |
+			index := selectorText indexOfSubCollection: each.
+			index isZero ifFalse: [ selectorText := (selectorText first: index - 1) trimBoth ] ].
+	^ selectorText
 ]
 
 { #category : 'private - arguments' }

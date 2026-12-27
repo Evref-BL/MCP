@@ -283,9 +283,18 @@ MCPRunTestsResult >> skippedDictionaries [
 
 { #category : 'converting' }
 MCPRunTestsResult >> testNamesOf: someOutcomes [
-	"The tests' names, each once, in the order they ran."
+	"The tests' names, each once, in the order they ran. A class can make several cases of one method, which its answer cannot tell apart, so their name says how many they are: ZooTest>>#testFeeding (2 cases)."
 
-	^ MCPScopeQuery distinctNamesAmong: (someOutcomes collect: [ :each | each name ])
+	| counts names |
+	names := someOutcomes collect: [ :each | each name ].
+	counts := names asBag.
+	^ (MCPScopeQuery distinctNamesAmong: names) collect: [ :each |
+			  (counts occurrencesOf: each) = 1
+				  ifTrue: [ each ]
+				  ifFalse: [
+						  '{1} ({2} cases)' format: {
+								  each.
+								  (counts occurrencesOf: each) } ] ]
 ]
 
 { #category : 'accessing' }
