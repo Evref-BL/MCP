@@ -278,6 +278,20 @@ MCPToolCompileMethod >> isUnclassified: aCompiledMethod [
 		  ifNotNil: [ :protocolName | protocolName = Protocol unclassified asString ]
 ]
 
+{ #category : 'private - batch' }
+MCPToolCompileMethod >> jsonValueOf: aString [
+	"The value that is the whole of aString, its lines ended as those of a call are when it enters the image, or nil when aString is not one JSON value. The reader stops behind the first value and says nothing of the rest."
+
+	| stream value |
+	stream := aString readStream.
+	value := [ STONJSON fromStream: stream ]
+		         on: Error
+		         do: [ ^ nil ].
+	stream skipSeparators.
+	stream atEnd ifFalse: [ ^ nil ].
+	^ MCPLineEndings entering: value
+]
+
 { #category : 'private' }
 MCPToolCompileMethod >> methodNodeOf: aString [
 	"The method aString parses as, or nil when it is not one whole method. It reads the source before another method or before misplaced temporaries, and a header's selector line, which width:height:color: and >= are not when they leave out their argument names. The parser is the one selectorForMethodSource:in: uses; Pharo 12 and later signal the error after the block unless it returns."
@@ -515,13 +529,11 @@ MCPToolCompileMethod >> sourceWithoutUnopenedClosingBracket: aSource [
 
 { #category : 'private - batch' }
 MCPToolCompileMethod >> sourcesHeldBy: aString [
-	"The sources aString holds when it is a JSON string, or a JSON list of strings, written as a string once more, as some callers write it; otherwise aString itself. No method begins with a bracket, and none is a comment alone, so neither form is ever a method."
+	"The sources aString holds when it is a JSON string, or a JSON list of strings, written as a string once more, as some callers write it; otherwise aString itself, which then fails to compile whole. No method begins with a bracket, and none is a comment alone, so neither form is ever a method."
 
 	| held |
 	((aString beginsWith: '[') or: [ self isOneJSONString: aString ]) ifFalse: [ ^ { aString } ].
-	held := [ STONJSON fromString: aString ]
-		        on: Error
-		        do: [ ^ { aString } ].
+	held := (self jsonValueOf: aString) ifNil: [ ^ { aString } ].
 	held isString ifTrue: [ ^ { held } ].
 	^ (held isArray and: [ held isNotEmpty and: [ held allSatisfy: [ :each | each isString ] ] ])
 		  ifTrue: [ held ]

@@ -734,6 +734,16 @@ MCPToolMethodMutationTestTarget >> tonelProbe
 ]
 
 { #category : 'tests' }
+MCPToolMethodMutationTest >> testASourceThatIsJSONOnlyAtItsStartIsRefused [
+	"Nothing says what the rest was meant to be, so nothing of it is compiled."
+
+	#( '["tonelProbe ^ 1"] ["tonelProbe ^ 2"]' '["tonelProbe ^ 1"]garbage' '["tonelProbe ^ 1"' ) do: [ :each |
+			[
+				self assert: (self resultIndicatesError: (self compileProbe: each)) description: each.
+				self deny: (MCPToolMethodMutationTestTarget includesSelector: #tonelProbe) ] ensure: [ self removeTonelProbes ] ]
+]
+
+{ #category : 'tests' }
 MCPToolMethodMutationTest >> testASourceWrittenAsAJSONStringCompilesWhatItHolds [
 	"Some callers quote the source once more, or send a list of sources as one string. Its newlines, quotes and backslashes are those of the source it holds."
 
@@ -753,6 +763,34 @@ MCPToolMethodMutationTest >> testASourceWrittenAsAJSONStringCompilesWhatItHolds 
 				self assert: (MCPToolMethodMutationTestTarget new perform: #tonelProbe) equals: 'a\n'.
 				self assert: ((MCPToolMethodMutationTestTarget >> #tonelProbe) sourceCode includesSubstring: '"A ""quoted"" word."') ]
 				ensure: [ self removeTonelProbes ] ]
+]
+
+{ #category : 'tests' }
+MCPToolMethodMutationTest >> testASourceWrittenAsAJSONStringEndsItsLinesAsTheImageDoes [
+	"Its newlines are read here rather than where the call entered, and a literal keeps those it is compiled with."
+
+	| arguments source |
+	source := 'tonelProbe
+	^ ''a
+b'''.
+	{
+		(STONJSON toString: source withUnixLineEndings).
+		(STONJSON toString: { source withUnixLineEndings }) } do: [ :each |
+			[
+				| result |
+				arguments := self
+					             compileArgumentsForClass: MCPToolMethodMutationTestTarget
+					             classSide: false
+					             methodSource: each
+					             protocol: 'tests'.
+				arguments at: #format put: false.
+				result := self callToolNamed: 'method_compile' withArguments: arguments.
+				self deny: (self resultIndicatesError: result) description: [ self textFrom: result ].
+				self assert: (MCPToolMethodMutationTestTarget new perform: #tonelProbe) equals: (String streamContents: [ :stream |
+							 stream
+								 << 'a';
+								 cr;
+								 << 'b' ]) ] ensure: [ self removeTonelProbes ] ]
 ]
 
 { #category : 'tests' }
