@@ -842,6 +842,30 @@ MCPToolLostChangesTest >> testRestoresAClassALostSessionAddedAndRenamed [
 ]
 
 { #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresAClassChangedAfterItWasBuiltAgain [
+	"Pharo 13 ends the building of a class with an addition of it. The renaming of another class leaves no later change to explain that addition."
+
+	| class data |
+	class := self savedClass.
+	self otherSavedClass.
+	self inSessionNamed: 'lost' do: [
+			self logInNoPackage: class from: class asEpiceaRingDefinition.
+			EpMonitor current addEvent: (EpClassAddition class: class asEpiceaRingDefinition).
+			(self classNamed: self otherSavedClassName) rename: self renamedClassName.
+			self addSlot: 'own' toClassNamed: self savedClassName ].
+	self removeFixtureClasses.
+	class := self savedClass.
+	self otherSavedClass.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assertCollection: class slotNames hasSameElements: #( own ).
+	self assert: class package name asString equals: self generatedPackageName.
+	self assertNothingIsLost
+]
+
+{ #category : 'tests' }
 MCPToolLostChangesTest >> testRestoresAClassMadeAgainUnderTheNameOfARemovedOne [
 	"The new class has nothing of the one that the lost session removed."
 

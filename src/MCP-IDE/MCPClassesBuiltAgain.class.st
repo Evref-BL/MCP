@@ -9,6 +9,12 @@ Pharo builds a class once for each way that leads from it to the changed one. Wh
 
 There are two ways from Low to T, its own use and the one of High, so two additions of Low say nothing of a new class. A third one before them does: a session made Low, then changed T.
 
+It may also log that the changed class goes to _UnpackagedPackage, and then the class itself as added, in its package again:
+
+	Low added, High modified, High added
+
+Nobody moved High, and that addition of High is not a new class either.
+
 I am given the code changes of one session in their order, and answer for each the additions that it explains:
 
 	classesBuiltAgain := MCPClassesBuiltAgain new.
@@ -29,7 +35,8 @@ Class {
 		'lastDefinition',
 		'additionsBuiltAgain',
 		'freedNames',
-		'savedNameBlock'
+		'savedNameBlock',
+		'classesBeingBuilt'
 	],
 	#category : 'MCP-IDE-Queries',
 	#package : 'MCP-IDE',
@@ -38,10 +45,15 @@ Class {
 
 { #category : 'private' }
 MCPClassesBuiltAgain >> add: anAddition of: aClassDefinition [
+	"The one that ends the building of a class needs no later change to explain it."
 
 	| name |
 	name := anAddition behaviorAffectedName asString.
-	(additions at: name ifAbsentPut: [ OrderedCollection new ]) add: anAddition.
+	(classesBeingBuilt includes: name)
+		ifTrue: [
+				classesBeingBuilt remove: name.
+				additionsBuiltAgain add: anAddition ]
+		ifFalse: [ (additions at: name ifAbsentPut: [ OrderedCollection new ]) add: anAddition ].
 	namesInDefinitions at: name put: (MCPLostClassChange classNamesIn: aClassDefinition).
 	lastDefinition := aClassDefinition
 ]
@@ -93,6 +105,14 @@ MCPClassesBuiltAgain >> isThereSinceSave: aClassName [
 	^ (freedNames includes: aClassName) not and: [ savedNameBlock value: aClassName ]
 ]
 
+{ #category : 'private' }
+MCPClassesBuiltAgain >> noteBuildingOf: aClassDefinition from: anotherClassDefinition [
+	"A change made aClassDefinition of anotherClassDefinition. When it took the class out of its package, Pharo 13 is building the class again, and logs it as added once that is done."
+
+	(MCPLostClassChange source: aClassDefinition definition leavesPackageOf: anotherClassDefinition definition) ifTrue: [
+		classesBeingBuilt add: aClassDefinition name asString ]
+]
+
 { #category : 'initialization' }
 MCPClassesBuiltAgain >> savedNameBlock: aBlock [
 	"aBlock answers whether the image had a class of the name given at its save."
@@ -106,6 +126,7 @@ MCPClassesBuiltAgain >> startOver [
 
 	additions := Dictionary new.
 	namesInDefinitions := Dictionary new.
+	classesBeingBuilt := Set new.
 	lastDefinition := nil
 ]
 
@@ -124,6 +145,7 @@ MCPClassesBuiltAgain >> visitClassAddition: aChange [
 { #category : 'visitor' }
 MCPClassesBuiltAgain >> visitClassModification: aChange [
 
+	self noteBuildingOf: aChange newClass from: aChange oldClass.
 	self explainAdditionsBy: aChange newClass
 ]
 
@@ -150,6 +172,7 @@ MCPClassesBuiltAgain >> visitTraitAddition: aChange [
 MCPClassesBuiltAgain >> visitTraitModification: aChange [
 	"A change to the class side is logged with the definition of that side, which holds the one of the trait."
 
+	self noteBuildingOf: aChange newTrait instanceSide from: aChange oldTrait instanceSide.
 	self explainAdditionsBy: aChange newTrait instanceSide
 ]
 

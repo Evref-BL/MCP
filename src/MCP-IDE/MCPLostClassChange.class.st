@@ -80,15 +80,28 @@ MCPLostClassChange class >> keepPackageOf: aClassDefinition in: anotherClassDefi
 ]
 
 { #category : 'packaging' }
-MCPLostClassChange class >> source: aString keepingPackageOf: anotherString [
-	"aString, the definition a change gave to a class, anotherString the one before it. Pharo 13 logs a class as in no package while it builds it again, and nobody moved it: then the class keeps its package, and its tag, which comes just before."
+MCPLostClassChange class >> noPackage [
+	"How the definition of a class ends when no package has the class."
 
-	| noPackage start |
-	noPackage := 'package: ''_UnpackagedPackage'''.
-	((aString includesSubstring: noPackage) and: [ (anotherString includesSubstring: noPackage) not ]) ifFalse: [ ^ aString ].
+	^ 'package: ''_UnpackagedPackage'''
+]
+
+{ #category : 'packaging' }
+MCPLostClassChange class >> source: aString keepingPackageOf: anotherString [
+	"aString, the definition a change gave to a class, anotherString the one before it. A class that Pharo 13 is building again keeps its package, and its tag, which comes just before."
+
+	| start |
+	(self source: aString leavesPackageOf: anotherString) ifFalse: [ ^ aString ].
 	start := anotherString findString: String tab , 'tag: '''.
 	start = 0 ifTrue: [ start := anotherString findString: String tab , 'package: ''' ].
-	^ aString copyReplaceAll: noPackage with: (anotherString allButFirst: start)
+	^ aString copyReplaceAll: self noPackage with: (anotherString allButFirst: start)
+]
+
+{ #category : 'packaging' }
+MCPLostClassChange class >> source: aString leavesPackageOf: anotherString [
+	"Whether a change gave a class the definition aString, in no package, when anotherString, the one before it, names one. Pharo 13 logs so a class that it is building again, and nobody moved it."
+
+	^ (aString includesSubstring: self noPackage) and: [ (anotherString includesSubstring: self noPackage) not ]
 ]
 
 { #category : 'renaming' }
