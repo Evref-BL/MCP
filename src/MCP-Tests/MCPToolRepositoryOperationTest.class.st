@@ -2560,7 +2560,7 @@ MCPToolRepositoryOperationTest >> testExportKeepsAnOrderOnlyRewriteOutOfWritten 
 					self
 						assert: (self summaryFrom: result)
 						equals: ('Exported repository {1}: nothing to write, its files already hold what the image has.' format: { repositoryName }).
-					self assert: file binaryReadStream upToEnd equals: committed utf8Encoded ] ]
+					self assert: (file binaryReadStreamDo: [ :stream | stream upToEnd ]) equals: committed utf8Encoded ] ]
 ]
 
 { #category : 'tests' }
