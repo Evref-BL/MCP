@@ -218,8 +218,8 @@ MCPToolLostChangesTest >> logLoadMaking: aChange in: aLog [
 	"Log a load, then aChange with that load as its trigger, as a Pharo that logs loads does."
 
 	| load loadClass |
-	loadClass := self class environment at: #EpMonticelloVersionsLoad ifAbsent: [ ^ self skip: 'This Pharo does not log loads.' ].
 	"Sent by name: the class is not in every Pharo."
+	loadClass := self class environment at: #EpMonticelloVersionsLoad.
 	load := aLog addEntryWith: (loadClass perform: #versionNames: with: #( 'MCP-Tests-Generated-1' )) tags: [ :tags |  ].
 	aLog addEntryWith: aChange tags: [ :tags | tags at: EpLog triggererReferenceKey put: (aLog referenceTo: load) ]
 ]
@@ -457,6 +457,13 @@ MCPToolLostChangesTest >> setUp [
 	self logTo: (self logNamed: 'current' startingAt: savePoint)
 ]
 
+{ #category : 'private - history' }
+MCPToolLostChangesTest >> skipUnlessLoadsAreLogged [
+	"First in a test: a log that a test began would be written after tearDown deleted its directory."
+
+	(self class environment includesKey: #EpMonticelloVersionsLoad) ifFalse: [ self skip: 'This Pharo does not log loads.' ]
+]
+
 { #category : 'private - classes' }
 MCPToolLostChangesTest >> subclassName [
 
@@ -649,6 +656,7 @@ MCPToolLostChangesTest >> testDoesNotListASavedClassThatALoadBuiltAgainAsItWas [
 	"A lost session only built the class again as well, and the image has it as it was."
 
 	| class |
+	self skipUnlessLoadsAreLogged.
 	class := self savedClass.
 	self inSessionNamed: 'lost' do: [ EpMonitor current addEvent: (EpClassAddition class: class asEpiceaRingDefinition) ].
 	self logLoadMaking: (EpClassAddition class: class asEpiceaRingDefinition) in: EpMonitor current log.
@@ -699,6 +707,7 @@ MCPToolLostChangesTest >> testLeavesOutAClassOfALoadThatPharoBuiltAgain [
 	"The files of the load hold the class, also when Pharo 13 builds it again later."
 
 	| addition lostLog |
+	self skipUnlessLoadsAreLogged.
 	addition := EpClassAddition class: self savedClass asEpiceaRingDefinition.
 	self removeFixtureClasses.
 	lostLog := self logNamed: 'lost' startingAt: savePoint.
@@ -728,6 +737,7 @@ MCPToolLostChangesTest >> testLeavesOutWhatALoadChanged [
 	"The files a load loaded hold what it changed, so that is not work lost. A Pharo that logs loads logs each change with the load as its trigger."
 
 	| lostLog |
+	self skipUnlessLoadsAreLogged.
 	self savedClass.
 	lostLog := self logNamed: 'lost' startingAt: savePoint.
 	self logLoadMaking: (EpMethodAddition method: (self methodDefinitionOf: #loadedValue returning: 1)) in: lostLog.
@@ -843,6 +853,7 @@ MCPToolLostChangesTest >> testMethodSearchScopedToPackagesOrClassesSaysWhatTheyL
 { #category : 'tests' }
 MCPToolLostChangesTest >> testNamesANewClassThatALoadBroughtAfterTheFirstList [
 
+	self skipUnlessLoadsAreLogged.
 	self
 		inSessionNamed: 'lost'
 		do: [ self createLoggedClassNamed: self addedClassName superclassName: 'Object' slots: #( rescued more ) ].
@@ -856,6 +867,7 @@ MCPToolLostChangesTest >> testNamesANewClassThatALoadBroughtAfterTheFirstList [
 MCPToolLostChangesTest >> testNamesANewClassThatALoadBroughtBeforeTheFirstList [
 	"The image has a class of that name only since the load, so the lost session made its own."
 
+	self skipUnlessLoadsAreLogged.
 	self
 		inSessionNamed: 'lost'
 		do: [ self createLoggedClassNamed: self addedClassName superclassName: 'Object' slots: #( rescued more ) ].
@@ -869,6 +881,7 @@ MCPToolLostChangesTest >> testNamesASavedClassThatALoadBuiltAgain [
 	"Pharo 13 logs the saved class as added in both sessions. Nothing tells it from a new class that a load brought, so the change to it is named, and restored only when forced."
 
 	| class definition |
+	self skipUnlessLoadsAreLogged.
 	class := self
 		         createClassNamed: self savedClassName
 		         superclassName: 'Object'
@@ -1897,6 +1910,7 @@ MCPToolLostChangesTest >> testRestoresOverWhatTheSessionInProgressLoaded [
 	"Loading a project again gives its lost changes their classes back, and is no change of the session's own that restoring would discard."
 
 	| class |
+	self skipUnlessLoadsAreLogged.
 	class := self savedClass.
 	self inSessionNamed: 'lost' do: [ class compile: 'value ^ 1' classified: 'accessing' ].
 	self withoutEpiceaDuring: [ class compile: 'value ^ 0' classified: 'accessing' ].
