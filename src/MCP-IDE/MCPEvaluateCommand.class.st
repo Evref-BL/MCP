@@ -166,7 +166,7 @@ MCPEvaluateCommand >> evaluate [
 MCPEvaluateCommand >> evaluateWithinCallBoundary [
 	"The boundary MCPTool>>executeRequest:do:onError: keeps around a call, in the process the code runs in, so that no exception goes unhandled there, opens a debugger and leaves the call waiting for its limit. Everything that runs there is the caller's code, the value's printing included, so its notifications are its own rather than refused as a tool's change would be."
 
-	[ self resumingEveryNotificationDuring: [ self evaluate ] ]
+	[ MCPChangedPackages noteDuring: [ self resumingEveryNotificationDuring: [ self evaluate ] ] ]
 		on: Exception
 		do: [ :error | self failureFor: error ]
 ]

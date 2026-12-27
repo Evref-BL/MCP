@@ -209,10 +209,15 @@ MCPSocketSafeZnServer >> refuseToSharePortOf: aSocket [
 
 { #category : 'private' }
 MCPSocketSafeZnServer >> releaseServerSocketAfterSocketError [
+	"The options are this server's, whichever process stops it: Zinc reads one here, which its default options may lack. No error may leave this method. The listening process sends it while it handles one, and another would quit a headless image."
 
-	[ self releaseServerSocket ]
-		on: SocketError
-		do: [ :ignored | serverSocket := nil ]
+	| socket |
+	socket := serverSocket.
+	[ self withDynamicVariablesDo: [ self releaseServerSocket ] ]
+		on: Error
+		do: [ :ignored |
+				serverSocket := nil.
+				socket ifNotNil: [ socket destroy ] ]
 ]
 
 { #category : 'request handling' }

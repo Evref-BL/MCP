@@ -293,6 +293,26 @@ MCPServerLifecycleTest >> testAnAnswerOutlivesARestartDuringItsRequest [
 ]
 
 { #category : 'tests' }
+MCPServerLifecycleTest >> testAnErrorReleasingTheSocketStillFreesThePort [
+	"The listener releases its socket while it handles an error. Another error there would end it, and quit a headless image."
+
+	| server |
+	server := MCPSocketRecordingTestServer new.
+	[
+		server
+			bindingAddress: #[ 127 0 0 1 ];
+			port: 0;
+			failToReleaseWith: KeyNotFound new.
+		server initializeServerSocket.
+		server handleErrorDuringListen: SocketError new.
+		self deny: server isListening.
+		self deny: server createdSockets first isValid ] ensure: [
+			server
+				failToReleaseWith: nil;
+				stop: false ]
+]
+
+{ #category : 'tests' }
 MCPServerLifecycleTest >> testAnImageStartingAgainTakesItsUsersConfigurationAgain [
 	"Zinc starts the listeners of a saved image again without their server's start. The user may have changed their configuration since the image was saved."
 

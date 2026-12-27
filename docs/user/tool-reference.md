@@ -151,7 +151,9 @@ arrives with the deprecation that qualifies it, and so is what the code wrote to
 the Transcript. A load skips, instead of asking, a package whose unsaved changes
 in the image it would lose, and the packages loaded together with it; the rest
 of the load goes on, and the warning says so. To load over the changes, handle
-`MCMergeOrLoadWarning` with `load` in the code. Code that ends on the Transcript
+`MCMergeOrLoadWarning` with `load` in the code. A package that had no unsaved
+change when the call began is loaded: a load marks a package as changed when
+another package takes a class from it. Code that ends on the Transcript
 itself answers only what it wrote. As in a Playground, a lowercase name the code
 assigns without declaring is a variable of that one call; a name it only reads
 stays undeclared.

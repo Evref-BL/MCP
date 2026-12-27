@@ -1,12 +1,13 @@
 "
-Test fixture server that keeps every socket a listening attempt created, so a test can check that a failed attempt destroyed its own socket instead of leaking it. It retries a failed bind sooner than the server does, so a test that frees the port sees it bound soon after. It also runs an action in the middle of a start, which no test could time otherwise.
+Test fixture server that keeps every socket a listening attempt created, so a test can check that a failed attempt destroyed its own socket instead of leaking it. It retries a failed bind sooner than the server does, so a test that frees the port sees it bound soon after. It also runs an action in the middle of a start, which no test could time otherwise, and fails to release its socket when a test asks for that, as a Zinc whose load is not finished does.
 "
 Class {
 	#name : 'MCPSocketRecordingTestServer',
 	#superclass : 'MCPSocketSafeZnServer',
 	#instVars : [
 		'createdSockets',
-		'startAction'
+		'startAction',
+		'releaseError'
 	],
 	#category : 'MCP-Tests-Resources',
 	#package : 'MCP-Tests-Resources'
@@ -16,6 +17,12 @@ Class {
 MCPSocketRecordingTestServer >> createdSockets [
 
 	^ createdSockets ifNil: [ createdSockets := OrderedCollection new ]
+]
+
+{ #category : 'accessing' }
+MCPSocketRecordingTestServer >> failToReleaseWith: anError [
+
+	releaseError := anError
 ]
 
 { #category : 'accessing' }
@@ -50,4 +57,11 @@ MCPSocketRecordingTestServer >> newServerSocket [
 	socket := super newServerSocket.
 	self createdSockets add: socket.
 	^ socket
+]
+
+{ #category : 'private' }
+MCPSocketRecordingTestServer >> releaseServerSocket [
+
+	releaseError ifNotNil: [ releaseError signal ].
+	super releaseServerSocket
 ]
