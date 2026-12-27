@@ -30,6 +30,18 @@ MCPExportRepositoryCommand class >> repository: aRepository [
 		  initializeRepository: aRepository
 ]
 
+{ #category : 'private' }
+MCPExportRepositoryCommand >> classesBelowRemovedOnes [
+	"The classes to write whose superclass was removed from the image. Pharo leaves them below its obsolete copy, which no other image has."
+
+	^ Array streamContents: [ :stream |
+			  self packagesToWrite do: [ :each |
+					  self packageOrganizer packageNamed: each name asSymbol ifPresent: [ :package |
+							  stream nextPutAll:
+								  ((package definedClasses select: [ :class | class superclass isNotNil and: [ class superclass isObsolete ] ]) asArray
+									   sort: [ :a :b | a name <= b name ]) ] ] ]
+]
+
 { #category : 'private - filetree' }
 MCPExportRepositoryCommand >> definition: aDefinition keepingStampIn: fileDefinitions [
 	"A class whose comment the image did not change keeps the stamp its files give it: the image may have another, or none. The definition may be the image's own, so a copy takes the stamp."
@@ -122,7 +134,7 @@ MCPExportRepositoryCommand >> filesOf: anIcePackage [
 MCPExportRepositoryCommand >> headWarnings [
 	"What to say, to a caller that writes nothing, of an export that would refuse."
 
-	^ (MCPTakeHeadCommand repository: repository) warnings
+	^ (MCPTakeHeadCommand repository: repository) warnings , self warningsForClassesBelowRemovedOnes
 ]
 
 { #category : 'initialization' }
@@ -146,6 +158,20 @@ MCPExportRepositoryCommand >> mergeOf: anIcePackage over: filesSnapshot [
 ]
 
 { #category : 'private' }
+MCPExportRepositoryCommand >> messageForClassesBelowRemovedOnes: classes [
+
+	^ String streamContents: [ :stream |
+			  | named |
+			  named := classes first: (5 min: classes size).
+			  stream << 'The image removed the superclass of '.
+			  named do: [ :each | stream << each name << ' (' << each superclass originalName << ')' ] separatedBy: [ stream << ', ' ].
+			  classes size > named size ifTrue: [ stream << ' and ' << (classes size - named size) printString << ' more' ].
+			  stream << '. An export would write ' << named first superclass name
+			  <<
+			  ' as the superclass, which no other image has, so it refuses. With class_update, give each class a superclass that the image has, or remove the class. Then export again.' ]
+]
+
+{ #category : 'private' }
 MCPExportRepositoryCommand >> newDirectoryPaths [
 	"The directories of the packages that had none before."
 
@@ -163,6 +189,18 @@ MCPExportRepositoryCommand >> note [
 MCPExportRepositoryCommand >> packagesToWrite [
 
 	^ repository workingCopy loadedPackages
+]
+
+{ #category : 'private' }
+MCPExportRepositoryCommand >> refuseClassesBelowRemovedOnes [
+
+	self classesBelowRemovedOnes ifNotEmpty: [ :classes |
+			MCPCommandError
+				signalErrorCode: #RepositoryClassBelowRemovedClass
+				message: (self messageForClassesBelowRemovedOnes: classes)
+				details: {
+						(#repository -> repository name).
+						(#classes -> (classes collect: [ :each | each name asString ])) } asDictionary ]
 ]
 
 { #category : 'private' }
@@ -207,8 +245,9 @@ MCPExportRepositoryCommand >> snapshotOf: anIcePackage holding: definitions [
 
 { #category : 'executing' }
 MCPExportRepositoryCommand >> takeHead [
-	"When git moved HEAD, the image takes it before anything is written, which refuses when the files hold changes the image lacks."
+	"When git moved HEAD, the image takes it before anything is written, which refuses when the files hold changes the image lacks. Classes that no other image could load are refused first."
 
+	self refuseClassesBelowRemovedOnes.
 	(MCPTakeHeadCommand repository: repository) execute
 ]
 
@@ -216,6 +255,14 @@ MCPExportRepositoryCommand >> takeHead [
 MCPExportRepositoryCommand >> unloadedPackageNames [
 
 	^ self unloadedPackageNamesOf: repository
+]
+
+{ #category : 'private' }
+MCPExportRepositoryCommand >> warningsForClassesBelowRemovedOnes [
+
+	^ self classesBelowRemovedOnes
+		  ifEmpty: [ #(  ) ]
+		  ifNotEmpty: [ :classes | { (self messageForClassesBelowRemovedOnes: classes) } ]
 ]
 
 { #category : 'executing' }

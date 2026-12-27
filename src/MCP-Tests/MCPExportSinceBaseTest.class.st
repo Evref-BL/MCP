@@ -145,6 +145,14 @@ MCPExportSinceBaseTest >> testExportOfAMethodBothSidesChangedRefusesUntilHeadIsA
 ]
 
 { #category : 'tests' }
+MCPExportSinceBaseTest >> testExportRefusesAClassBelowARemovedOneSinceTheBase [
+
+	self withCheckoutDo: [ :repositoryName :location |
+			MCPRepositoryCommand new keepBaseCommitId: (self git: 'rev-parse HEAD' in: location) of: (self repositoryNamed: repositoryName).
+			self assertAClassBelowARemovedOneIsRefusedIn: repositoryName at: location ]
+]
+
+{ #category : 'tests' }
 MCPExportSinceBaseTest >> testExportRefusesAMethodAddedToAClassTheFilesRemoved [
 	"The method would have no class. Once adopted, the class is written whole."
 

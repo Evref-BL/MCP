@@ -115,7 +115,8 @@ MCPExportSinceBaseCommand >> haveGitSeeDeletionOf: paths [
 MCPExportSinceBaseCommand >> headWarnings [
 
 	self lacksBase ifTrue: [ ^ { self baseMissingMessage } ].
-	^ self overwrittenNames ifEmpty: [ #(  ) ] ifNotEmpty: [ :names | { (self overwrittenMessageFor: names) } ]
+	^ (self overwrittenNames ifEmpty: [ #(  ) ] ifNotEmpty: [ :names | { (self overwrittenMessageFor: names) } ])
+	  , self warningsForClassesBelowRemovedOnes
 ]
 
 { #category : 'initialization' }
@@ -316,6 +317,7 @@ MCPExportSinceBaseCommand >> takeHead [
 	"HEAD is not taken: the image goes on from its base, and the files keep what HEAD changed."
 
 	self lacksBase ifTrue: [ ^ self signalBaseMissing ].
+	self refuseClassesBelowRemovedOnes.
 	self overwrittenNames ifNotEmpty: [ :names | self signalOverwrittenNames: names ]
 ]
 

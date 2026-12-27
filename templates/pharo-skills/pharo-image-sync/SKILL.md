@@ -92,6 +92,8 @@ After a branch switch, a pull, a merge, a rebase or another image's export,
 Reloading can leave classes behind in `Undeclared` when a superclass moved,
 with subclasses still parented to an obsolete one. The symptom is tests failing
 on classes nobody edited. Load that package again by name to repair it.
+Until then, `repository_export` and `repository_commit` refuse and name the
+classes, as they do after a superclass was removed.
 
 ## Stop And Ask
 

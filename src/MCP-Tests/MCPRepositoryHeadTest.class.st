@@ -14,6 +14,31 @@ MCPRepositoryHeadTest >> alphaFileIn: aLocation [
 	^ aLocation / 'src' / 'MCPLineEnds-A' / 'MCPLineEndsAlpha.class.st'
 ]
 
+{ #category : 'private' }
+MCPRepositoryHeadTest >> assertAClassBelowARemovedOneIsRefusedIn: repositoryName at: location [
+
+	| betaFile |
+	betaFile := self betaFileIn: location.
+	self reparent: 'MCPLineEndsBeta' under: 'MCPLineEndsAlpha'.
+	self removeClassNamed: 'MCPLineEndsAlpha'.
+	{
+		(self exportRepositoryNamed: repositoryName).
+		(self commitRepositoryNamed: repositoryName message: 'Never made') } do: [ :refused |
+			self assert: (self resultIndicatesError: refused).
+			self assert: ((self errorFrom: refused) at: #errorCode) equals: 'RepositoryClassBelowRemovedClass'.
+			self assert: ((self errorFrom: refused) at: #classes) asArray equals: #( 'MCPLineEndsBeta' ).
+			self
+				assert: ((self summaryFrom: refused) includesSubstring: 'superclass of MCPLineEndsBeta (MCPLineEndsAlpha)')
+				description: (self summaryFrom: refused) ].
+	self assertEmpty: (self uncommittedPathsIn: location).
+	self assert: (self changeListWarningsOf: repositoryName) size equals: 1.
+
+	self reparent: 'MCPLineEndsBeta' under: 'Object'.
+	self assertEmpty: (self changeListWarningsOf: repositoryName).
+	self deny: (self resultIndicatesError: (self exportRepositoryNamed: repositoryName)).
+	self deny: (betaFile contents includesSubstring: 'Obsolete')
+]
+
 { #category : 'helpers' }
 MCPRepositoryHeadTest >> assertHead: aResult lacks: names [
 	"The call was refused, and its message names what HEAD changed and the image lacks."
@@ -76,6 +101,14 @@ MCPRepositoryHeadTest >> method: aSelector answering: aString ofFile: aClassFile
 					 stream << (contents first: start) << ' ' << aString
 					 << (contents allButFirst: (contents indexOf: Character lf startingAt: start) - 1) ])
 		to: aClassFile
+]
+
+{ #category : 'private' }
+MCPRepositoryHeadTest >> reparent: aClassName under: aSuperclassName [
+
+	self deny: (self resultIndicatesError: (self callToolNamed: 'class_update' withArguments: {
+					  (#name -> aClassName).
+					  (#superclass -> aSuperclassName) } asDictionary))
 ]
 
 { #category : 'helpers' }
@@ -308,6 +341,13 @@ MCPRepositoryHeadTest >> testExportNamesAMethodBothSidesChanged [
 			self compile: 'one' answering: '10' in: 'MCPLineEndsAlpha'.
 			self assertHead: (self exportRepositoryNamed: repositoryName) lacks: #( 'MCPLineEndsAlpha>>one,' ).
 			self assert: ((self alphaFileIn: location) contents includesSubstring: '^ 100') ]
+]
+
+{ #category : 'tests' }
+MCPRepositoryHeadTest >> testExportRefusesAClassBelowARemovedOne [
+	"Pharo leaves the class below the obsolete copy of the removed one. Neither export nor commit writes that name, and the change list warns of it."
+
+	self withCheckoutDo: [ :repositoryName :location | self assertAClassBelowARemovedOneIsRefusedIn: repositoryName at: location ]
 ]
 
 { #category : 'tests' }
