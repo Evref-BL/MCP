@@ -43,10 +43,11 @@ MCPCommitRepositoryCommand >> commitChanges [
 		runGitArguments: #( 'add' '--all' )
 		in: repository
 		ifFailed: [ :gitResult | self signalGitCommandFailed: gitResult action: 'add' ].
-	self
-		runGitArguments: (self gitCommitArgumentsFor: repository message: message)
-		in: repository
-		ifFailed: [ :gitResult | self signalGitCommandFailed: gitResult action: 'commit' ]
+	self withMessageFileDo: [ :messageFile |
+			self
+				runGitArguments: (self gitCommitArgumentsFor: repository messageFile: messageFile)
+				in: repository
+				ifFailed: [ :gitResult | self signalGitCommandFailed: gitResult action: 'commit' ] ]
 ]
 
 { #category : 'accessing' }
@@ -103,21 +104,19 @@ MCPCommitRepositoryCommand >> fallbackGitUserName [
 ]
 
 { #category : 'private - git identity' }
-MCPCommitRepositoryCommand >> gitCommitArgumentsFor: aRepository message: aMessage [
+MCPCommitRepositoryCommand >> gitCommitArgumentsFor: aRepository messageFile: aFileReference [
 
-	(self repositoryHasConfiguredGitIdentity: aRepository) ifTrue: [
-			^ {
-				  'commit'.
-				  '-m'.
-				  aMessage } ].
+	| arguments |
+	arguments := {
+		             'commit'.
+		             '-F'.
+		             aFileReference pathString }.
+	(self repositoryHasConfiguredGitIdentity: aRepository) ifTrue: [ ^ arguments ].
 	^ {
 		  '-c'.
 		  ('user.name=' , self fallbackGitUserName).
 		  '-c'.
-		  ('user.email=' , self fallbackGitUserEmail).
-		  'commit'.
-		  '-m'.
-		  aMessage }
+		  ('user.email=' , self fallbackGitUserEmail) } , arguments
 ]
 
 { #category : 'private - git identity' }
@@ -244,6 +243,18 @@ MCPCommitRepositoryCommand >> trimmedGitOutputFor: arguments in: aRepository act
 MCPCommitRepositoryCommand >> unloadedPackageNames [
 
 	^ unloadedPackageNames
+]
+
+{ #category : 'private - committing' }
+MCPCommitRepositoryCommand >> withMessageFileDo: aBlock [
+	"The message reaches git in a file: a command line of Windows holds no newline and only so many characters."
+
+	| file |
+	file := FileLocator temp asFileReference
+	        / (String streamContents: [ :stream | stream << 'mcp-commit-message-' << UUID new asString << '.txt' ]).
+	[
+		file binaryWriteStreamDo: [ :stream | stream nextPutAll: message withUnixLineEndings utf8Encoded ].
+		aBlock value: file ] ensure: [ file ensureDelete ]
 ]
 
 { #category : 'private - committing' }

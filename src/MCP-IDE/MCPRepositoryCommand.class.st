@@ -166,27 +166,6 @@ MCPRepositoryCommand >> file: aFileReference says: contents [
 		  do: [ false ]
 ]
 
-{ #category : 'private - git' }
-MCPRepositoryCommand >> gitCommandStringFor: arguments in: aRepository outputFile: outputFile [
-	"A command line leaves the image, so a newline in an argument, a commit message's, is a line feed as git expects; a carriage return would leave the message on one line."
-
-	^ String streamContents: [ :stream |
-			  stream
-				  nextPutAll: 'git -C ';
-				  nextPutAll: (self shellQuote: aRepository mcpLocationString).
-			  arguments do: [ :argument |
-					  stream
-						  space;
-						  nextPutAll: (self shellQuote: argument asString withUnixLineEndings) ].
-			  stream
-				  space;
-				  nextPut: $>;
-				  space;
-				  nextPutAll: (self shellQuote: outputFile pathString);
-				  space;
-				  nextPutAll: '2>&1' ]
-]
-
 { #category : 'loading' }
 MCPRepositoryCommand >> loadLoadedPackagesFromDiskIn: aRepository [
 	"Load the packages the image has from the checkout's files, and answer the definitions removed because the files do not define them."
@@ -250,13 +229,6 @@ MCPRepositoryCommand >> moveReferenceOf: aRepository to: headCommit [
 	names removeAllFoundIn: (committedNames reject: [ :each | registeredNames includes: each ]).
 	names addAll: (registeredNames reject: [ :each | committedNames includes: each ]).
 	self setPackageNames: names on: aRepository
-]
-
-{ #category : 'private - git' }
-MCPRepositoryCommand >> normalizedSystemStatusFrom: anInteger [
-
-	(anInteger isInteger and: [ anInteger > 255 ]) ifTrue: [ ^ anInteger bitShift: -8 ].
-	^ anInteger
 ]
 
 { #category : 'packages' }
@@ -380,14 +352,6 @@ MCPRepositoryCommand >> removePackageNamed: aPackageName from: aRepository [
 	^ true
 ]
 
-{ #category : 'private - git' }
-MCPRepositoryCommand >> repositoryHasGitWorkTree: aRepository [
-
-	| result |
-	result := self runGitArguments: #( 'rev-parse' '--is-inside-work-tree' ) in: aRepository.
-	^ (result at: #status) = 0 and: [ (result at: #output) trimBoth = 'true' ]
-]
-
 { #category : 'private - export' }
 MCPRepositoryCommand >> repositorySourceDirectoryFor: aRepository [
 
@@ -401,19 +365,13 @@ MCPRepositoryCommand >> repositorySourceDirectoryFor: aRepository [
 
 { #category : 'private - git' }
 MCPRepositoryCommand >> runGitArguments: arguments in: aRepository [
+	"Run git in the checkout, and answer the status it exits with and what it wrote. Only a status of zero makes that an answer of git: a caller never takes the output of a failure as one."
 
-	| command output outputFile status |
-	outputFile := FileLocator temp asFileReference
-	              / (String streamContents: [ :stream | stream << 'mcp-git-command-' << UUID new asString << '.log' ]).
-	command := self gitCommandStringFor: arguments in: aRepository outputFile: outputFile.
-	status := self normalizedSystemStatusFrom: (LibC uniqueInstance system: command).
-	output := outputFile exists
-		          ifTrue: [ outputFile contents ]
-		          ifFalse: [ '' ].
-	outputFile exists ifTrue: [ outputFile delete ].
-	^ {
-		  (#status -> status).
-		  (#output -> output) } asDictionary
+	| shell |
+	shell := MCPShell current.
+	^ shell resultOf: (String streamContents: [ :stream |
+				   stream << 'git -C ' << (shell quote: aRepository mcpLocationString).
+				   arguments do: [ :argument | stream << ' ' << (shell quote: argument asString) ] ])
 ]
 
 { #category : 'private - git' }
@@ -442,26 +400,6 @@ MCPRepositoryCommand >> setSubdirectory: aString on: aRepository [
 	aRepository project isUnborn ifFalse: [ ^ aRepository subdirectory: aString ].
 	aRepository workingCopy basicSetProject: (IceBasicProject onRepository: aRepository withSourceDirectory: aString).
 	aRepository workingCopy refreshRepositoryProperties
-]
-
-{ #category : 'private - git' }
-MCPRepositoryCommand >> shellQuote: aString [
-
-	| quote |
-	quote := Character value: 39.
-	^ String streamContents: [ :stream |
-			  stream nextPut: quote.
-			  aString do: [ :each |
-					  each = quote
-						  ifTrue: [
-								  stream
-									  nextPut: quote;
-									  nextPut: $";
-									  nextPut: quote;
-									  nextPut: $";
-									  nextPut: quote ]
-						  ifFalse: [ stream nextPut: each ] ].
-			  stream nextPut: quote ]
 ]
 
 { #category : 'private - git' }

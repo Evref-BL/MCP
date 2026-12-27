@@ -8,6 +8,14 @@ Class {
 	#package : 'MCP-Tests'
 }
 
+{ #category : 'private - calling' }
+MCPToolRepositoryOperationTest >> adoptHeadOf: aRepositoryName [
+
+	| result |
+	result := self callToolNamed: 'repository_head_adopt' withArguments: { (#repository -> aRepositoryName) } asDictionary.
+	self deny: (self resultIndicatesError: result) description: (self summaryFrom: result)
+]
+
 { #category : 'asserting' }
 MCPToolRepositoryOperationTest >> assertALoadOfVersionOneLeavesProject: aProjectName at: aLocation [
 	"A Metacello load of version 1 of the project over its checkout, registered at version 2, gets version 1 and leaves the checkout as it is, with its uncommitted file. A reload then brings version 2 back, and drops a change that only the image holds, as the warning says."
@@ -62,6 +70,15 @@ MCPToolRepositoryOperationTest >> attachRepositoryNamed: aRepositoryName locatio
 			  (#packages -> packageNames) } asDictionary
 ]
 
+{ #category : 'private - line endings' }
+MCPToolRepositoryOperationTest >> changeListPathsOf: aRepositoryName [
+
+	| result |
+	result := self callToolNamed: 'repository_change_list' withArguments: { (#repository -> aRepositoryName) } asDictionary.
+	self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+	^ ((self dataFrom: result) at: #modifiedPaths ifAbsent: [ #(  ) ]) asArray
+]
+
 { #category : 'private' }
 MCPToolRepositoryOperationTest >> commitAllIn: aRepositoryLocation message: aMessage [
 
@@ -104,6 +121,20 @@ MCPToolRepositoryOperationTest >> commitRepositoryNamed: aRepositoryName message
 	^ self callToolNamed: 'repository_commit' withArguments: {
 			  (#repository -> aRepositoryName).
 			  (#message -> aMessage) } asDictionary
+]
+
+{ #category : 'private - classes' }
+MCPToolRepositoryOperationTest >> compile: aSelector answering: anExpression in: aClassName [
+
+	(self classNamed: aClassName)
+		compile: (String streamContents: [ :stream |
+					 stream
+						 << aSelector;
+						 cr;
+						 tab;
+						 << '^ ';
+						 << anExpression ])
+		classified: 'accessing'
 ]
 
 { #category : 'private - classes' }
@@ -161,6 +192,15 @@ MCPToolRepositoryOperationTest >> directChildNamesOf: aFileReference [
 		  ifFalse: [ #(  ) ]
 ]
 
+{ #category : 'private - line endings' }
+MCPToolRepositoryOperationTest >> endLinesOf: aFileReference with: aLineEnding [
+
+	| contents |
+	contents := aFileReference contents withLineEndings: aLineEnding.
+	aFileReference ensureDelete.
+	aFileReference binaryWriteStreamDo: [ :stream | stream nextPutAll: contents utf8Encoded ]
+]
+
 { #category : 'private - calling' }
 MCPToolRepositoryOperationTest >> exportRepositoryNamed: aRepositoryName [
 
@@ -200,6 +240,7 @@ MCPToolRepositoryOperationTest >> newTestRepositoryNamed: aRepositoryName [
 	location := FileLocator temp asFileReference / ('mcp-test-repository-metadata-' , UUID new asString).
 	location ensureCreateDirectory.
 	MCPTestGitRepositoryFixture writeConfig: MCPTestGitRepositoryFixture standardConfig in: location.
+	self shellCommand: 'git init --quiet ' , (self shellQuote: location pathString).
 	repository := MCPTestIceRepository named: aRepositoryName location: location.
 	repository remoteNames: #( 'origin' ).
 	^ repository
@@ -254,38 +295,44 @@ MCPToolRepositoryOperationTest >> searchRepositoriesWith: someArguments [
 { #category : 'private' }
 MCPToolRepositoryOperationTest >> shellCommand: aCommandString [
 
-	| status |
-	status := LibC uniqueInstance system: aCommandString.
-	self assert: status equals: 0
+	self shellOutput: aCommandString
 ]
 
 { #category : 'private' }
 MCPToolRepositoryOperationTest >> shellOutput: aCommandString [
+	"What the command writes; the test fails if the command does."
 
-	| command output outputFile status |
-	outputFile := FileLocator temp asFileReference
-	              / (String streamContents: [ :stream | stream << 'mcp-test-shell-command-' << UUID new asString << '.log' ]).
-	command := String streamContents: [ :stream |
-		           stream << aCommandString << ' > ' << (self shellQuote: outputFile pathString) << ' 2>&1' ].
-	status := LibC uniqueInstance system: command.
-	output := outputFile exists
-		          ifTrue: [ outputFile contents ]
-		          ifFalse: [ '' ].
-	outputFile exists ifTrue: [ outputFile delete ].
-	self assert: status = 0 description: output.
-	^ output
+	| result |
+	result := MCPShell current resultOf: aCommandString.
+	self assert: (result at: #status) = 0 description: (result at: #output).
+	^ result at: #output
 ]
 
 { #category : 'private' }
 MCPToolRepositoryOperationTest >> shellQuote: aString [
 
-	^ String streamContents: [ :stream | stream << '''' << (aString copyReplaceAll: '''' with: '''"''"''') << '''' ]
+	^ MCPShell current quote: aString
+]
+
+{ #category : 'running' }
+MCPToolRepositoryOperationTest >> tearDown [
+
+	OSPlatform current isWindows ifTrue: [ self deleteDirectoryIfExists: self temporaryRepositoryRoot ].
+	super tearDown
 ]
 
 { #category : 'private' }
 MCPToolRepositoryOperationTest >> temporaryRepositoryLocationNamed: aName [
 
-	^ FileLocator imageDirectory / aName
+	^ self temporaryRepositoryRoot / aName
+]
+
+{ #category : 'private' }
+MCPToolRepositoryOperationTest >> temporaryRepositoryRoot [
+	"Where the tests make their checkouts. Windows limits the length of a path, and the image's directory can take most of it: there it is a directory of the temporary one, whose name each image has for itself."
+
+	OSPlatform current isWindows ifFalse: [ ^ FileLocator imageDirectory asFileReference ].
+	^ FileLocator temp asFileReference / ('mcp-' , (FileLocator imageDirectory fullName hash printStringBase: 36))
 ]
 
 { #category : 'tests' }
@@ -320,6 +367,30 @@ MCPToolRepositoryOperationTest >> testACreatedRepositoryReattachesWithItsPackage
 							repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
 							self assert: (self packageNamesIn: repository) equals: { packageName }.
 							self assert: repository properties writerClass id asString equals: 'tonel' ] ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAGitThatFailsNeverReadsAsNoChange [
+	"A damaged index stops git status, and nothing else. What the image has changed can still be answered; what git sees cannot."
+
+	| result |
+	self withCommittedCheckoutEndingLinesWith: String lf do: [ :repositoryName :location |
+			self write: 'damaged' to: location / '.git' / 'index'.
+			result := self callToolNamed: 'repository_change_list' withArguments: { (#repository -> repositoryName) } asDictionary.
+			self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+			self deny: ((self summaryFrom: result) includesSubstring: 'no uncommitted changes').
+			self assert: ((self warningsFrom: result) anySatisfy: [ :each |
+					 each beginsWith: 'Git failed in this checkout, so what it holds uncommitted is unknown: ' ]).
+
+			self compile: 'one' answering: '10' in: 'MCPLineEndsAlpha'.
+			result := self exportRepositoryNamed: repositoryName.
+			self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+			self assert: (((self dataFrom: result) at: #written) includes: 'src/MCPLineEnds-A/MCPLineEndsAlpha.class.st').
+			self assert: ((self warningsFrom: result) anySatisfy: [ :each | each beginsWith: 'Git failed in this checkout' ]).
+
+			result := self commitRepositoryNamed: repositoryName message: 'Never made'.
+			self assert: (self resultIndicatesError: result).
+			self assert: ((self errorFrom: result) at: #errorCode) equals: 'statusGitCommandFailed' ]
 ]
 
 { #category : 'tests' }
@@ -1241,6 +1312,18 @@ MCPToolRepositoryOperationTest >> testAttachedCheckoutAtTheLoadedVersionStaysOnI
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testChangeListNamesThePathsGitNames [
+
+	self withCommittedCheckoutEndingLinesWith: String lf do: [ :repositoryName :location |
+			self assertEmpty: (self changeListPathsOf: repositoryName).
+			self write: 'notes' to: location / 'l''été notes.txt'.
+			self write: 'more' to: location / 'src' / 'more.txt'.
+			(location / '.project') ensureDelete.
+			self assert: (self uncommittedPathsIn: location) size equals: 3.
+			self assert: (self changeListPathsOf: repositoryName) equals: (self uncommittedPathsIn: location) ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testChangeListSaysWhenNothingIsUncommitted [
 
 	| location packageName repositoryName result |
@@ -1363,6 +1446,20 @@ MCPToolRepositoryOperationTest >> testCommitCreatesCommitAndReturnsResult [
 					otherFiles := OrderedCollection with: '.project'.
 					(location / '.properties') exists ifTrue: [ otherFiles add: '.properties' ].
 					self assert: (data at: #otherFiles) asArray equals: otherFiles asArray sort ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testCommitKeepsAMessageAsItIsWritten [
+
+	| message result |
+	message := String streamContents: [ :stream |
+		           stream << 'L''été "quoted" at 100% & <more>' << String lf << String lf << 'Second %PATH% paragraph.' ].
+	self withCommittedCheckoutEndingLinesWith: String lf do: [ :repositoryName :location |
+			self write: 'notes' to: location / 'l''été notes.txt'.
+			result := self commitRepositoryNamed: repositoryName message: message.
+			self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+			self assertEmpty: (self uncommittedPathsIn: location).
+			self assert: (self git: 'log -1 --format=%B' in: location) equals: message ]
 ]
 
 { #category : 'tests' }
@@ -3937,6 +4034,16 @@ MCPToolRepositoryOperationTest >> tonelSource: aString withFirstTwoMethodsSwappe
 			  stream << (aString copyFrom: first to: second - 2) ]
 ]
 
+{ #category : 'private' }
+MCPToolRepositoryOperationTest >> uncommittedPathsIn: aLocation [
+	"The paths git itself names, run outside the tools under test, with quotes around those that hold a space."
+
+	^ ((MCPShell current resultOf: (String streamContents: [ :stream |
+				     stream << 'git -C ' << (self shellQuote: aLocation pathString)
+				     << ' -c core.quotePath=false status --porcelain --untracked-files=all' ])) at: #output) lines collect: [ :each |
+		  (each allButFirst: 3) copyWithout: $" ]
+]
+
 { #category : 'tests' }
 MCPToolRepositoryOperationTest >> updateRepositoryNamed: aRepositoryName subdirectory: aSubdirectory addPackages: packageNames [
 
@@ -3990,6 +4097,32 @@ MCPToolRepositoryOperationTest >> withCleanRepositoryNamed: aRepositoryName loca
 		aBlock value ] ensure: [
 			self removeRegisteredRepositoriesNamed: aRepositoryName.
 			self deleteDirectoryIfExists: aFileReference ]
+]
+
+{ #category : 'private - line endings' }
+MCPToolRepositoryOperationTest >> withCommittedCheckoutEndingLinesWith: aLineEnding do: aBlock [
+	"A checkout of two packages, each with one class of two methods, committed with git in files that all end their lines with aLineEnding, and which git compares byte for byte. Its name and its location hold a space, a quote and an accent. aBlock takes its name and its location; MCPLineEndsAlpha is the class of the first package, MCPLineEndsBeta of the second."
+
+	| location repositoryName |
+	repositoryName := 'MCP l''été'.
+	location := self temporaryRepositoryLocationNamed: repositoryName.
+	self withExportPackageNamed: 'MCPLineEnds-A' className: 'MCPLineEndsAlpha' do: [
+			self withExportPackageNamed: 'MCPLineEnds-B' className: 'MCPLineEndsBeta' do: [
+					self withCleanRepositoryNamed: repositoryName location: location do: [
+							#( 'MCPLineEndsAlpha' 'MCPLineEndsBeta' ) do: [ :each |
+									self compile: 'one' answering: '1' in: each.
+									self compile: 'two' answering: '2' in: each ].
+							self
+								createRepositoryNamed: repositoryName
+								location: location
+								subdirectory: 'src'
+								packages: #( 'MCPLineEnds-A' 'MCPLineEnds-B' ).
+							self exportRepositoryNamed: repositoryName.
+							(self filePathsIn: location) do: [ :each | self endLinesOf: (location resolveString: each) with: aLineEnding ].
+							self git: 'config core.autocrlf false' in: location.
+							self commitAllIn: location message: 'Two packages'.
+							self adoptHeadOf: repositoryName.
+							aBlock value: repositoryName value: location ] ] ]
 ]
 
 { #category : 'private - classes' }

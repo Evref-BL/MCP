@@ -50,9 +50,10 @@ MCPToolListRepositoryChanges >> failureSummaryPrefixFor: request [
 
 { #category : 'private - execution' }
 MCPToolListRepositoryChanges >> mutateWith: request [
-	"Compare the packages that may differ with the checkout's files and read the checkout's git status. When git moved HEAD outside the image, say so: the image then refers to a commit the files no longer hold."
+	"Compare the packages that may differ with the checkout's files and read the checkout's git status. When git moved HEAD outside the image, say so: the image then refers to a commit the files no longer hold. When git fails, answer what the image has changed, and say that the rest is unknown."
 
-	| imageModifiedPackageNames lagWarnings modifiedPaths repository |
+	| gitWarnings imageModifiedPackageNames lagWarnings modifiedPaths repository |
+	gitWarnings := #(  ).
 	^ self
 		  executeOperationFor: request
 		  work: [
@@ -61,24 +62,30 @@ MCPToolListRepositoryChanges >> mutateWith: request [
 				  steps := MCPRepositoryWorkingCopyCommand new.
 				  lagWarnings := steps referenceLagWarningsFor: repository.
 				  imageModifiedPackageNames := steps imageDifferingPackageNamesFor: repository.
-				  modifiedPaths := steps modifiedPathsFromGitStatusIn: repository ]
+				  modifiedPaths := steps gitPathsFrom: [ steps modifiedPathsFromGitStatusIn: repository ] ifFailed: [ :warning |
+						                   gitWarnings := { warning }.
+						                   nil ] ]
 		  successResult: [ :warnings |
 				  self
 					  successResultText:
 					  (self summaryForChangesOf: repository imageModifiedPackages: imageModifiedPackageNames modifiedPaths: modifiedPaths)
-					  data: (self dataForImageModifiedPackages: imageModifiedPackageNames modifiedPaths: modifiedPaths)
-					  warnings: warnings , lagWarnings ]
+					  data: (self dataForImageModifiedPackages: imageModifiedPackageNames modifiedPaths: (modifiedPaths ifNil: [ #(  ) ]))
+					  warnings: warnings , gitWarnings , lagWarnings ]
 ]
 
 { #category : 'private - results' }
 MCPToolListRepositoryChanges >> summaryForChangesOf: aRepository imageModifiedPackages: packageNames modifiedPaths: paths [
-	"Whether either side holds something its last commit does not, and what the image lost of the repository's packages since its last save, which neither side holds."
+	"Whether either side holds something its last commit does not, and what the image lost of the repository's packages since its last save, which neither side holds. The paths are nil when git failed: only the image's side is then known."
 
 	^ MCPToolListLostChanges
 		  summary: (String streamContents: [ :stream |
-					   stream << 'Repository ' << aRepository name << ((packageNames isNotEmpty or: [ paths isNotEmpty ])
-						    ifTrue: [ ' has uncommitted changes.' ]
-						    ifFalse: [ ' has no uncommitted changes: the image matches its files and git sees none.' ]) ])
+					   stream << 'Repository ' << aRepository name
+					   << ((packageNames isNotEmpty or: [ paths isNil not and: [ paths isNotEmpty ] ])
+							    ifTrue: [ ' has uncommitted changes.' ]
+							    ifFalse: [
+									    paths
+										    ifNil: [ ': the image matches its files.' ]
+										    ifNotNil: [ ' has no uncommitted changes: the image matches its files and git sees none.' ] ]) ])
 		  notingLostChangesToPackagesNamed: (self packageNamesRegisteredIn: aRepository)
 		  classesNamed: #(  )
 ]

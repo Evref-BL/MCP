@@ -127,6 +127,17 @@ MCPRepositoryWorkingCopyCommand >> exportPackage: anIcePackage in: aRepository t
 		through: aWriterClass
 ]
 
+{ #category : 'diff' }
+MCPRepositoryWorkingCopyCommand >> gitPathsFrom: aBlock ifFailed: failureBlock [
+	"The paths aBlock reads from git. When git fails, failureBlock gets the warning that says so: a caller that still has something else to answer never lets that failure read as no path at all."
+
+	^ aBlock
+		  on: MCPCommandError
+		  do: [ :error |
+				  failureBlock value: (String streamContents: [ :stream |
+						   stream << 'Git failed in this checkout, so what it holds uncommitted is unknown: ' << error mcpMessageText ]) ]
+]
+
 { #category : 'private - diff' }
 MCPRepositoryWorkingCopyCommand >> gitStatusLinesFor: aRepository [
 
@@ -196,9 +207,7 @@ MCPRepositoryWorkingCopyCommand >> loadedPackageDirectoriesFor: aRepository [
 { #category : 'diff' }
 MCPRepositoryWorkingCopyCommand >> modifiedPathsFromGitStatusIn: aRepository [
 
-	(self repositoryHasGitWorkTree: aRepository) ifFalse: [ ^ #(  ) ].
-	^ self sortedStringsFrom:
-		  ((self gitStatusLinesFor: aRepository)
+	^ self sortedStringsFrom: ((self gitStatusLinesFor: aRepository)
 			   collect: [ :line | self pathFromGitStatusLine: line ]
 			   thenSelect: [ :path | path isNotEmpty ])
 ]
@@ -397,7 +406,6 @@ MCPRepositoryWorkingCopyCommand >> uncommittedPathsIn: aRepository [
 	"Every path git sees changed or untracked in the checkout, file by file: what repository_commit would take."
 
 	| output |
-	(self repositoryHasGitWorkTree: aRepository) ifFalse: [ ^ #(  ) ].
 	output := (self
 		           runGitArguments: #( '-c' 'core.quotePath=false' 'status' '--porcelain=v1' '--untracked-files=all' )
 		           in: aRepository
@@ -443,7 +451,6 @@ MCPRepositoryWorkingCopyCommand >> unquotedGitPath: aString [
 MCPRepositoryWorkingCopyCommand >> untrackedPathsFromGitStatusIn: aRepository [
 	"The paths git status marks untracked, named as modifiedPathsFromGitStatusIn: names them: a wholly untracked tree by its top directory and a trailing slash."
 
-	(self repositoryHasGitWorkTree: aRepository) ifFalse: [ ^ #(  ) ].
 	^ self sortedStringsFrom: ((self gitStatusLinesFor: aRepository)
 			   select: [ :line | line beginsWith: '?? ' ]
 			   thenCollect: [ :line | self pathFromGitStatusLine: line ])
