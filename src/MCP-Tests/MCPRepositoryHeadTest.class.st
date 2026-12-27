@@ -185,6 +185,72 @@ MCPRepositoryHeadTest >> testExportAfterACommitTakenBackWarnsOfNothing [
 ]
 
 { #category : 'tests' }
+MCPRepositoryHeadTest >> testExportAfterAFileIsRestoredWarnsOfNothing [
+	"Two packages exported together, one restored with git and only the other committed. No commit changed the restored one, so HEAD has nothing of it that the image lacks, however often it happens."
+
+	self withCheckoutDo: [ :repositoryName :location |
+			#( '10' '20' '30' ) do: [ :each |
+					self compile: 'one' answering: each in: 'MCPLineEndsAlpha'.
+					self compile: 'one' answering: each in: 'MCPLineEndsBeta'.
+					self assertSilentExportOf: repositoryName.
+					self git: 'checkout -- src/MCPLineEnds-B' in: location.
+					self commitAllIn: location message: each.
+					self assertEmpty: (self changeListWarningsOf: repositoryName) ].
+			self assertSilentExportOf: repositoryName.
+			self assert: (self uncommittedPathsIn: location) equals: #( 'src/MCPLineEnds-B/MCPLineEndsBeta.class.st' ) ]
+]
+
+{ #category : 'tests' }
+MCPRepositoryHeadTest >> testExportAfterAFirstCommitWithoutTheExportWarnsOfNothing [
+	"The export was taken out of the files before anything was committed, so the first commit has nothing of it."
+
+	| location |
+	location := self temporaryRepositoryLocationNamed: 'MCPFirstCommit'.
+	self withExportPackageNamed: 'MCPLineEnds-A' className: 'MCPLineEndsAlpha' do: [
+			self withCleanRepositoryNamed: 'MCP First Commit' location: location do: [
+					self compile: 'one' answering: '1' in: 'MCPLineEndsAlpha'.
+					self
+						createRepositoryNamed: 'MCP First Commit'
+						location: location
+						subdirectory: 'src'
+						packages: #( 'MCPLineEnds-A' ).
+					self assertSilentExportOf: 'MCP First Commit'.
+					(location / 'src' / 'MCPLineEnds-A') deleteAll.
+					self commitAllIn: location message: 'First'.
+					self assertEmpty: (self changeListWarningsOf: 'MCP First Commit').
+					self assertSilentExportOf: 'MCP First Commit' ] ]
+]
+
+{ #category : 'tests' }
+MCPRepositoryHeadTest >> testExportAfterAMethodIsRestoredWarnsOfNothing [
+	"The commit holds another method of the same class: what no commit changed is told apart method by method."
+
+	self withCheckoutDo: [ :repositoryName :location |
+			self compile: 'one' answering: '10' in: 'MCPLineEndsAlpha'.
+			self compile: 'two' answering: '20' in: 'MCPLineEndsAlpha'.
+			self assertSilentExportOf: repositoryName.
+			self method: 'one' answering: '1' in: location.
+			self commitAllIn: location message: 'Twenty'.
+			self assertEmpty: (self changeListWarningsOf: repositoryName).
+			self assertSilentExportOf: repositoryName.
+			self assert: (self uncommittedPathsIn: location) equals: #( 'src/MCPLineEnds-A/MCPLineEndsAlpha.class.st' ) ]
+]
+
+{ #category : 'tests' }
+MCPRepositoryHeadTest >> testExportAfterAStashWarnsOfNothing [
+	"The stash takes the export out of the files, and the commit holds none of it."
+
+	self withCheckoutDo: [ :repositoryName :location |
+			self compile: 'one' answering: '10' in: 'MCPLineEndsAlpha'.
+			self assertSilentExportOf: repositoryName.
+			self git: '-c user.name=Tester -c user.email=tester@example.invalid stash' in: location.
+			self write: 'Read me' to: location / 'README.md'.
+			self commitAllIn: location message: 'Add a README'.
+			self assertEmpty: (self changeListWarningsOf: repositoryName).
+			self assertSilentExportOf: repositoryName ]
+]
+
+{ #category : 'tests' }
 MCPRepositoryHeadTest >> testExportAfterAdoptingHeadWritesOverIt [
 	"Adopting HEAD says that the image's version is the one to keep."
 
@@ -287,6 +353,27 @@ MCPRepositoryHeadTest >> testExportRefusesToUndoARevert [
 ]
 
 { #category : 'tests' }
+MCPRepositoryHeadTest >> testExportRefusesToUndoARevertFollowedByOtherCommits [
+	"HEAD and the commit the image refers to hold the same method. Between them, one commit took what the image exported and another took it back."
+
+	self withCheckoutDo: [ :repositoryName :location |
+			self compile: 'one' answering: '10' in: 'MCPLineEndsAlpha'.
+			self compile: 'one' answering: '10' in: 'MCPLineEndsBeta'.
+			self assertSilentExportOf: repositoryName.
+			self git: 'checkout -- src/MCPLineEnds-B' in: location.
+			self commitAllIn: location message: 'Ten'.
+			self revertHeadIn: location.
+			self commitProbeOutsideTheImageTo: (self betaFileIn: location).
+			self method: 'two' answering: '200' in: location.
+			self commitAllIn: location message: 'Two hundred'.
+
+			self
+				assertHead: (self exportRepositoryNamed: repositoryName)
+				lacks: #( 'MCPLineEndsAlpha>>one, MCPLineEndsAlpha>>two, MCPLineEndsBeta>>probe, which' ).
+			self assertEmpty: (self uncommittedPathsIn: location) ]
+]
+
+{ #category : 'tests' }
 MCPRepositoryHeadTest >> testExportRefusesToUndoWhatHeadChanged [
 	"HEAD brings a method from elsewhere: export leaves the file as it is and names the method, and the change list warns of it."
 
@@ -342,6 +429,26 @@ MCPRepositoryHeadTest >> testExportsCommittedWithGitWarnOfNothing [
 					self commitAllIn: location message: each.
 					self assertEmpty: (self changeListWarningsOf: repositoryName).
 					self assertEmpty: (self changeListPathsOf: repositoryName) ] ]
+]
+
+{ #category : 'tests' }
+MCPRepositoryHeadTest >> testExportsOfACommentWithLineFeedsWarnOfNothing [
+	"A comment set from code can end its lines in any way. The files give it back with the line ends of the image."
+
+	self withCheckoutDo: [ :repositoryName :location |
+			{
+				(String lf -> '10').
+				(String crlf -> '20').
+				(String cr -> '30') } do: [ :each |
+					(self classNamed: 'MCPLineEndsAlpha') comment: ('Line {1}{2}ends as code left it' format: {
+								 each value.
+								 each key }).
+					self assertSilentExportOf: repositoryName.
+					self commitAllIn: location message: 'Comment'.
+					self assertEmpty: (self changeListWarningsOf: repositoryName).
+					self compile: 'one' answering: each value in: 'MCPLineEndsBeta'.
+					self assertSilentExportOf: repositoryName.
+					self assert: (self uncommittedPathsIn: location) equals: #( 'src/MCPLineEnds-B/MCPLineEndsBeta.class.st' ) ] ]
 ]
 
 { #category : 'helpers' }
