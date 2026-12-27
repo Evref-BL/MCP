@@ -518,6 +518,19 @@ MCPToolRepositoryOperationTest >> testALoadReadsAVersionThatKeptItsSourcesElsewh
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAWarningOfGitIsNoPath [
+	"Git cannot read a .gitignore that is a directory: where it says so, it still answers what is uncommitted."
+
+	self withCommittedCheckoutEndingLinesWith: String lf do: [ :repositoryName :location |
+			| result |
+			(location / '.gitignore') ensureCreateDirectory.
+			self assertEmpty: (self changeListPathsOf: repositoryName).
+			result := self exportRepositoryNamed: repositoryName.
+			self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+			self deny: ((self textFrom: result) includesSubstring: 'gitignore') ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testAdoptHeadAdoptsRepositoryHeadAndReportsBeforeAfterModifiedPackages [
 	"Adopting recomputes the marks against HEAD: a package whose image holds what HEAD holds loses its mark, one whose image differs keeps it."
 

@@ -3,7 +3,7 @@ Runs a command line in the shell of the system, through the C library's system f
 
 MCPShell current answers the one for this system. MCPShell itself speaks to a POSIX shell, and MCPWindowsShell to cmd.exe, which reads quotes in another way.
 
-A status of zero says that the command succeeded. Any other says that it failed or did not run: its output then says why, and is never the answer that was asked for.
+A status of zero says that the command succeeded: its output is then the answer that was asked for, without what the command warned of. Any other says that it failed or did not run: its output then says why, and is never that answer.
 "
 Class {
 	#name : 'MCPShell',
@@ -52,26 +52,31 @@ MCPShell >> quotePath: aString [
 ]
 
 { #category : 'private' }
-MCPShell >> redirect: aCommandString to: aFileReference [
+MCPShell >> redirect: aCommandString to: outputFile errorsTo: errorFile [
 
-	^ String streamContents: [ :stream | stream << aCommandString << ' > ' << (self quotePath: aFileReference pathString) << ' 2>&1' ]
+	^ String streamContents: [ :stream |
+		  stream << aCommandString << ' > ' << (self quotePath: outputFile pathString) << ' 2> '
+		  << (self quotePath: errorFile pathString) ]
 ]
 
 { #category : 'running' }
 MCPShell >> resultOf: aCommandString [
-	"Run the command, and answer its status and what it wrote on its two outputs."
+	"Run the command, and answer its status and its output. A command that succeeds may still warn on its error output, which is no part of what was asked for, and is left out; of one that fails, it says why, and follows the output."
 
-	| outputFile |
-	outputFile := FileLocator temp asFileReference
-	              / (String streamContents: [ :stream | stream << 'mcp-command-' << UUID new asString << '.log' ]).
+	| errorFile outputFile |
+	outputFile := self temporaryFile.
+	errorFile := self temporaryFile.
 	^ [
-		  | status |
-		  status := self statusOf: (self redirect: aCommandString to: outputFile).
+		  | output status |
+		  status := self statusOf: (self redirect: aCommandString to: outputFile errorsTo: errorFile).
+		  output := self textOf: outputFile.
+		  status = 0 ifFalse: [ output := output , (self textOf: errorFile) ].
 		  {
 			  (#status -> status).
-			  (#output -> (outputFile exists
-				    ifTrue: [ self textFrom: (outputFile binaryReadStreamDo: [ :stream | stream upToEnd ]) ]
-				    ifFalse: [ '' ])) } asDictionary ] ensure: [ self discard: outputFile ]
+			  (#output -> output) } asDictionary ] ensure: [
+			  self
+				  discard: outputFile;
+				  discard: errorFile ]
 ]
 
 { #category : 'running' }
@@ -92,10 +97,25 @@ MCPShell >> system: aCommandString [
 ]
 
 { #category : 'private' }
+MCPShell >> temporaryFile [
+
+	^ FileLocator temp asFileReference
+	  / (String streamContents: [ :stream | stream << 'mcp-command-' << UUID new asString << '.log' ])
+]
+
+{ #category : 'private' }
 MCPShell >> textFrom: bytes [
 	"Git writes UTF-8. The shell itself may not, when it says in the user's language that it cannot run a command."
 
 	^ [ bytes utf8Decoded ]
 		  on: ZnCharacterEncodingError
 		  do: [ bytes asString ]
+]
+
+{ #category : 'private' }
+MCPShell >> textOf: aFileReference [
+	"Nothing when the command did not get as far as making the file."
+
+	aFileReference exists ifFalse: [ ^ '' ].
+	^ self textFrom: (aFileReference binaryReadStreamDo: [ :stream | stream upToEnd ])
 ]

@@ -27,6 +27,23 @@ MCPShellTest >> testAFailureKeepsItsStatusAndWhatTheCommandSaid [
 ]
 
 { #category : 'tests' }
+MCPShellTest >> testASuccessAnswersNothingOfWhatTheCommandWarnedOf [
+	"Git warns on its error output of what it could not read, and answers all the same. Its aliases run in a POSIX shell on every system. What a failure says on it is kept."
+
+	#( 0 3 ) do: [ :status |
+			| output result shell |
+			shell := MCPShell current.
+			result := shell resultOf: (String streamContents: [ :stream |
+						           stream << 'git -c ' << (shell quote:
+							            (String streamContents: [ :alias |
+								             alias << 'alias.warn=!echo answered; echo warned >&2; exit ' << status printString ])) << ' warn' ]).
+			output := result at: #output.
+			self assert: (result at: #status) equals: status.
+			self assert: (output beginsWith: 'answered').
+			self assert: (output includesSubstring: 'warned') equals: status ~= 0 ]
+]
+
+{ #category : 'tests' }
 MCPShellTest >> testAnArgumentReachesTheProgramAsItIs [
 	"Git keeps the value in a file and gives it back, so what it answers is what it was given."
 
