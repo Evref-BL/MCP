@@ -80,14 +80,16 @@ MCPToolRepositoryOperation >> dataKeepingNonEmpty: associations [
 
 { #category : 'private - execution' }
 MCPToolRepositoryOperation >> executeOperationFor: request work: workBlock successResult: successBlock [
-	"Run the operation inside the mutation boundary, where an error answers with what the call asked for, under the tool's action, and with a summary saying what failed."
+	"Run the operation inside the mutation boundary, where an error answers with what the call asked for, under the tool's action, and with a summary saying what failed. The operation may load another version of MCP, so it ends in the code it began in."
 
+	| evaluator |
+	evaluator := MCPRunningCode new evaluator.
 	^ self
 		  executeMutationAction: (self toolSpec at: #action)
 		  force: false
 		  requestedContext: (self requestedContextFor: request)
-		  work: workBlock
-		  successResult: successBlock
+		  work: [ evaluator value: workBlock ]
+		  successResult: [ :warnings | evaluator value: [ successBlock value: warnings ] ]
 		  failureSummary: [ :error | self failureSummaryFor: error request: request ]
 ]
 
