@@ -40,11 +40,12 @@ MCPRunningCodeTest >> testAMessageMCPNeverUnderstoodFails [
 MCPRunningCodeTest >> testAMethodOfARemovedClassStillAnswers [
 	"The version loaded may lack a class whose instance the call holds."
 
-	| evaluator probe |
 	self createClassNamed: 'MCPRunningCodeRemovedProbe' inPackageNamed: 'MCPRunningCodeRemoved'.
 	[
-	self compile: 'one' answering: '1' in: 'MCPRunningCodeRemovedProbe'.
-	probe := (self classNamed: 'MCPRunningCodeRemovedProbe') new.
-	evaluator := MCPRunningCode new evaluator ] ensure: [ self removePackageNamed: 'MCPRunningCodeRemoved' ].
-	self assert: (evaluator value: [ probe one ]) equals: 1
+		| evaluator probe |
+		self compile: 'one' answering: '1' in: 'MCPRunningCodeRemovedProbe'.
+		probe := (self classNamed: 'MCPRunningCodeRemovedProbe') new.
+		evaluator := MCPRunningCode new evaluator.
+		self removePackageNamed: 'MCPRunningCodeRemoved'.
+		self assert: (evaluator value: [ probe one ]) equals: 1 ] ensure: [ self removePackageNamed: 'MCPRunningCodeRemoved' ]
 ]
