@@ -45,22 +45,21 @@ Class {
 
 { #category : 'private' }
 MCPClassesBuiltAgain >> add: anAddition of: aClassDefinition [
-	"The one that ends the building of a class needs no later change to explain it."
+	"The one that ends the building of a class needs no later change to explain it. It counts as well, as the change after it explains one: with one that the session made before, there is one too many."
 
 	| name |
 	name := anAddition behaviorAffectedName asString.
-	(classesBeingBuilt includes: name)
-		ifTrue: [
-				classesBeingBuilt remove: name.
-				additionsBuiltAgain add: anAddition ]
-		ifFalse: [ (additions at: name ifAbsentPut: [ OrderedCollection new ]) add: anAddition ].
+	(classesBeingBuilt includes: name) ifTrue: [
+			classesBeingBuilt remove: name.
+			additionsBuiltAgain add: anAddition ].
+	(additions at: name ifAbsentPut: [ OrderedCollection new ]) add: anAddition.
 	namesInDefinitions at: name put: (MCPLostClassChange classNamesIn: aClassDefinition).
 	lastDefinition := aClassDefinition
 ]
 
 { #category : 'accessing' }
 MCPClassesBuiltAgain >> additionsBuiltAgainFor: aChange [
-	"The additions given before that Pharo logged only as it built classes again to make aChange. Each is answered once."
+	"The additions given before that Pharo logged only as it built classes again to make aChange. The one that ends the building of a class is answered for itself, and may be answered again for the change after it."
 
 	additionsBuiltAgain := OrderedCollection new.
 	aChange accept: self.

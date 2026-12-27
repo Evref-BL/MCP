@@ -283,9 +283,7 @@ MCPToolLostChangesTest >> savedClassWithTrait [
 MCPToolLostChangesTest >> savedClassesBuiltTwice [
 	"Two classes the image had at its save, which use a trait with a class-side slot and have a subclass each, so that Pharo 13 builds them twice to change them."
 
-	| trait |
-	trait := self savedTraitWithSlots: #(  ).
-	self withoutEpiceaDuring: [ trait classSide addInstVarNamed: 'shared' ].
+	self savedTraitWithClassSlot.
 	{
 		(self savedClassName -> self subclassName).
 		(self otherSavedClassName -> self addedClassName) } do: [ :each |
@@ -330,6 +328,16 @@ MCPToolLostChangesTest >> savedTraitName [
 	"A trait the image had when it was saved."
 
 	^ 'MCPToolLostChangesTempTrait'
+]
+
+{ #category : 'private - classes' }
+MCPToolLostChangesTest >> savedTraitWithClassSlot [
+	"A trait the image had at its save, with a slot on its class side."
+
+	| trait |
+	trait := self savedTraitWithSlots: #(  ).
+	self withoutEpiceaDuring: [ trait classSide addInstVarNamed: 'shared' ].
+	^ trait
 ]
 
 { #category : 'private - classes' }
@@ -1018,6 +1026,28 @@ MCPToolLostChangesTest >> testRestoresAClassWhoseTraitALaterSessionChanged [
 ]
 
 { #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresANewClassBuiltAgainForItsTrait [
+	"Pharo 13 builds a class again as in no package when its trait has a class-side slot, and then logs it as added once more."
+
+	| data |
+	self savedTraitWithClassSlot.
+	self inSessionNamed: 'lost' do: [
+			(self classCreationNamed: self addedClassName superclassName: 'Object')
+				traits: { self savedTraitName };
+				buildClass.
+			self createLoggedClassNamed: self subclassName superclassName: self addedClassName slots: #(  ).
+			self addSlot: 'own' toClassNamed: self addedClassName ].
+	self removeFixtureClasses.
+	self savedTraitWithClassSlot.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assertCollection: (self classNamed: self addedClassName) slotNames hasSameElements: #( own ).
+	self assert: (self classNamed: self subclassName) superclass identicalTo: (self classNamed: self addedClassName)
+]
+
+{ #category : 'tests' }
 MCPToolLostChangesTest >> testRestoresANewClassChangedAsSoonAsItWasMade [
 	"Pharo 13 logs the class as added a second time before the change of its superclass. The image did not have it at the save."
 
@@ -1037,6 +1067,30 @@ MCPToolLostChangesTest >> testRestoresANewClassChangedAsSoonAsItWasMade [
 	self assert: class superclass identicalTo: Object.
 	self assert: class slotNames equals: #( own ).
 	self assertNothingIsLost
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresANewClassLoggedAgainAtTheEndOfItsBuilding [
+	"The addition that ends the building of a class on Pharo 13 leaves the one that a session made, though a change of the class follows it."
+
+	| data |
+	self inSessionNamed: 'lost' do: [
+			| class subclass definition |
+			class := self createLoggedClassNamed: self addedClassName.
+			subclass := self createLoggedClassNamed: self subclassName superclassName: self addedClassName slots: #(  ).
+			definition := class asEpiceaRingDefinition.
+			EpMonitor current addEvent: (EpClassAddition class: subclass asEpiceaRingDefinition).
+			self logInNoPackage: class from: definition.
+			EpMonitor current
+				addEvent: (EpClassAddition class: definition);
+				addEvent: (EpClassModification oldClass: definition newClass: definition) ].
+	self removeFixtureClasses.
+
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertEmpty: (data at: #notRestored).
+	self assertCollection: (self classNamed: self addedClassName) slotNames hasSameElements: #( rescued ).
+	self assert: (self classNamed: self subclassName) superclass identicalTo: (self classNamed: self addedClassName)
 ]
 
 { #category : 'tests' }
