@@ -3,7 +3,7 @@ A Git checkout registered as it is, by repository_attach or repository_create: t
 
 A Metacello load of a project whose name or URL matches a registered repository goes through that repository, whatever version the load names. Iceberg's Metacello adapter checks that version out in the checkout: the checkout leaves its branch, and Iceberg before Pharo 14 also discards uncommitted changes. When Git refuses the branch, because another worktree has it checked out, the current branch is moved to the version's commit instead, and its own commits are left to the reflog. My adapter, an MCPAttachedRepositoryMetacelloAdapter, reads the version from its commit and leaves the checkout alone.
 
-I read clones that Iceberg refuses. In a shallow clone, a commit has only the parents that the clone holds. A remote whose URL is a path, relative or on a Windows disk, is read as a file URL, and one that Iceberg cannot read at all is left out of my remotes.
+I read clones that Iceberg refuses. In a shallow clone, a commit has only the parents that the clone holds. A remote whose URL is a path, relative or on a Windows disk, is read as a file URL. One that Iceberg cannot read at all is left out of my remotes, and is an IceUndefinedRemote when asked for by its name.
 
 	(repository metacelloAdapter: 'v1.0.0') packageNamed: 'Zoo-Core'
 
@@ -79,6 +79,23 @@ MCPAttachedRepository >> remoteNamed: aName at: aString [
 				  name: aName;
 				  localRepository: self;
 				  yourself ]
+]
+
+{ #category : 'API - remotes' }
+MCPAttachedRepository >> remoteNamed: aName ifAbsent: aBlock [
+	"The remote as remotes answers it. One that Iceberg cannot read is not absent: it is a remote without branches, with the URL that git has. Metacello asks each registered repository for its origin when it loads a project from a Git host, so an error here would stop loads that have nothing to do with this repository."
+
+	^ [ super remoteNamed: aName ifAbsent: aBlock ]
+		  on: self unreadableURLErrors
+		  do: [
+				  | url |
+				  url := (self repositoryHandle allRemotes detect: [ :each | each remoteName = aName ]) url.
+				  (self remoteNamed: aName at: url) ifNil: [
+						  IceUndefinedRemote new
+							  name: aName;
+							  basicUrl: url;
+							  localRepository: self;
+							  yourself ] ]
 ]
 
 { #category : 'API - remotes' }
