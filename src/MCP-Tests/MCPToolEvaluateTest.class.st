@@ -1015,6 +1015,34 @@ MCPToolEvaluateTest >> testEvaluateStackAndMemoryStopsSayWhy [
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateStackTraceNamesABlockOfDoesNotUnderstand [
+	"A proxy answers what it does not understand with code of its own. Its block, which names self to have the receiver of its method on every Pharo, takes an argument that is no message, and its method can be sent with any other object: the failure is the one of the code, not one of naming the frame."
+
+	| fixture |
+	fixture := self
+		           createClassNamed: 'NotUnderstoodFixture'
+		           superclassName: 'Object'
+		           slots: #(  )
+		           classSlots: #(  ).
+	[
+		self
+			ensureMethodSource: 'doesNotUnderstand: aMessage
+	^ #( 1 ) collect: [ :each | { self. each / 0 } ]'
+			protocol: 'fixture'
+			on: fixture.
+		{
+			('NotUnderstoodFixture new foo' -> 'NotUnderstoodFixture>>doesNotUnderstand: #foo').
+			('NotUnderstoodFixture new doesNotUnderstand: 3' -> 'NotUnderstoodFixture>>doesNotUnderstand:') } do: [ :each |
+				| frameNames result |
+				result := self callToolNamed: 'evaluate' withArguments: { (#code -> each key) } asDictionary.
+				self assert: ((self summaryFrom: result) includesSubstring: 'ZeroDivide') description: (self summaryFrom: result).
+				frameNames := ((self errorFrom: result) at: #stackTrace) collect: [ :frame | frame lines first ].
+				self assertCollection: frameNames includesAll: {
+						'[ ] in NotUnderstoodFixture>>doesNotUnderstand:'.
+						each value } ] ] ensure: [ self removeClassNamed: 'NotUnderstoodFixture' ]
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateStackTraceNamesABlockWithoutItsSource [
 	"Before Pharo 14, the frame of a block prints its source and that of every block around it, so that a misspelled message in nested blocks answered the same code once for each frame."
 
