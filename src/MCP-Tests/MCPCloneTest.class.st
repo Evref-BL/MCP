@@ -21,9 +21,11 @@ MCPCloneTest >> assertAChangeLeavesOneFileIn: aLocation [
 
 { #category : 'helpers' }
 MCPCloneTest >> assertAttached: aResult [
+	"Metacello asks each registered repository whether it is a clone of a project that it loads."
 
 	self deny: (self resultIndicatesError: aResult) description: (self summaryFrom: aResult).
-	self assert: ((self dataFrom: aResult) at: #packages) asArray equals: #( 'MCPLineEnds-A' 'MCPLineEnds-B' )
+	self assert: ((self dataFrom: aResult) at: #packages) asArray equals: #( 'MCPLineEnds-A' 'MCPLineEnds-B' ).
+	self deny: (self cloneRepository isCloneOfUrl: 'https://github.com/pharo-project/pharo.git')
 ]
 
 { #category : 'helpers' }
@@ -79,6 +81,7 @@ MCPCloneTest >> testACloneOfAPathAttaches [
 			self withCloneOf: source pathString options: '' do: [ :location |
 					self assertAttached: (self attach: location).
 					self assert: (self remotePathOf: location) equals: source canonicalize pathString.
+					self assert: self cloneRepository origin url equals: self cloneRepository remotes first url.
 					self assertAChangeLeavesOneFileIn: location ] ]
 ]
 
@@ -94,13 +97,36 @@ MCPCloneTest >> testACloneOfARelativePathAttaches [
 
 { #category : 'tests' }
 MCPCloneTest >> testACloneOfAnUnknownURLAttachesWithoutThatRemote [
-	"Git reads an alias of ssh, which Iceberg does not."
+	"Git reads an alias of ssh, which Iceberg does not. The remote is no repository to fetch from, but its name is taken."
 
 	self withTwoCommitsDo: [ :source |
 			self withCloneOf: source pathString options: '' do: [ :location |
 					self git: 'remote set-url origin alias:owner/project.git' in: location.
 					self assertAttached: (self attach: location).
-					self assertEmpty: self cloneRepository remotes ] ]
+					self assertEmpty: self cloneRepository remotes.
+					self assert: self cloneRepository origin url equals: 'alias:owner/project.git'.
+					self assert: (self cloneRepository hasRemoteNamed: 'origin').
+					self deny: (self cloneRepository hasRemoteNamed: 'upstream') ] ]
+]
+
+{ #category : 'tests' }
+MCPCloneTest >> testACloneOfAnotherPharoAttaches [
+	"A class that the commit initializes can have another name in the image, which keeps the old one as an alias. Pharo 13 has its classes of the parser so. Git makes the commit, so that the image reads it first in the clone, and a second later than the one before: the package cache names a version by the second of its commit."
+
+	self withCheckoutDo: [ :repositoryName :source |
+			| class |
+			class := self classNamed: 'MCPLineEndsAlpha'.
+			class class compile: 'initialize' classified: 'initialization'.
+			self assertSilentExportOf: repositoryName.
+			(Delay forMilliseconds: 1100) wait.
+			self commitAllIn: source message: 'Initialize'.
+			self withCloneOf: source pathString options: '' do: [ :location |
+					[
+						class rename: 'MCPLineEndsRenamed'.
+						class environment at: #MCPLineEndsAlpha put: class.
+						self assertAttached: (self attach: location) ] ensure: [
+							class environment removeKey: #MCPLineEndsAlpha ifAbsent: [ ].
+							class rename: 'MCPLineEndsAlpha' ] ] ]
 ]
 
 { #category : 'tests' }
