@@ -107,10 +107,10 @@ MCPRepositoryWorkingCopyCommand >> deletedPathsFrom: before to: after [
 MCPRepositoryWorkingCopyCommand >> endsLinesWithCarriageReturns: bytes [
 	"Whether most of the lines end with a carriage return and a line feed."
 
-	| lineFeeds |
+	| carriageReturns |
 	(bytes includes: 13) ifFalse: [ ^ false ].
-	lineFeeds := bytes occurrencesOf: 10.
-	^ bytes size - (self withLineFeeds: bytes) size * 2 > lineFeeds
+	carriageReturns := bytes size - (self withLineFeeds: bytes) size.
+	^ carriageReturns * 2 > (bytes occurrencesOf: 10)
 ]
 
 { #category : 'files' }
