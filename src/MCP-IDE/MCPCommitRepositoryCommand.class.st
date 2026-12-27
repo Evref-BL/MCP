@@ -1,7 +1,9 @@
 "
 Commits a registered repository, for repository_commit. It writes the repository's packages as an export does, stages and commits every change git sees in the checkout, and adopts the new commit as the working copy's reference.
 
-After execute, it answers the commit, the branch HEAD is on, the first line of the commit's message, the registered packages and other files the commit holds, whether the repository registers no package, and the registered packages the image lacks.
+The commit also takes files the image did not write. When they hold a package the repository does not register yet, and the image has it otherwise, the commit is made but not adopted: the image then refers to an older commit than HEAD, and the next call that would undo those files refuses.
+
+After execute, it answers the commit, the branch HEAD is on, the first line of the commit's message, the registered packages and other files the commit holds, whether the repository registers no package, the registered packages the image lacks, and what to say of a commit it did not adopt.
 "
 Class {
 	#name : 'MCPCommitRepositoryCommand',
@@ -15,7 +17,8 @@ Class {
 		'packageNames',
 		'otherFiles',
 		'registersNoPackage',
-		'unloadedPackageNames'
+		'unloadedPackageNames',
+		'headWarnings'
 	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
@@ -26,6 +29,16 @@ Class {
 MCPCommitRepositoryCommand class >> repository: aRepository message: aString [
 
 	^ self new initializeRepository: aRepository message: aString
+]
+
+{ #category : 'private - committing' }
+MCPCommitRepositoryCommand >> adoptCommit [
+	"The packages the repository registers were just written, so only one the commit adds to them can hold what the image lacks."
+
+	headWarnings := (self loadedPackagesHeadAddsTo: repository)
+		                ifEmpty: [ #(  ) ]
+		                ifNotEmpty: [ (MCPTakeHeadCommand repository: repository) warnings ].
+	headWarnings ifEmpty: [ self adoptHeadCommit: (repository lookupCommit: commitId) for: repository ]
 ]
 
 { #category : 'accessing' }
@@ -143,6 +156,12 @@ MCPCommitRepositoryCommand >> headCommitIdIn: aRepository [
 	^ self trimmedGitOutputFor: #( 'rev-parse' 'HEAD' ) in: aRepository action: 'rev-parse'
 ]
 
+{ #category : 'accessing' }
+MCPCommitRepositoryCommand >> headWarnings [
+
+	^ headWarnings
+]
+
 { #category : 'initialization' }
 MCPCommitRepositoryCommand >> initializeRepository: aRepository message: aString [
 
@@ -168,7 +187,7 @@ MCPCommitRepositoryCommand >> readCommit [
 
 	| committedPaths |
 	commitId := self headCommitIdIn: repository.
-	self adoptHeadCommit: (repository lookupCommit: commitId) for: repository.
+	self adoptCommit.
 	branchName := self currentBranchNameIn: repository.
 	subject := (self headCommitDescriptionIn: repository) lines ifEmpty: [ '' ] ifNotEmpty: [ :lines | lines first ].
 	committedPaths := self committedPathsIn: repository.

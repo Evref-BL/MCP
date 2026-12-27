@@ -3,6 +3,8 @@ Makes HEAD the commit the image refers to, when git moved it there and the image
 
 A commit made with git after an export holds what the image exported, so the image goes on from there and there is nothing to say. A pull, or an image that restarted from an older save, leaves in the files definitions the image does not hold, and writing its packages would undo them. The two are told apart definition by definition. The image lacks one that the files hold otherwise than it does, and otherwise than it last knew them to: as it last exported them, or as the commit it refers to holds them. A definition that only the image changed is not lacked, since the files still hold what the image knew.
 
+Taking HEAD also registers the packages HEAD adds. One the image already has, in an older version for example, is compared too: the next export would write it.
+
 lackedNames answers those definitions and changes nothing.
 "
 Class {
@@ -75,9 +77,10 @@ MCPTakeHeadCommand >> lackedNames [
 
 { #category : 'private - comparing' }
 MCPTakeHeadCommand >> lackedNamesOf: anIcePackage in: aVersion [
-	"The version is what the files hold, nil when they hold nothing of the package."
+	"The version is what the files hold, nil when they hold nothing of the package. HEAD holds a package the repository does not register yet, so files that hold nothing of it were not found where HEAD keeps them, and it is named itself."
 
 	| held inFiles inImage known |
+	(aVersion isNil and: [ (self registers: anIcePackage) not ]) ifTrue: [ ^ { anIcePackage name asString } ].
 	inFiles := self definitionsOf: (aVersion ifNil: [ MCSnapshot empty ] ifNotNil: [ aVersion snapshot ]).
 	inImage := self definitionsOf: (MCPackage named: anIcePackage name) snapshot.
 	known := self definitionsOf: (self snapshotLastKnownOf: anIcePackage).
@@ -118,18 +121,25 @@ MCPTakeHeadCommand >> packagesHeadMayHaveChanged [
 { #category : 'private - comparing' }
 MCPTakeHeadCommand >> readLackedNames [
 
-	| packages |
+	| directory packages |
 	(self referenceCommitLagsHeadIn: repository) ifFalse: [ ^ #(  ) ].
-	packages := self packagesHeadMayHaveChanged.
+	packages := self packagesHeadMayHaveChanged asArray , (self loadedPackagesHeadAddsTo: repository).
 	packages ifEmpty: [ ^ #(  ) ].
-	^ self withoutLeavingFiletreeMarkerIn: (self repositorySourceDirectoryFor: repository) do: [
+	directory := self sourceDirectoryAtHeadOf: repository.
+	^ self withoutLeavingFiletreeMarkerIn: directory do: [
 			  | sourceRepository writerClass |
 			  writerClass := self sourceWriterClassFor: repository.
-			  sourceRepository := self sourceRepositoryFor: repository writer: writerClass.
+			  sourceRepository := self sourceRepositoryFor: repository writer: writerClass at: directory.
 			  self sortedStringsFrom: (packages flatCollect: [ :each |
 						   [ self lackedNamesOf: each in: (self versionIn: sourceRepository for: each writer: writerClass) ]
 							   on: Error
 							   do: [ { each name } ] ]) ]
+]
+
+{ #category : 'testing' }
+MCPTakeHeadCommand >> registers: anIcePackage [
+
+	^ (self sortedStringsFrom: repository workingCopy packageNames) includes: anIcePackage name asString
 ]
 
 { #category : 'private - errors' }

@@ -24,12 +24,30 @@ MCPRepositoryHeadTest >> assertHead: aResult lacks: names [
 ]
 
 { #category : 'helpers' }
+MCPRepositoryHeadTest >> assertReloadOf: aRepositoryName at: aLocation bringsProbeTo: aClassName [
+	"Reload loads what HEAD brings, so the next export has nothing to undo and nothing to write."
+
+	| result |
+	result := self callToolNamed: 'repository_reload' withArguments: { (#repository -> aRepositoryName) } asDictionary.
+	self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+	self assert: ((self classNamed: aClassName) includesSelector: #probe).
+	self assertSilentExportOf: aRepositoryName.
+	self assertEmpty: (self uncommittedPathsIn: aLocation)
+]
+
+{ #category : 'helpers' }
 MCPRepositoryHeadTest >> assertSilentExportOf: aRepositoryName [
 
 	| result |
 	result := self exportRepositoryNamed: aRepositoryName.
 	self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
 	self assertEmpty: (self warningsFrom: result)
+]
+
+{ #category : 'helpers' }
+MCPRepositoryHeadTest >> betaFileIn: aLocation [
+
+	^ aLocation / 'src' / 'MCPLineEnds-B' / 'MCPLineEndsBeta.class.st'
 ]
 
 { #category : 'helpers' }
@@ -41,18 +59,29 @@ MCPRepositoryHeadTest >> changeListWarningsOf: aRepositoryName [
 
 { #category : 'helpers' }
 MCPRepositoryHeadTest >> method: aSelector answering: aString in: aLocation [
-	"Give that method of MCPLineEndsAlpha another answer in its file, as an edit made elsewhere would."
 
-	| contents file start |
-	file := self alphaFileIn: aLocation.
-	contents := file contents.
+	self method: aSelector answering: aString ofFile: (self alphaFileIn: aLocation)
+]
+
+{ #category : 'helpers' }
+MCPRepositoryHeadTest >> method: aSelector answering: aString ofFile: aClassFile [
+	"Give that method of the class another answer in its file, as an edit made elsewhere would."
+
+	| contents start |
+	contents := aClassFile contents.
 	start := contents findString: (String streamContents: [ :stream | stream << '>> ' << aSelector << ' [' ]).
 	start := contents indexOf: $^ startingAt: start.
 	self
 		write: (String streamContents: [ :stream |
 					 stream << (contents first: start) << ' ' << aString
 					 << (contents allButFirst: (contents indexOf: Character lf startingAt: start) - 1) ])
-		to: file
+		to: aClassFile
+]
+
+{ #category : 'helpers' }
+MCPRepositoryHeadTest >> revertHeadIn: aLocation [
+
+	self git: '-c user.name=Tester -c user.email=tester@example.invalid revert --no-edit HEAD' in: aLocation
 ]
 
 { #category : 'tests' }
@@ -76,6 +105,51 @@ MCPRepositoryHeadTest >> testCommitAndDiscardTakeAHeadTheImageExported [
 			result := self callToolNamed: 'repository_change_discard' withArguments: { (#repository -> repositoryName) } asDictionary.
 			self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
 			self assert: (((self classNamed: 'MCPLineEndsAlpha') >> #one) sourceCode includesSubstring: '12') ]
+]
+
+{ #category : 'tests' }
+MCPRepositoryHeadTest >> testCommitOfAPackageTheImageLacksSaysSo [
+	"The files hold a package that no commit holds, and that the image has in an older version. The commit takes it as it is. The next export would undo it, so the commit says so, and the export refuses. What the image changes in its own package since stays its own."
+
+	self withCheckoutDo: [ :repositoryName :location |
+			| result |
+			self git: 'rm -r -q src/MCPLineEnds-B' in: location.
+			self commitAllIn: location message: 'Remove the second package'.
+			self adoptHeadOf: repositoryName.
+			self git: 'checkout HEAD~1 -- src/MCPLineEnds-B' in: location.
+			self method: 'one' answering: '100' ofFile: (self betaFileIn: location).
+			self compile: 'one' answering: '10' in: 'MCPLineEndsAlpha'.
+
+			result := self commitRepositoryNamed: repositoryName message: 'Bring the second package back'.
+			self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+			self assert: (self warningsFrom: result) size equals: 1.
+			self assert: ((self warningsFrom: result) first includesSubstring: 'MCPLineEndsBeta>>one').
+			self compile: 'one' answering: '11' in: 'MCPLineEndsAlpha'.
+			result := self exportRepositoryNamed: repositoryName.
+			self assertHead: result lacks: #( 'MCPLineEndsBeta>>one' ).
+			self deny: ((self summaryFrom: result) includesSubstring: 'MCPLineEndsAlpha').
+
+			self compile: 'one' answering: '100' in: 'MCPLineEndsBeta'.
+			self assertSilentExportOf: repositoryName.
+			self assert: (self uncommittedPathsIn: location) equals: #( 'src/MCPLineEnds-A/MCPLineEndsAlpha.class.st' ) ]
+]
+
+{ #category : 'tests' }
+MCPRepositoryHeadTest >> testCommitRefusesToUndoPackagesHeadAddsWithTheirDirectory [
+	"The commit the image refers to has no sources. HEAD brings the packages, and the .project file that names their directory."
+
+	self withCheckoutDo: [ :repositoryName :location |
+			self write: 'Nothing yet' to: location / 'README.md'.
+			self git: 'rm -r -q src .project' in: location.
+			self commitAllIn: location message: 'Keep no source'.
+			self removeRegisteredRepositoriesNamed: repositoryName.
+			self attachRepositoryNamed: repositoryName location: location pathString packages: #(  ).
+			self revertHeadIn: location.
+			self commitProbeOutsideTheImageTo: (self betaFileIn: location).
+
+			self assertHead: (self commitRepositoryNamed: repositoryName message: 'Never made') lacks: #( 'MCPLineEndsBeta>>probe' ).
+			self assertEmpty: (self uncommittedPathsIn: location).
+			self assertReloadOf: repositoryName at: location bringsProbeTo: 'MCPLineEndsBeta' ]
 ]
 
 { #category : 'tests' }
@@ -181,6 +255,25 @@ MCPRepositoryHeadTest >> testExportRefusesToRestoreWhatHeadRemoved [
 ]
 
 { #category : 'tests' }
+MCPRepositoryHeadTest >> testExportRefusesToUndoAPackageHeadAdds [
+	"HEAD brings a package that the image has in an older version and that the repository does not register yet. Taking HEAD would register it, and writing it would undo what HEAD brings."
+
+	self withCheckoutDo: [ :repositoryName :location |
+			self git: 'rm -r -q src/MCPLineEnds-B' in: location.
+			self commitAllIn: location message: 'Remove the second package'.
+			self adoptHeadOf: repositoryName.
+			self revertHeadIn: location.
+			self commitProbeOutsideTheImageTo: (self betaFileIn: location).
+
+			self assert: (self changeListWarningsOf: repositoryName) size equals: 1.
+			self assert: ((self changeListWarningsOf: repositoryName) first includesSubstring: 'MCPLineEndsBeta>>probe').
+			self assertHead: (self exportRepositoryNamed: repositoryName) lacks: #( 'MCPLineEndsBeta>>probe' ).
+			self assertHead: (self commitRepositoryNamed: repositoryName message: 'Never made') lacks: #( 'MCPLineEndsBeta>>probe' ).
+			self assertEmpty: (self uncommittedPathsIn: location).
+			self assertReloadOf: repositoryName at: location bringsProbeTo: 'MCPLineEndsBeta' ]
+]
+
+{ #category : 'tests' }
 MCPRepositoryHeadTest >> testExportRefusesToUndoARevert [
 	"HEAD holds again what the image knew first, and no longer what it exported since."
 
@@ -218,6 +311,21 @@ MCPRepositoryHeadTest >> testExportTakesAHeadWhoseChangesTheImageHolds [
 	^ 1'
 				classified: 'probing'.
 			self compile: 'two' answering: '20' in: 'MCPLineEndsBeta'.
+			self assertSilentExportOf: repositoryName.
+			self assert: (self uncommittedPathsIn: location) equals: #( 'src/MCPLineEnds-B/MCPLineEndsBeta.class.st' ) ]
+]
+
+{ #category : 'tests' }
+MCPRepositoryHeadTest >> testExportTakesAPackageHeadAddsThatTheImageHolds [
+
+	self withCheckoutDo: [ :repositoryName :location |
+			self git: 'rm -r -q src/MCPLineEnds-B' in: location.
+			self commitAllIn: location message: 'Remove the second package'.
+			self adoptHeadOf: repositoryName.
+			self revertHeadIn: location.
+			self assertSilentExportOf: repositoryName.
+			self assertEmpty: (self uncommittedPathsIn: location).
+			self compile: 'one' answering: '10' in: 'MCPLineEndsBeta'.
 			self assertSilentExportOf: repositoryName.
 			self assert: (self uncommittedPathsIn: location) equals: #( 'src/MCPLineEnds-B/MCPLineEndsBeta.class.st' ) ]
 ]

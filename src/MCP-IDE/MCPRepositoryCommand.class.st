@@ -215,13 +215,14 @@ MCPRepositoryCommand >> keepWhatTheFilesHoldOf: aRepository [
 MCPRepositoryCommand >> loadLoadedPackagesFromDiskIn: aRepository [
 	"Load the packages the image has from the checkout's files, and answer the definitions removed because the files do not define them."
 
-	| writerClass |
+	| directory writerClass |
+	directory := self sourceDirectoryAtHeadOf: aRepository.
 	writerClass := self sourceWriterClassFor: aRepository.
-	^ self withoutLeavingFiletreeMarkerIn: (self repositorySourceDirectoryFor: aRepository) do: [
-		  self
-			  loadLoadedPackagesFromSource: (self sourceRepositoryFor: aRepository writer: writerClass)
-			  in: aRepository
-			  writer: writerClass ]
+	^ self withoutLeavingFiletreeMarkerIn: directory do: [
+			  self
+				  loadLoadedPackagesFromSource: (self sourceRepositoryFor: aRepository writer: writerClass at: directory)
+				  in: aRepository
+				  writer: writerClass ]
 ]
 
 { #category : 'private - loading' }
@@ -230,7 +231,7 @@ MCPRepositoryCommand >> loadLoadedPackagesFromSource: sourceRepository in: aRepo
 
 	| missing removed versionsByName |
 	versionsByName := OrderedDictionary new.
-	aRepository workingCopy loadedPackages do: [ :package |
+	(self loadedPackagesAtHeadOf: aRepository) do: [ :package |
 		versionsByName at: package name put: (self versionIn: sourceRepository for: package writer: aWriterClass) ].
 	missing := versionsByName associations select: [ :each | each value isNil ] thenCollect: [ :each | each key ].
 	missing ifNotEmpty: [ self signalMissingSourceForPackageNames: missing asArray in: aRepository writer: aWriterClass ].
@@ -259,22 +260,36 @@ MCPRepositoryCommand >> loadVersionsReplacingImageChanges: versions [
 ]
 
 { #category : 'iceberg state' }
-MCPRepositoryCommand >> moveReferenceOf: aRepository to: headCommit [
-	"Iceberg reads the source directory and the packages of a repository from the commit it refers to alone. A source directory other than the one the commit's .project names was given to the repository, and stays. So do the packages added to it or removed from it since the commit it referred to; the others are those headCommit holds. In a merge Iceberg refers to several commits, and only it says what comes of them."
+MCPRepositoryCommand >> loadedPackagesAtHeadOf: aRepository [
+	"The packages the image has of those the repository registers, and of those it will register once it takes HEAD. What reads or loads the files as HEAD left them takes all of these: an older version of a package HEAD brings would otherwise be written over it."
 
-	| committedNames givenDirectory names previousCommit registeredNames workingCopy |
+	^ aRepository workingCopy loadedPackages asArray , (self loadedPackagesHeadAddsTo: aRepository)
+]
+
+{ #category : 'iceberg state' }
+MCPRepositoryCommand >> loadedPackagesHeadAddsTo: aRepository [
+	"The packages the image has that taking HEAD registers with the repository. None while the image refers to HEAD."
+
+	| registeredNames |
+	(self referenceCommitLagsHeadIn: aRepository) ifFalse: [ ^ #(  ) ].
+	registeredNames := self sortedStringsFrom: aRepository workingCopy packageNames.
+	^ ((self packageNamesOf: aRepository at: aRepository headCommit) asArray sort
+		   reject: [ :each | registeredNames includes: each ]
+		   thenCollect: [ :each | IcePackage named: each asSymbol workingCopy: aRepository workingCopy ]) select: [ :each |
+		  each isLoaded ]
+]
+
+{ #category : 'iceberg state' }
+MCPRepositoryCommand >> moveReferenceOf: aRepository to: headCommit [
+	"Iceberg reads the source directory and the packages of a repository from the commit it refers to alone. A source directory other than the one the commit's .project names was given to the repository, and stays. In a merge Iceberg refers to several commits, and only it says what comes of them."
+
+	| givenDirectory names workingCopy |
 	workingCopy := aRepository workingCopy.
-	previousCommit := workingCopy referenceCommit.
-	previousCommit isCollection ifTrue: [ ^ workingCopy referenceCommit: headCommit ].
-	registeredNames := self sortedStringsFrom: workingCopy packageNames.
-	committedNames := self packageNamesIn: previousCommit under: aRepository subdirectoryPath.
+	workingCopy referenceCommit isCollection ifTrue: [ ^ workingCopy referenceCommit: headCommit ].
+	names := self packageNamesOf: aRepository at: headCommit.
 	givenDirectory := (self readsTheSourceDirectoryOfItsCommit: aRepository) ifFalse: [ aRepository subdirectory ].
 	workingCopy referenceCommit: headCommit.
 	givenDirectory ifNotNil: [ :directory | self setSubdirectory: directory on: aRepository ].
-
-	names := (self packageNamesIn: headCommit under: aRepository subdirectoryPath) asSet.
-	names removeAllFoundIn: (committedNames reject: [ :each | registeredNames includes: each ]).
-	names addAll: (registeredNames reject: [ :each | committedNames includes: each ]).
 	self setPackageNames: names on: aRepository
 ]
 
@@ -342,6 +357,22 @@ MCPRepositoryCommand >> packageNamesIn: aCommit under: aSourceDirectoryPath [
 	^ directory children
 		  select: [ :each | aCommit writerClass isValidPackage: each ]
 		  thenCollect: [ :each | (aCommit writerClass packageNameFromDirectory: each) asString ]
+]
+
+{ #category : 'iceberg state' }
+MCPRepositoryCommand >> packageNamesOf: aRepository at: headCommit [
+	"The packages the repository registers once it refers to headCommit: those headCommit holds, with the packages added to the repository since the commit it refers to, and without those removed from it since."
+
+	| committedNames names registeredNames workingCopy |
+	workingCopy := aRepository workingCopy.
+	registeredNames := self sortedStringsFrom: workingCopy packageNames.
+	committedNames := workingCopy referenceCommit isCollection
+		                  ifTrue: [ #(  ) ]
+		                  ifFalse: [ self packageNamesIn: workingCopy referenceCommit under: aRepository subdirectoryPath ].
+	names := (self packageNamesIn: headCommit under: (self sourceDirectoryPathOf: aRepository at: headCommit)) asSet.
+	names removeAllFoundIn: (committedNames reject: [ :each | registeredNames includes: each ]).
+	names addAll: (registeredNames reject: [ :each | committedNames includes: each ]).
+	^ names
 ]
 
 { #category : 'private - source format' }
@@ -473,6 +504,23 @@ MCPRepositoryCommand >> sortedStringsFrom: aCollection [
 	^ (aCollection collect: [ :each | each asString ] as: Set) asArray sort
 ]
 
+{ #category : 'private - paths' }
+MCPRepositoryCommand >> sourceDirectoryAtHeadOf: aRepository [
+	"The source directory in the checkout as HEAD left it."
+
+	(self referenceCommitLagsHeadIn: aRepository) ifFalse: [ ^ self repositorySourceDirectoryFor: aRepository ].
+	^ aRepository location asFileReference resolve: (self sourceDirectoryPathOf: aRepository at: aRepository headCommit)
+]
+
+{ #category : 'private - paths' }
+MCPRepositoryCommand >> sourceDirectoryPathOf: aRepository at: headCommit [
+	"The source directory once the repository refers to headCommit, as a relative path: the one headCommit names, unless the repository was given another. An empty name is the root of the checkout."
+
+	(aRepository workingCopy referenceCommit isCollection or: [ (self readsTheSourceDirectoryOfItsCommit: aRepository) not ])
+		ifTrue: [ ^ aRepository subdirectoryPath ].
+	^ RelativePath withAll: (Path from: headCommit project sourceDirectory) segments
+]
+
 { #category : 'private - source format' }
 MCPRepositoryCommand >> sourceFormatOfPackagesIn: aRepository [
 	"The id of the format of the packages in the source directory, or nil when it holds none."
@@ -499,11 +547,17 @@ MCPRepositoryCommand >> sourceRepositoryClassForWriter: aWriterClass [
 { #category : 'private - source format' }
 MCPRepositoryCommand >> sourceRepositoryFor: aRepository writer: aWriterClass [
 
+	^ self sourceRepositoryFor: aRepository writer: aWriterClass at: (self repositorySourceDirectoryFor: aRepository)
+]
+
+{ #category : 'private - source format' }
+MCPRepositoryCommand >> sourceRepositoryFor: aRepository writer: aWriterClass at: aDirectory [
+
 	| readerClass |
 	readerClass := (self sourceRepositoryClassForWriter: aWriterClass) ifNil: [
 		               self signalUnsupportedSourceFormat: aWriterClass id for: aRepository ].
 	^ readerClass new
-		  directory: (self repositorySourceDirectoryFor: aRepository);
+		  directory: aDirectory;
 		  yourself
 ]
 

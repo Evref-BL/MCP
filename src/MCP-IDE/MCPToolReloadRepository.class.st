@@ -47,7 +47,7 @@ MCPToolReloadRepository >> mutateWith: request [
 				  | steps |
 				  repository := self repositoryFor: request.
 				  steps := MCPRepositoryCommand new.
-				  packageNames := steps sortedStringsFrom: (repository workingCopy loadedPackages collect: [ :each | each name ]).
+				  packageNames := steps sortedStringsFrom: ((steps loadedPackagesAtHeadOf: repository) collect: [ :each | each name ]).
 				  removedNames := steps namesOfDefinitions: (steps loadLoadedPackagesFromDiskIn: repository) ]
 		  successResult: [ :warnings |
 				  self

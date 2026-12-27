@@ -177,16 +177,17 @@ MCPRepositoryWorkingCopyCommand >> gitStatusLinesFor: aRepository [
 MCPRepositoryWorkingCopyCommand >> imageDifferingPackageNamesFor: aRepository [
 	"The packages whose contents in the image differ from the checkout's files. Iceberg marks what differs from the commit the image refers to, a mark staying over an edit undone, so the marked packages are the ones to compare; all of them are when git moved HEAD away from that commit, since the files then hold another. When the files cannot be read at all, the marks are all there is to answer with."
 
-	| candidates writerClass |
+	| candidates directory writerClass |
 	candidates := (self referenceCommitLagsHeadIn: aRepository)
-		              ifTrue: [ aRepository workingCopy loadedPackages ]
+		              ifTrue: [ self loadedPackagesAtHeadOf: aRepository ]
 		              ifFalse: [ aRepository modifiedPackages ].
 	candidates ifEmpty: [ ^ #(  ) ].
-	^ self withoutLeavingFiletreeMarkerIn: (self repositorySourceDirectoryFor: aRepository) do: [
+	directory := self sourceDirectoryAtHeadOf: aRepository.
+	^ self withoutLeavingFiletreeMarkerIn: directory do: [
 			  | sourceRepository |
 			  sourceRepository := [
 				                      writerClass := self sourceWriterClassFor: aRepository.
-				                      self sourceRepositoryFor: aRepository writer: writerClass ]
+				                      self sourceRepositoryFor: aRepository writer: writerClass at: directory ]
 				                      on: Error
 				                      do: [ ^ self imageModifiedPackageNamesFor: aRepository ].
 			  self sortedStringsFrom: (candidates
