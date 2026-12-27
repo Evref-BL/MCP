@@ -7,7 +7,8 @@ Class {
 	#name : 'MCPRepositoryCommand',
 	#superclass : 'MCPCommand',
 	#classVars : [
-		'CheckoutProperties'
+		'CheckoutProperties',
+		'ExportedSnapshots'
 	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
@@ -19,6 +20,13 @@ MCPRepositoryCommand class >> checkoutProperties [
 	"What each repository's properties were given from its checkout, by those properties. While they still say that, nothing else gave the repository a format, and the checkout can be read again."
 
 	^ CheckoutProperties ifNil: [ CheckoutProperties := WeakIdentityKeyDictionary new ]
+]
+
+{ #category : 'private - iceberg state' }
+MCPRepositoryCommand class >> exportedSnapshots [
+	"By repository, the id of the commit the image referred to at its last export, with what exportedSnapshotsOf: answers. An image saved keeps them with the commit it refers to."
+
+	^ ExportedSnapshots ifNil: [ ExportedSnapshots := WeakIdentityKeyDictionary new ]
 ]
 
 { #category : 'testing' }
@@ -38,12 +46,18 @@ MCPRepositoryCommand >> addPackageNamed: aPackageName to: aRepository [
 
 { #category : 'iceberg state' }
 MCPRepositoryCommand >> adoptHeadCommit: headCommit for: aRepository [
-	"Make headCommit the working copy's reference, and mark the loaded packages whose image differs from it, as Iceberg does: Iceberg commits and diffs only what it marks, so a mark clears only where the image holds what the commit holds."
+	"Make headCommit the working copy's reference, and mark the loaded packages whose image differs from it, as Iceberg does: Iceberg commits and diffs only what it marks, so a mark clears only where the image holds what the commit holds. What was exported of a package that stays marked may not be committed yet, and is kept."
 
-	| workingCopy |
+	| exported markedNames workingCopy |
 	workingCopy := aRepository workingCopy.
+	exported := self exportedSnapshotsOf: aRepository.
 	(self commit: workingCopy referenceCommit equals: headCommit) ifFalse: [ self moveReferenceOf: aRepository to: headCommit ].
-	workingCopy forceCalculateDirtyPackages
+	workingCopy forceCalculateDirtyPackages.
+	exported ifEmpty: [ ^ self ].
+	markedNames := aRepository modifiedPackages collect: [ :each | each name asString ].
+	self
+		keepExportedSnapshots: (exported associations select: [ :each | markedNames includes: each key ]) asDictionary
+		of: aRepository
 ]
 
 { #category : 'private - source format' }
@@ -156,6 +170,17 @@ MCPRepositoryCommand >> exportPropertiesFileFor: aRepository [
 		saying: aRepository properties contentsString
 ]
 
+{ #category : 'iceberg state' }
+MCPRepositoryCommand >> exportedSnapshotsOf: aRepository [
+	"What the image last exported of each package that differed from the commit it refers to, by package name: the files hold this rather than what the commit does. None once the image refers to another commit that adoptHeadCommit:for: did not give it."
+
+	| kept |
+	kept := self class exportedSnapshots at: aRepository ifAbsent: [ ^ Dictionary new ].
+	^ kept key = (self commitIdFrom: (self referenceCommitFor: aRepository))
+		  ifTrue: [ kept value ]
+		  ifFalse: [ Dictionary new ]
+]
+
 { #category : 'private - export' }
 MCPRepositoryCommand >> file: aFileReference says: contents [
 	"Whether the file parses to what contents says, in whatever layout. A file that does not parse says nothing."
@@ -166,38 +191,38 @@ MCPRepositoryCommand >> file: aFileReference says: contents [
 		  do: [ false ]
 ]
 
-{ #category : 'private - git' }
-MCPRepositoryCommand >> gitCommandStringFor: arguments in: aRepository outputFile: outputFile [
-	"A command line leaves the image, so a newline in an argument, a commit message's, is a line feed as git expects; a carriage return would leave the message on one line."
+{ #category : 'iceberg state' }
+MCPRepositoryCommand >> keepExportedSnapshots: snapshots of: aRepository [
 
-	^ String streamContents: [ :stream |
-			  stream
-				  nextPutAll: 'git -C ';
-				  nextPutAll: (self shellQuote: aRepository mcpLocationString).
-			  arguments do: [ :argument |
-					  stream
-						  space;
-						  nextPutAll: (self shellQuote: argument asString withUnixLineEndings) ].
-			  stream
-				  space;
-				  nextPut: $>;
-				  space;
-				  nextPutAll: (self shellQuote: outputFile pathString);
-				  space;
-				  nextPutAll: '2>&1' ]
+	self class exportedSnapshots at: aRepository put: (self commitIdFrom: (self referenceCommitFor: aRepository)) -> snapshots
+]
+
+{ #category : 'iceberg state' }
+MCPRepositoryCommand >> keepWhatTheFilesHoldOf: aRepository [
+	"The files now hold what the image does: they were written from it, or loaded into it. Keep the contents of the packages that differ from the commit the image refers to; before the first commit, that is all of them."
+
+	| snapshots workingCopy |
+	workingCopy := aRepository workingCopy.
+	snapshots := Dictionary new.
+	((MCPIcebergCommitInfo isNoCommit: workingCopy referenceCommit)
+		 ifTrue: [ workingCopy loadedPackages ]
+		 ifFalse: [ aRepository modifiedPackages ]) do: [ :each |
+		snapshots at: each name asString put: (MCPackage named: each name) snapshot ].
+	self keepExportedSnapshots: snapshots of: aRepository
 ]
 
 { #category : 'loading' }
 MCPRepositoryCommand >> loadLoadedPackagesFromDiskIn: aRepository [
 	"Load the packages the image has from the checkout's files, and answer the definitions removed because the files do not define them."
 
-	| writerClass |
+	| directory writerClass |
+	directory := self sourceDirectoryAtHeadOf: aRepository.
 	writerClass := self sourceWriterClassFor: aRepository.
-	^ self withoutLeavingFiletreeMarkerIn: (self repositorySourceDirectoryFor: aRepository) do: [
-		  self
-			  loadLoadedPackagesFromSource: (self sourceRepositoryFor: aRepository writer: writerClass)
-			  in: aRepository
-			  writer: writerClass ]
+	^ self withoutLeavingFiletreeMarkerIn: directory do: [
+			  self
+				  loadLoadedPackagesFromSource: (self sourceRepositoryFor: aRepository writer: writerClass at: directory)
+				  in: aRepository
+				  writer: writerClass ]
 ]
 
 { #category : 'private - loading' }
@@ -206,12 +231,14 @@ MCPRepositoryCommand >> loadLoadedPackagesFromSource: sourceRepository in: aRepo
 
 	| missing removed versionsByName |
 	versionsByName := OrderedDictionary new.
-	aRepository workingCopy loadedPackages do: [ :package |
+	(self loadedPackagesAtHeadOf: aRepository) do: [ :package |
 		versionsByName at: package name put: (self versionIn: sourceRepository for: package writer: aWriterClass) ].
 	missing := versionsByName associations select: [ :each | each value isNil ] thenCollect: [ :each | each key ].
 	missing ifNotEmpty: [ self signalMissingSourceForPackageNames: missing asArray in: aRepository writer: aWriterClass ].
 	removed := self loadVersionsReplacingImageChanges: versionsByName values asArray.
-	self adoptHeadCommit: aRepository headCommit for: aRepository.
+	self
+		adoptHeadCommit: aRepository headCommit for: aRepository;
+		keepWhatTheFilesHoldOf: aRepository.
 	^ removed
 ]
 
@@ -233,30 +260,53 @@ MCPRepositoryCommand >> loadVersionsReplacingImageChanges: versions [
 ]
 
 { #category : 'iceberg state' }
-MCPRepositoryCommand >> moveReferenceOf: aRepository to: headCommit [
-	"Iceberg reads the source directory and the packages of a repository from the commit it refers to alone. A source directory other than the one the commit's .project names was given to the repository, and stays. So do the packages added to it or removed from it since the commit it referred to; the others are those headCommit holds. In a merge Iceberg refers to several commits, and only it says what comes of them."
+MCPRepositoryCommand >> loadedPackagesAtHeadOf: aRepository [
+	"The packages the image has of those the repository registers, and of those it will register once it takes HEAD. What reads or loads the files as HEAD left them takes all of these: an older version of a package HEAD brings would otherwise be written over it."
 
-	| committedNames givenDirectory names previousCommit registeredNames workingCopy |
+	^ aRepository workingCopy loadedPackages asArray , (self loadedPackagesHeadAddsTo: aRepository)
+]
+
+{ #category : 'iceberg state' }
+MCPRepositoryCommand >> loadedPackagesHeadAddsTo: aRepository [
+	"The packages the image has that taking HEAD registers with the repository. None while the image refers to HEAD."
+
+	| registeredNames |
+	(self referenceCommitLagsHeadIn: aRepository) ifFalse: [ ^ #(  ) ].
+	registeredNames := self sortedStringsFrom: aRepository workingCopy packageNames.
+	^ ((self packageNamesOf: aRepository at: aRepository headCommit) asArray sort
+		   reject: [ :each | registeredNames includes: each ]
+		   thenCollect: [ :each | IcePackage named: each asSymbol repository: aRepository ]) select: [ :each | each isLoaded ]
+]
+
+{ #category : 'iceberg state' }
+MCPRepositoryCommand >> moveReferenceOf: aRepository to: headCommit [
+	"Iceberg reads the source directory and the packages of a repository from the commit it refers to alone. A source directory other than the one the commit's .project names was given to the repository, and stays. In a merge Iceberg refers to several commits, and only it says what comes of them."
+
+	| givenDirectory names workingCopy |
 	workingCopy := aRepository workingCopy.
-	previousCommit := workingCopy referenceCommit.
-	previousCommit isCollection ifTrue: [ ^ workingCopy referenceCommit: headCommit ].
-	registeredNames := self sortedStringsFrom: workingCopy packageNames.
-	committedNames := self packageNamesIn: previousCommit under: aRepository subdirectoryPath.
+	workingCopy referenceCommit isCollection ifTrue: [ ^ workingCopy referenceCommit: headCommit ].
+	names := self packageNamesOf: aRepository at: headCommit.
 	givenDirectory := (self readsTheSourceDirectoryOfItsCommit: aRepository) ifFalse: [ aRepository subdirectory ].
 	workingCopy referenceCommit: headCommit.
 	givenDirectory ifNotNil: [ :directory | self setSubdirectory: directory on: aRepository ].
-
-	names := (self packageNamesIn: headCommit under: aRepository subdirectoryPath) asSet.
-	names removeAllFoundIn: (committedNames reject: [ :each | registeredNames includes: each ]).
-	names addAll: (registeredNames reject: [ :each | committedNames includes: each ]).
 	self setPackageNames: names on: aRepository
 ]
 
-{ #category : 'private - git' }
-MCPRepositoryCommand >> normalizedSystemStatusFrom: anInteger [
+{ #category : 'packages' }
+MCPRepositoryCommand >> namesOfDefinitions: definitions [
+	"The classes, traits and methods, sorted: a method as Class>>selector, a class-side one as Class class>>selector. A method of a class named goes with it, unnamed."
 
-	(anInteger isInteger and: [ anInteger > 255 ]) ifTrue: [ ^ anInteger bitShift: -8 ].
-	^ anInteger
+	| classNames methodNames |
+	classNames := (definitions select: [ :each | each isKindOf: MCClassDefinition ] thenCollect: [ :each | each className asString ])
+		              asSet.
+	methodNames := definitions
+		               select: [ :each | each isMethodDefinition and: [ (classNames includes: each className asString) not ] ]
+		               thenCollect: [ :each |
+				               String streamContents: [ :stream |
+						               stream << each className.
+						               each classIsMeta ifTrue: [ stream << ' class' ].
+						               stream << '>>' << each selector ] ].
+	^ (classNames asArray , methodNames asArray) sort
 ]
 
 { #category : 'packages' }
@@ -308,6 +358,22 @@ MCPRepositoryCommand >> packageNamesIn: aCommit under: aSourceDirectoryPath [
 		  thenCollect: [ :each | (aCommit writerClass packageNameFromDirectory: each) asString ]
 ]
 
+{ #category : 'iceberg state' }
+MCPRepositoryCommand >> packageNamesOf: aRepository at: headCommit [
+	"The packages the repository registers once it refers to headCommit: those headCommit holds, with the packages added to the repository since the commit it refers to, and without those removed from it since."
+
+	| committedNames names registeredNames workingCopy |
+	workingCopy := aRepository workingCopy.
+	registeredNames := self sortedStringsFrom: workingCopy packageNames.
+	committedNames := workingCopy referenceCommit isCollection
+		                  ifTrue: [ #(  ) ]
+		                  ifFalse: [ self packageNamesIn: workingCopy referenceCommit under: aRepository subdirectoryPath ].
+	names := (self packageNamesIn: headCommit under: (self sourceDirectoryPathOf: aRepository at: headCommit)) asSet.
+	names removeAllFoundIn: (committedNames reject: [ :each | registeredNames includes: each ]).
+	names addAll: (registeredNames reject: [ :each | committedNames includes: each ]).
+	^ names
+]
+
 { #category : 'private - source format' }
 MCPRepositoryCommand >> readsTheSourceDirectoryOfItsCommit: aRepository [
 	"Compared by the segments of their paths: ./src and src/ are the directory src, and . is the root, as an empty name is."
@@ -332,60 +398,12 @@ MCPRepositoryCommand >> referenceCommitLagsHeadIn: aRepository [
 	^ (self commit: (self referenceCommitFor: aRepository) equals: headCommit) not
 ]
 
-{ #category : 'iceberg state' }
-MCPRepositoryCommand >> referenceLagOf: aRepository [
-	"Says that the image refers to a commit HEAD no longer is, or to none, when the first commit was made with git, and what makes them one again, depending on which holds the other's changes."
-
-	| headId referenceId |
-	referenceId := MCPIcebergCommitInfo idStringFrom: (self referenceCommitFor: aRepository).
-	headId := MCPIcebergCommitInfo idStringFrom: aRepository headCommit.
-	^ String streamContents: [ :stream |
-			  stream << 'The image refers to '.
-			  referenceId
-				  ifEmpty: [ stream << 'no commit' ]
-				  ifNotEmpty: [ stream << 'commit ' << (referenceId first: (7 min: referenceId size)) ].
-			  stream << ' of repository ' << aRepository name << ', but HEAD is ' << (headId first: (7 min: headId size))
-			  <<
-			  ': git moved the checkout outside the image. When the image already holds what HEAD holds, as after committing its export with git, repository_head_adopt makes HEAD the commit it refers to; when HEAD brought changes the image lacks, as after a pull, repository_reload loads them.' ]
-]
-
-{ #category : 'iceberg state' }
-MCPRepositoryCommand >> referenceLagWarningsFor: aRepository [
-	"A warning that the image refers to a commit HEAD no longer is, or none."
-
-	^ (self referenceCommitLagsHeadIn: aRepository)
-		  ifTrue: [ { (self referenceLagOf: aRepository) } ]
-		  ifFalse: [ #(  ) ]
-]
-
-{ #category : 'iceberg state' }
-MCPRepositoryCommand >> refuseReferenceBehindHeadOf: aRepository because: aReason [
-	"Refuse what would act on the commit the image refers to as if it were HEAD, when git moved HEAD away from it."
-
-	(self referenceCommitLagsHeadIn: aRepository) ifFalse: [ ^ self ].
-	MCPCommandError
-		signalErrorCode: #RepositoryReferenceBehindHead
-		message: (String streamContents: [ :stream | stream << aReason << ' ' << (self referenceLagOf: aRepository) ])
-		details: {
-				(#repository -> aRepository name).
-				(#referenceCommit -> (MCPIcebergCommitInfo idStringFrom: (self referenceCommitFor: aRepository))).
-				(#headCommit -> (MCPIcebergCommitInfo idStringFrom: aRepository headCommit)) } asDictionary
-]
-
 { #category : 'packages' }
 MCPRepositoryCommand >> removePackageNamed: aPackageName from: aRepository [
 	"Drop the package from the repository, leaving it loaded in the image, and answer whether the repository registered it."
 
 	(aRepository workingCopy packageNamed: aPackageName ifAbsent: [ ^ false ]) remove.
 	^ true
-]
-
-{ #category : 'private - git' }
-MCPRepositoryCommand >> repositoryHasGitWorkTree: aRepository [
-
-	| result |
-	result := self runGitArguments: #( 'rev-parse' '--is-inside-work-tree' ) in: aRepository.
-	^ (result at: #status) = 0 and: [ (result at: #output) trimBoth = 'true' ]
 ]
 
 { #category : 'private - export' }
@@ -401,19 +419,13 @@ MCPRepositoryCommand >> repositorySourceDirectoryFor: aRepository [
 
 { #category : 'private - git' }
 MCPRepositoryCommand >> runGitArguments: arguments in: aRepository [
+	"Run git in the checkout, and answer the status it exits with and what it wrote. Only a status of zero makes that an answer of git: a caller never takes the output of a failure as one."
 
-	| command output outputFile status |
-	outputFile := FileLocator temp asFileReference
-	              / (String streamContents: [ :stream | stream << 'mcp-git-command-' << UUID new asString << '.log' ]).
-	command := self gitCommandStringFor: arguments in: aRepository outputFile: outputFile.
-	status := self normalizedSystemStatusFrom: (LibC uniqueInstance system: command).
-	output := outputFile exists
-		          ifTrue: [ outputFile contents ]
-		          ifFalse: [ '' ].
-	outputFile exists ifTrue: [ outputFile delete ].
-	^ {
-		  (#status -> status).
-		  (#output -> output) } asDictionary
+	| shell |
+	shell := MCPShell current.
+	^ shell resultOf: (String streamContents: [ :stream |
+				   stream << 'git -C ' << (shell quote: aRepository mcpLocationString).
+				   arguments do: [ :argument | stream << ' ' << (shell quote: argument asString) ] ])
 ]
 
 { #category : 'private - git' }
@@ -442,26 +454,6 @@ MCPRepositoryCommand >> setSubdirectory: aString on: aRepository [
 	aRepository project isUnborn ifFalse: [ ^ aRepository subdirectory: aString ].
 	aRepository workingCopy basicSetProject: (IceBasicProject onRepository: aRepository withSourceDirectory: aString).
 	aRepository workingCopy refreshRepositoryProperties
-]
-
-{ #category : 'private - git' }
-MCPRepositoryCommand >> shellQuote: aString [
-
-	| quote |
-	quote := Character value: 39.
-	^ String streamContents: [ :stream |
-			  stream nextPut: quote.
-			  aString do: [ :each |
-					  each = quote
-						  ifTrue: [
-								  stream
-									  nextPut: quote;
-									  nextPut: $";
-									  nextPut: quote;
-									  nextPut: $";
-									  nextPut: quote ]
-						  ifFalse: [ stream nextPut: each ] ].
-			  stream nextPut: quote ]
 ]
 
 { #category : 'private - git' }
@@ -511,6 +503,23 @@ MCPRepositoryCommand >> sortedStringsFrom: aCollection [
 	^ (aCollection collect: [ :each | each asString ] as: Set) asArray sort
 ]
 
+{ #category : 'private - paths' }
+MCPRepositoryCommand >> sourceDirectoryAtHeadOf: aRepository [
+	"The source directory in the checkout as HEAD left it."
+
+	(self referenceCommitLagsHeadIn: aRepository) ifFalse: [ ^ self repositorySourceDirectoryFor: aRepository ].
+	^ aRepository location asFileReference resolve: (self sourceDirectoryPathOf: aRepository at: aRepository headCommit)
+]
+
+{ #category : 'private - paths' }
+MCPRepositoryCommand >> sourceDirectoryPathOf: aRepository at: headCommit [
+	"The source directory once the repository refers to headCommit, as a relative path: the one headCommit names, unless the repository was given another. An empty name is the root of the checkout."
+
+	(aRepository workingCopy referenceCommit isCollection or: [ (self readsTheSourceDirectoryOfItsCommit: aRepository) not ])
+		ifTrue: [ ^ aRepository subdirectoryPath ].
+	^ RelativePath withAll: (Path from: headCommit project sourceDirectory) segments
+]
+
 { #category : 'private - source format' }
 MCPRepositoryCommand >> sourceFormatOfPackagesIn: aRepository [
 	"The id of the format of the packages in the source directory, or nil when it holds none."
@@ -537,11 +546,17 @@ MCPRepositoryCommand >> sourceRepositoryClassForWriter: aWriterClass [
 { #category : 'private - source format' }
 MCPRepositoryCommand >> sourceRepositoryFor: aRepository writer: aWriterClass [
 
+	^ self sourceRepositoryFor: aRepository writer: aWriterClass at: (self repositorySourceDirectoryFor: aRepository)
+]
+
+{ #category : 'private - source format' }
+MCPRepositoryCommand >> sourceRepositoryFor: aRepository writer: aWriterClass at: aDirectory [
+
 	| readerClass |
 	readerClass := (self sourceRepositoryClassForWriter: aWriterClass) ifNil: [
 		               self signalUnsupportedSourceFormat: aWriterClass id for: aRepository ].
 	^ readerClass new
-		  directory: (self repositorySourceDirectoryFor: aRepository);
+		  directory: aDirectory;
 		  yourself
 ]
 

@@ -22,14 +22,16 @@ calling anything unsaved or at risk.
   ordinary git commits, so it answers even when the image does not.
 - `repository_search` with `isModified` names the repositories and packages
   Iceberg marks as changed since the commit the image refers to; its commits
-  and diffs read only those. Exporting leaves the marks as they are;
-  committing, adopting HEAD and reloading recompute them against HEAD. A mark
+  and diffs read only those. Committing, adopting HEAD, reloading, and the
+  first export after a commit made with git recompute the marks against HEAD;
+  other exports leave them as they are. A mark
   says where to look, not that something differs: an edit that was undone, or
   a test that compiled and removed a method, leaves one too.
 - `repository_change_list` compares a repository's marked packages with its
   files, every package once git moved HEAD outside the image, and names those
   that really differ, and the files git sees changed.
-  Anything not committed is in one of them.
+  Anything not committed is in one of them. It warns when HEAD changed
+  something the image lacks.
 - To know whether one change is committed, compare `method_get` with the
   class's file at `HEAD` (`git show HEAD:<path>`).
 
@@ -44,18 +46,22 @@ commits or exports, so the checkout stays clean while the image holds changes.
 2. Read the image-side diff with `repository_change_list` before writing
    anything.
 3. `repository_export` writes the repository's packages from the image, in
-   the checkout's format, and names the files that changed and anything
-   else left uncommitted, which it counts instead before the branch's first
-   commit. It stages and commits nothing. It writes only the
-   packages the repository registers. Add a package you created to the
+   the checkout's format and with the line ends each file has. It names the
+   files that changed and anything else left uncommitted, which it counts
+   instead before the branch's first commit. It stages and commits nothing.
+   It writes only the packages the repository registers. Add a package you created to the
    repository with `repository_update addPackages`, then declare it in the
    baseline.
 4. Read what it wrote with `git diff`. Export writes what the image holds,
    which includes anything loaded into it that you did not put there.
-5. Commit with `repository_commit`, or with git and then
-   `repository_head_adopt`, which makes the new commit the one the image
-   refers to. Until it does, `repository_commit` and
-   `repository_change_discard` refuse, and the change list and export warn.
+5. Commit with `repository_commit` or with git. After a commit of its export
+   made with git, the image continues from that commit by itself. When HEAD
+   changed something the image lacks, as after a pull or in an image started
+   again from an older save, `repository_export`, `repository_commit` and
+   `repository_change_discard` refuse and name it. `repository_reload` loads
+   the files and drops what only the image holds. To keep both, compile what
+   the image lacks from the files. To keep only the image's version, call
+   `repository_head_adopt`.
 
 ## Into The Image
 

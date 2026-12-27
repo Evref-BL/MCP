@@ -40,18 +40,23 @@ MCPToolExportRepository >> failureSummaryPrefixFor: request [
 
 { #category : 'private - export' }
 MCPToolExportRepository >> filesExportChangedIn: aRepository since: before directories: directoriesBefore with: steps [
-	"Read the files again. What differs from before is what export wrote or deleted, and the packages they belong to are those it wrote; what git sees besides is left uncommitted. Before the first commit of the branch, git sees every other file of the checkout, so they are counted rather than named."
+	"Read the files again. What differs from before is what export wrote or deleted, and the packages they belong to are those it wrote; what git sees besides is left uncommitted. Before the first commit of the branch, git sees every other file of the checkout, so they are counted rather than named. When git fails, the files are written all the same, and a warning says that the rest is unknown."
 
-	| after alsoUncommitted deleted newDirectories written |
+	| after alsoUncommitted deleted gitWarnings newDirectories uncommitted written |
 	newDirectories := (steps existingLoadedPackageDirectoryPathsFor: aRepository) reject: [ :each | directoriesBefore includes: each ].
 	after := steps snapshotFilesFor: aRepository.
 	written := steps writtenPathsFrom: before to: after newDirectories: newDirectories.
 	deleted := steps deletedPathsFrom: before to: after.
-	alsoUncommitted := steps alsoUncommittedFrom: (steps uncommittedPathsIn: aRepository) written: written deleted: deleted.
+	gitWarnings := #(  ).
+	uncommitted := steps gitPathsFrom: [ steps uncommittedPathsIn: aRepository ] ifFailed: [ :warning |
+			               gitWarnings := { warning }.
+			               #(  ) ].
+	alsoUncommitted := steps alsoUncommittedFrom: uncommitted written: written deleted: deleted.
 	^ {
 		  (#packages -> (steps packageNamesForPaths: written , deleted in: aRepository)).
 		  (#written -> written).
 		  (#deleted -> deleted).
+		  (#warnings -> gitWarnings).
 		  ((alsoUncommitted isNotEmpty and: [ MCPIcebergCommitInfo isNoCommit: aRepository headCommit ])
 			   ifTrue: [ #alsoUncommittedCount -> alsoUncommitted size ]
 			   ifFalse: [ #alsoUncommitted -> alsoUncommitted ]) } asDictionary
@@ -71,9 +76,9 @@ MCPToolExportRepository >> keysStatedInSummary [
 
 { #category : 'private - execution' }
 MCPToolExportRepository >> mutateWith: request [
-	"Write the packages the image holds and .project to the checkout, put back the files the writer only reordered, and name what was written, staging and committing nothing. Iceberg's marks stay as they are: they compare the image with the commit it refers to, and export changes neither. When git moved HEAD away from that commit, say so: what export wrote may undo in the files what HEAD changed."
+	"Write the packages the image holds and .project to the checkout, put back what the writer only rewrote, and name what was written, staging and committing nothing. When git moved HEAD, the image takes it first, which refuses before anything is written when the files hold changes the image lacks. Iceberg's marks stay as they are: they compare the image with the commit it refers to."
 
-	| files lagWarnings repository unloadedPackageNames |
+	| files repository unloadedPackageNames |
 	^ self
 		  executeOperationFor: request
 		  work: [
@@ -81,12 +86,12 @@ MCPToolExportRepository >> mutateWith: request [
 				  repository := self repositoryFor: request.
 				  steps := MCPRepositoryWorkingCopyCommand new.
 				  self refuseExportWithNothingToWriteFor: repository.
-				  lagWarnings := steps referenceLagWarningsFor: repository.
+				  (MCPTakeHeadCommand repository: repository) execute.
 				  directoriesBefore := steps existingLoadedPackageDirectoryPathsFor: repository.
 				  before := steps snapshotFilesFor: repository.
 				  steps exportLoadedPackagesFrom: repository.
 				  unloadedPackageNames := steps unloadedPackageNamesOf: repository.
-				  steps restoreOrderOnlyTonelChurnFor: repository fromSnapshot: before.
+				  steps restoreWhatExportOnlyRewroteFor: repository fromSnapshot: before.
 				  files := self
 					           filesExportChangedIn: repository
 					           since: before
@@ -96,7 +101,7 @@ MCPToolExportRepository >> mutateWith: request [
 				  self
 					  successResultText: (self summaryForExportOf: repository files: files)
 					  data: (self dataForFiles: files)
-					  warnings: warnings , lagWarnings , (self warningsForUnloadedPackages: unloadedPackageNames of: repository) ]
+					  warnings: warnings , (files at: #warnings) , (self warningsForUnloadedPackages: unloadedPackageNames of: repository) ]
 ]
 
 { #category : 'private - export' }
