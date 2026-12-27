@@ -49,6 +49,14 @@ MCPToolRepositoryOperationTest >> assertALoadOfVersionOneLeavesProject: aProject
 	self deny: ((self classNamed: baselineName) includesSelector: #inTheImageOnly)
 ]
 
+{ #category : 'private - line endings' }
+MCPToolRepositoryOperationTest >> assertLinesOf: aFileReference endWith: aLineEnding [
+
+	| contents |
+	contents := aFileReference contents.
+	self assert: contents equals: (contents withLineEndings: aLineEnding)
+]
+
 { #category : 'tests' }
 MCPToolRepositoryOperationTest >> attachReadmeOnlyCheckoutNamed: aRepositoryName location: aLocation [
 	"A checkout whose one commit holds a README, as a forge makes a repository, attached before anything says where its sources are."
@@ -231,6 +239,14 @@ MCPToolRepositoryOperationTest >> git: arguments in: aLocation [
 MCPToolRepositoryOperationTest >> isRegistered: aRepositoryName [
 
 	^ IceRepository repositories anySatisfy: [ :each | each name asString = aRepositoryName ]
+]
+
+{ #category : 'private - line endings' }
+MCPToolRepositoryOperationTest >> lineEndingsDo: aBlock [
+
+	{
+		String lf.
+		String crlf } do: aBlock
 ]
 
 { #category : 'private' }
@@ -2450,6 +2466,43 @@ MCPToolRepositoryOperationTest >> testExportDoesNotNameAMarkedButUnchangedPackag
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportEndsTheLinesOfAFirstExportWithLineFeeds [
+	"No file says how lines end there, so they end as they do in most repositories, which git takes under any of its settings."
+
+	| location repositoryName |
+	repositoryName := 'MCP Export First Line Ends Test'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestFirstLineEnds'.
+	self withExportPackageNamed: 'MCPLineEnds-A' className: 'MCPLineEndsAlpha' do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self
+						createRepositoryNamed: repositoryName
+						location: location
+						subdirectory: 'src'
+						packages: #( 'MCPLineEnds-A' ).
+					self exportRepositoryNamed: repositoryName.
+					(self filePathsIn: location) do: [ :each | self assertLinesOf: (location resolveString: each) endWith: String lf ] ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportEndsTheLinesOfANewFileAsItsNeighboursDo [
+	"A new class takes the line ends of its package, and a new package those of the other packages."
+
+	self lineEndingsDo: [ :lineEnding |
+			self withCommittedCheckoutEndingLinesWith: lineEnding do: [ :repositoryName :location |
+					self withExportPackageNamed: 'MCPLineEnds-C' className: 'MCPLineEndsGamma' do: [
+							[
+								self createClassNamed: 'MCPLineEndsDelta' inPackageNamed: 'MCPLineEnds-A'.
+								self updateRepositoryNamed: repositoryName subdirectory: 'src' addPackages: #( 'MCPLineEnds-C' ).
+								self exportRepositoryNamed: repositoryName.
+								self
+									assert: (self uncommittedPathsIn: location)
+									equals: #( 'src/MCPLineEnds-A/MCPLineEndsDelta.class.st' 'src/MCPLineEnds-C/MCPLineEndsGamma.class.st'
+										   'src/MCPLineEnds-C/package.st' ).
+								(self uncommittedPathsIn: location) do: [ :each | self assertLinesOf: (location resolveString: each) endWith: lineEnding ] ]
+								ensure: [ self removeClassNamed: 'MCPLineEndsDelta' ] ] ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testExportHonoursTheTonelVersionTheCheckoutPins [
 
 	| className location packageName repository repositoryName sourceFile |
@@ -2745,6 +2798,19 @@ MCPToolRepositoryOperationTest >> testExportNamesTheFilesItWrote [
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportOfAnUnchangedImageChangesNoFile [
+	"Whatever ends the lines of the files, and whatever the system the image runs on writes by itself."
+
+	self lineEndingsDo: [ :lineEnding |
+			self withCommittedCheckoutEndingLinesWith: lineEnding do: [ :repositoryName :location |
+					| result |
+					result := self exportRepositoryNamed: repositoryName.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					self assertEmpty: (self uncommittedPathsIn: location).
+					self assertEmpty: (self dataFrom: result) ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testExportOfAnUnchangedRepositoryWritesNothing [
 	"Writing what the files already hold changes no byte, so the second export names nothing it wrote. The branch has no commit yet, so what the first wrote is left uncommitted with every other file, and the answer counts them."
 
@@ -2772,6 +2838,23 @@ MCPToolRepositoryOperationTest >> testExportOfAnUnchangedRepositoryWritesNothing
 										 uncommittedCount }).
 					self assertCollection: data keys hasSameElements: #( alsoUncommittedCount ).
 					self assert: (data at: #alsoUncommittedCount) equals: uncommittedCount ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportOfOneMethodChangesOnlyItsLines [
+
+	| path |
+	path := 'src/MCPLineEnds-A/MCPLineEndsAlpha.class.st'.
+	self lineEndingsDo: [ :lineEnding |
+			self withCommittedCheckoutEndingLinesWith: lineEnding do: [ :repositoryName :location |
+					self compile: 'one' answering: '10' in: 'MCPLineEndsAlpha'.
+					self exportRepositoryNamed: repositoryName.
+					self assert: (self uncommittedPathsIn: location) equals: { path }.
+					self assert: (self git: 'diff --numstat' in: location) equals: (String tab join: {
+								 '1'.
+								 '1'.
+								 path }).
+					self assert: (self changeListPathsOf: repositoryName) equals: { path } ] ]
 ]
 
 { #category : 'tests' }
@@ -3216,6 +3299,27 @@ MCPToolRepositoryOperationTest >> testGitCommandFailureSignalsStructuredCommandE
 	self assert: error messageText equals: 'fatal: no upstream'.
 	self assert: (error details at: #exitStatus) equals: 128.
 	self assert: (error details at: #output) equals: 'fatal: no upstream'
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testLineEndingsOfAFileThatMixesThem [
+	"A file takes the line ends most of its lines have. Bytes the writer mixes come from a source, and stay."
+
+	| command crlf lf mixed |
+	command := MCPRepositoryWorkingCopyCommand new.
+	lf := (String lf join: #( 'a' 'b' 'c' 'd' )) utf8Encoded.
+	crlf := (String crlf join: #( 'a' 'b' 'c' 'd' )) utf8Encoded.
+	mixed := (String streamContents: [ :stream | stream << 'a' << String crlf << 'b' << String crlf << 'c' << String lf << 'd' ])
+		         utf8Encoded.
+	self assert: (command bytes: lf endingLinesLike: { mixed }) equals: crlf.
+	self
+		assert: (command bytes: crlf endingLinesLike: {
+					 crlf.
+					 lf.
+					 lf })
+		equals: lf.
+	self assert: (command bytes: crlf endingLinesLike: #(  )) equals: lf.
+	self assert: (command bytes: mixed endingLinesLike: { lf }) equals: mixed
 ]
 
 { #category : 'tests' }

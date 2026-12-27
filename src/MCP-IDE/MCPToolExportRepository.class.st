@@ -91,7 +91,7 @@ MCPToolExportRepository >> mutateWith: request [
 				  before := steps snapshotFilesFor: repository.
 				  steps exportLoadedPackagesFrom: repository.
 				  unloadedPackageNames := steps unloadedPackageNamesOf: repository.
-				  steps restoreOrderOnlyTonelChurnFor: repository fromSnapshot: before.
+				  steps restoreWhatExportOnlyRewroteFor: repository fromSnapshot: before.
 				  files := self
 					           filesExportChangedIn: repository
 					           since: before

@@ -71,6 +71,19 @@ MCPRepositoryWorkingCopyCommand >> bytes: beforeBytes differOnlyInMethodOrderFro
 	^ self tonelMethodOrderEquivalent: before to: after
 ]
 
+{ #category : 'private - line endings' }
+MCPRepositoryWorkingCopyCommand >> bytes: written endingLinesLike: files [
+	"Written with carriage returns before its line feeds when most of the files have them, and without when not. Bytes that mix the two are left as they are: the writer took some of them from a source."
+
+	| withCarriageReturns withLineFeeds |
+	withLineFeeds := self withLineFeeds: written.
+	withCarriageReturns := self withCarriageReturns: withLineFeeds.
+	(written = withLineFeeds or: [ written = withCarriageReturns ]) ifFalse: [ ^ written ].
+	^ (files count: [ :each | self endsLinesWithCarriageReturns: each ]) * 2 > files size
+		  ifTrue: [ withCarriageReturns ]
+		  ifFalse: [ withLineFeeds ]
+]
+
 { #category : 'private - files' }
 MCPRepositoryWorkingCopyCommand >> bytesOf: aFileReference [
 
@@ -88,6 +101,16 @@ MCPRepositoryWorkingCopyCommand >> changedPackageNamesForRepository: aRepository
 MCPRepositoryWorkingCopyCommand >> deletedPathsFrom: before to: after [
 
 	^ self sortedStringsFrom: (before keys reject: [ :each | after includesKey: each ])
+]
+
+{ #category : 'private - line endings' }
+MCPRepositoryWorkingCopyCommand >> endsLinesWithCarriageReturns: bytes [
+	"Whether most of the lines end with a carriage return and a line feed."
+
+	| lineFeeds |
+	(bytes includes: 13) ifFalse: [ ^ false ].
+	lineFeeds := bytes occurrencesOf: 10.
+	^ bytes size - (self withLineFeeds: bytes) size * 2 > lineFeeds
 ]
 
 { #category : 'files' }
@@ -212,6 +235,17 @@ MCPRepositoryWorkingCopyCommand >> modifiedPathsFromGitStatusIn: aRepository [
 			   thenSelect: [ :path | path isNotEmpty ])
 ]
 
+{ #category : 'private - line endings' }
+MCPRepositoryWorkingCopyCommand >> neighboursOf: aPath in: aSnapshot [
+	"The files of aPath's directory, or every file when it has none."
+
+	| directory neighbours |
+	directory := aPath copyUpToLast: $/.
+	neighbours := OrderedCollection new.
+	aSnapshot keysAndValuesDo: [ :path :bytes | (path copyUpToLast: $/) = directory ifTrue: [ neighbours add: bytes ] ].
+	^ neighbours ifEmpty: [ aSnapshot values ]
+]
+
 { #category : 'private - diff' }
 MCPRepositoryWorkingCopyCommand >> package: anIcePackage differsIn: sourceRepository writer: aWriterClass [
 	"Answer whether the image holds anIcePackage otherwise than the checkout's files do. A package the files lack differs, and so does one that cannot be read or compared: nothing showed it equal."
@@ -326,9 +360,26 @@ MCPRepositoryWorkingCopyCommand >> remainingAfterDiscardMessageFor: aRepository 
 			  markedPackageNames ifNotEmpty: [ stream << ' Iceberg still marks ' << (', ' join: markedPackageNames) << ' as modified.' ] ]
 ]
 
+{ #category : 'line endings' }
+MCPRepositoryWorkingCopyCommand >> restoreLineEndingsFor: aRepository fromSnapshot: before [
+	"The writers end each line as the system does, not as the checkout does. Give each file the writer changed the line ends it had, or its bytes when nothing else changed. A new file ends its lines as most files of its directory do, or else as most of those export may write, and with line feeds when there is none. What git is configured to do does not count: it compares a file after its own conversion, so the line ends the files already have are always right."
+
+	| location |
+	location := aRepository location asFileReference.
+	(self snapshotFilesFor: aRepository) keysAndValuesDo: [ :path :written |
+			| held kept |
+			held := before at: path ifAbsent: [ nil ].
+			written = held ifFalse: [
+					kept := held ifNil: [ self bytes: written endingLinesLike: (self neighboursOf: path in: before) ] ifNotNil: [
+							        (self withLineFeeds: written) = (self withLineFeeds: held)
+								        ifTrue: [ held ]
+								        ifFalse: [ self bytes: written endingLinesLike: { held } ] ].
+					kept = written ifFalse: [ self write: kept to: (location resolveString: path) ] ] ]
+]
+
 { #category : 'tonel order' }
 MCPRepositoryWorkingCopyCommand >> restoreOrderOnlyTonelChurnFor: aRepository fromSnapshot: aSnapshot [
-	"Write back whole, from the snapshot, each Tonel class or extension file the writer changed only by putting its methods in another order, and answer their paths from the checkout root. The file is deleted first: a write stream on an existing file would keep whatever a shorter contents leaves past its end."
+	"Write back whole, from the snapshot, each Tonel class or extension file the writer changed only by putting its methods in another order, and answer their paths from the checkout root."
 
 	| location restored |
 	restored := OrderedCollection new.
@@ -338,10 +389,18 @@ MCPRepositoryWorkingCopyCommand >> restoreOrderOnlyTonelChurnFor: aRepository fr
 			file := location resolveString: path.
 			((self isTonelMethodOrderFile: file) and: [
 				 file isFile and: [ self bytes: beforeBytes differOnlyInMethodOrderFrom: (self bytesOf: file) ] ]) ifTrue: [
-					file ensureDelete.
-					file binaryWriteStreamDo: [ :stream | stream nextPutAll: beforeBytes ].
+					self write: beforeBytes to: file.
 					restored add: path ] ].
 	^ self sortedStringsFrom: restored
+]
+
+{ #category : 'files' }
+MCPRepositoryWorkingCopyCommand >> restoreWhatExportOnlyRewroteFor: aRepository fromSnapshot: aSnapshot [
+	"Put back what the writers changed though the image did not: how lines end, then the order of methods."
+
+	self
+		restoreLineEndingsFor: aRepository fromSnapshot: aSnapshot;
+		restoreOrderOnlyTonelChurnFor: aRepository fromSnapshot: aSnapshot
 ]
 
 { #category : 'files' }
@@ -454,6 +513,34 @@ MCPRepositoryWorkingCopyCommand >> untrackedPathsFromGitStatusIn: aRepository [
 	^ self sortedStringsFrom: ((self gitStatusLinesFor: aRepository)
 			   select: [ :line | line beginsWith: '?? ' ]
 			   thenCollect: [ :line | self pathFromGitStatusLine: line ])
+]
+
+{ #category : 'private - line endings' }
+MCPRepositoryWorkingCopyCommand >> withCarriageReturns: bytes [
+	"The bytes, which hold none before a line feed, with one before each."
+
+	^ ByteArray new: bytes size + (bytes occurrencesOf: 10) streamContents: [ :stream |
+			  bytes do: [ :byte |
+					  byte = 10 ifTrue: [ stream nextPut: 13 ].
+					  stream nextPut: byte ] ]
+]
+
+{ #category : 'private - line endings' }
+MCPRepositoryWorkingCopyCommand >> withLineFeeds: bytes [
+	"The bytes without the carriage returns that stand before a line feed."
+
+	(bytes includes: 13) ifFalse: [ ^ bytes ].
+	^ ByteArray new: bytes size streamContents: [ :stream |
+			  bytes withIndexDo: [ :byte :index |
+				  (byte = 13 and: [ index < bytes size and: [ (bytes at: index + 1) = 10 ] ]) ifFalse: [ stream nextPut: byte ] ] ]
+]
+
+{ #category : 'private - files' }
+MCPRepositoryWorkingCopyCommand >> write: bytes to: aFileReference [
+	"The file is deleted first: a write stream on an existing file would keep whatever a shorter contents leaves past its end."
+
+	aFileReference ensureDelete.
+	aFileReference binaryWriteStreamDo: [ :stream | stream nextPutAll: bytes ]
 ]
 
 { #category : 'files' }

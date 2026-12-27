@@ -259,12 +259,12 @@ MCPCommitRepositoryCommand >> withMessageFileDo: aBlock [
 
 { #category : 'private - committing' }
 MCPCommitRepositoryCommand >> writePackages [
-	"Write the packages the image holds as an export does, keeping the files the writer only reordered as they were."
+	"Write the packages the image holds as an export does, keeping as they were the files the writer changed though the image did not."
 
 	| snapshot |
 	snapshot := self snapshotFilesFor: repository.
 	registersNoPackage := repository workingCopy packages isEmpty.
 	self exportLoadedPackagesFrom: repository.
 	unloadedPackageNames := self unloadedPackageNamesOf: repository.
-	self restoreOrderOnlyTonelChurnFor: repository fromSnapshot: snapshot
+	self restoreWhatExportOnlyRewroteFor: repository fromSnapshot: snapshot
 ]
