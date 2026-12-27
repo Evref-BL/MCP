@@ -595,20 +595,18 @@ MCPToolEvaluateTest >> testEvaluateNamesAFailureSignalledWithoutAText [
 
 { #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateNamesAFrameOnOneLineByItsClassAndMethod [
-	"Every Pharo names a frame so; before 14, Pharo printed a block's frame with the block's source, over as many lines as it has."
+	"Every Pharo names a frame so; before 14, Pharo printed a block's frame with the block's source, over as many lines as it has. The block names self, because one that needs nothing of its method may have nil as its receiver."
 
-	| tool |
-	tool := MCPToolEvaluate new.
-	self assert: (tool frameNameFor: thisContext) equals: 'MCPToolEvaluateTest>>testEvaluateNamesAFrameOnOneLineByItsClassAndMethod'.
+	self assert: thisContext mcpFrameName equals: 'MCPToolEvaluateTest>>testEvaluateNamesAFrameOnOneLineByItsClassAndMethod'.
+	[
+	self assert: thisContext mcpFrameName equals: '[ ] in MCPToolEvaluateTest>>testEvaluateNamesAFrameOnOneLineByItsClassAndMethod' ]
+		value.
 	self
-		assert: [ tool frameNameFor: thisContext ] value
-		equals: '[ ] in MCPToolEvaluateTest>>testEvaluateNamesAFrameOnOneLineByItsClassAndMethod'.
-	self
-		assert: (tool frameNameFor: (Context
-					  sender: nil
-					  receiver: 3
-					  method: Object >> #printString
-					  arguments: #(  )))
+		assert: (Context
+				 sender: nil
+				 receiver: 3
+				 method: Object >> #printString
+				 arguments: #(  )) mcpFrameName
 		equals: 'SmallInteger(Object)>>printString'
 ]
 
@@ -664,7 +662,7 @@ MCPToolEvaluateTest >> testEvaluateNotStartedTextTellsAnEvaluationFromAnotherPro
 		   'Fork long work at Processor userBackgroundPriority, below evaluations.' ).
 	lines := (self notStartedTextHeldBy: { evaluation }) lines.
 	self assert: lines size equals: 4.
-	self assert: (lines at: 3) equals: 'an earlier evaluation, in ' , (MCPToolEvaluate new frameNameFor: evaluation suspendedContext).
+	self assert: (lines at: 3) equals: 'an earlier evaluation, in ' , evaluation suspendedContext mcpFrameName.
 	self assert: lines last equals: 'An earlier call stops at its own time limit; call again after it.'.
 	lines := (self notStartedTextHeldBy: { testRun }) lines.
 	self assert: lines size equals: 4.
@@ -1014,6 +1012,19 @@ MCPToolEvaluateTest >> testEvaluateStackAndMemoryStopsSayWhy [
 	self
 		assert: (tool memoryStoppedMessageFor: 16 * 1024 * 1024)
 		equals: 'Evaluation stopped: the image''s memory grew by more than 16 MB while it ran.'
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateStackTraceNamesABlockWithoutItsSource [
+	"Before Pharo 14, the frame of a block prints its source and that of every block around it, so that a misspelled message in nested blocks answered the same code once for each frame."
+
+	| frameNames result |
+	result := self
+		          callToolNamed: 'evaluate'
+		          withArguments: { (#code -> '#( 1 ) do: [ :outer | #( 2 ) do: [ :inner | inner frobnicate ] ]') } asDictionary.
+	frameNames := ((self errorFrom: result) at: #stackTrace) collect: [ :each | each lines first ].
+	self assertCollection: frameNames includesAll: #( 'SmallInteger(Object)>>doesNotUnderstand: #frobnicate' ).
+	self assert: (frameNames occurrencesOf: '[ ] in UndefinedObject>>DoIt') equals: 2
 ]
 
 { #category : 'tests' }

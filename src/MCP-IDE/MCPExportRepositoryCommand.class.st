@@ -1,12 +1,12 @@
 "
 Writes a registered repository's packages to its checkout, for repository_export and repository_commit, and answers what that changed.
 
-takeHead refuses, before anything is written, when an export would undo what the files hold. write then writes every package the image has, and puts back what the writers changed though the image did not. After it, writtenPaths and deletedPaths say what changed.
+execute runs both steps. takeHead refuses, before anything is written, when an export would undo what the files hold. write then writes every package the image has, and puts back what the writers changed though the image did not. After it, writtenPaths and deletedPaths say what changed.
 
 repository: answers an instance of my subclass for a checkout that holds the commit its packages in the image were built from, as a checkout of Pharo does.
 
 	export := MCPExportRepositoryCommand repository: aRepository.
-	export takeHead; write.
+	export execute.
 	export writtenPaths
 "
 Class {
@@ -41,6 +41,15 @@ MCPExportRepositoryCommand >> differingPackageNames [
 	"The packages an export would change."
 
 	^ self imageDifferingPackageNamesFor: repository
+]
+
+{ #category : 'executing' }
+MCPExportRepositoryCommand >> execute [
+	"The two steps, for a caller that has nothing to check between them."
+
+	self
+		takeHead;
+		write
 ]
 
 { #category : 'private' }

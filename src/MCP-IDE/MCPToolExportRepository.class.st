@@ -85,9 +85,7 @@ MCPToolExportRepository >> mutateWith: request [
 				  repository := self repositoryFor: request.
 				  self refuseExportWithNothingToWriteFor: repository.
 				  export := MCPExportRepositoryCommand repository: repository.
-				  export
-					  takeHead;
-					  write.
+				  export execute.
 				  unloadedPackageNames := export unloadedPackageNames.
 				  files := self filesChangedBy: export in: repository ]
 		  successResult: [ :warnings |
