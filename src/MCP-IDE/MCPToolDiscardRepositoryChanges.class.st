@@ -36,7 +36,9 @@ MCPToolDiscardRepositoryChanges >> mutateWith: request [
 				  discardedPaths := steps modifiedPathsFromGitStatusIn: repository.
 				  discardedPackageNames := steps changedPackageNamesForRepository: repository modifiedPaths: discardedPaths.
 				  (discardedPackageNames isNotEmpty or: [ discardedPaths isNotEmpty ]) ifTrue: [ repository discardChanges ].
-				  steps assertRepositoryCleanAfterDiscard: repository ]
+				  steps
+					  assertRepositoryCleanAfterDiscard: repository;
+					  takeAsBase: repository headCommit of: repository ]
 		  successResult: [ :warnings |
 				  self
 					  successResultText: (String streamContents: [ :stream |

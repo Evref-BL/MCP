@@ -49,11 +49,13 @@ MCPCommitRepositoryCommand >> branchName [
 
 { #category : 'private - committing' }
 MCPCommitRepositoryCommand >> commitChanges [
-	"Stage every change git sees in the checkout and commit it with the message."
+	"Stage every change git sees in the checkout and commit it with the message. In a sparse checkout, git stages what the export wrote outside its directories only when asked to."
 
 	(self modifiedPathsFromGitStatusIn: repository) ifEmpty: [ self signalNothingToCommitIn: repository ].
 	self
-		runGitArguments: #( 'add' '--all' )
+		runGitArguments: ((self isSparse: repository)
+				 ifTrue: [ #( 'add' '--all' '--sparse' ) ]
+				 ifFalse: [ #( 'add' '--all' ) ])
 		in: repository
 		ifFailed: [ :gitResult | self signalGitCommandFailed: gitResult action: 'add' ].
 	self withMessageFileDo: [ :messageFile |
@@ -94,9 +96,11 @@ MCPCommitRepositoryCommand >> currentBranchNameIn: aRepository [
 { #category : 'executing' }
 MCPCommitRepositoryCommand >> execute [
 
-	(MCPTakeHeadCommand repository: repository) execute.
+	| export |
+	export := MCPExportRepositoryCommand repository: repository.
+	export takeHead.
 	(self repositoryHasChangesToCommit: repository) ifFalse: [ self signalNothingToCommitIn: repository ].
-	self writePackages.
+	self writePackagesWith: export.
 	self commitChanges.
 	self readCommit
 ]
@@ -274,13 +278,10 @@ MCPCommitRepositoryCommand >> withMessageFileDo: aBlock [
 ]
 
 { #category : 'private - committing' }
-MCPCommitRepositoryCommand >> writePackages [
+MCPCommitRepositoryCommand >> writePackagesWith: export [
 	"Write the packages the image holds as an export does, keeping as they were the files the writer changed though the image did not."
 
-	| snapshot |
-	snapshot := self snapshotFilesFor: repository.
 	registersNoPackage := repository workingCopy packages isEmpty.
-	self exportLoadedPackagesFrom: repository.
-	unloadedPackageNames := self unloadedPackageNamesOf: repository.
-	self restoreWhatExportOnlyRewroteFor: repository fromSnapshot: snapshot
+	export write.
+	unloadedPackageNames := export unloadedPackageNames
 ]
