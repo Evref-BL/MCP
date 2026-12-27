@@ -24,16 +24,8 @@ MCPClassesBuiltAgainTest >> additionOf: aClass [
 { #category : 'private - changes' }
 MCPClassesBuiltAgainTest >> additionsBuiltAgainIn: someChanges [
 
-	^ self additionsBuiltAgainIn: someChanges savedNames: #(  )
-]
-
-{ #category : 'private - changes' }
-MCPClassesBuiltAgainTest >> additionsBuiltAgainIn: someChanges savedNames: someClassNames [
-
 	| classesBuiltAgain |
-	classesBuiltAgain := MCPClassesBuiltAgain new
-		                     savedNameBlock: [ :name | someClassNames includes: name ];
-		                     yourself.
+	classesBuiltAgain := MCPClassesBuiltAgain new.
 	^ someChanges flatCollect: [ :each | classesBuiltAgain additionsBuiltAgainFor: each ]
 ]
 
@@ -103,19 +95,9 @@ MCPClassesBuiltAgainTest >> testAClassThatTookTheNameOfARemovedOneIsNew [
 	changes := {
 		           (EpClassRemoval class: low).
 		           (self additionOf: low) } , self changesOfTrait.
-	self assertCollection: (self additionsBuiltAgainIn: changes savedNames: { low name asString }) hasSameElements: {
+	self assertCollection: (self additionsBuiltAgainIn: changes) hasSameElements: {
 			(changes at: 4).
 			(changes at: 6) }
-]
-
-{ #category : 'tests' }
-MCPClassesBuiltAgainTest >> testAClassThereAtTheSaveIsNotNewWhenPharoBuiltItOnceMore [
-
-	| changes |
-	changes := { (self additionOf: low) } , self changesOfTrait.
-	self
-		assertCollection: (self additionsBuiltAgainIn: changes savedNames: { low name asString })
-		hasSameElements: changes allButLast
 ]
 
 { #category : 'tests' }

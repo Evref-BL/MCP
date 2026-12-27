@@ -53,6 +53,24 @@ MCPToolLostChangesTest >> assertNoticeAboutSavedClass [
 ]
 
 { #category : 'private - asserting' }
+MCPToolLostChangesTest >> assertRestoresANewClassBuiltAgainOnceWithComment: aString [
+
+	| changes data |
+	self loseANewClassBuiltAgainOnceWithComment: aString.
+
+	changes := ((self dataFrom: self list) at: #changes) collect: [ :each | each at: #element ].
+	data := self dataFrom: (self restore: #(  )).
+
+	self assertCollection: changes asSet hasSameElements: {
+			self savedTraitName.
+			self addedClassName }.
+	self assertEmpty: (data at: #notRestored).
+	self assert: (self classNamed: self addedClassName) superclass identicalTo: (self classNamed: self savedClassName).
+	aString ifNotNil: [ self assert: (self classNamed: self addedClassName) comment equals: aString ].
+	self assertNothingIsLost
+]
+
+{ #category : 'private - asserting' }
 MCPToolLostChangesTest >> assertTheOtherHasTheNameOfTheRemovedClassAfter: aBlock [
 	"aBlock is what a second lost session did, once a first one had the other saved class take the name of the first one, which it removed."
 
@@ -184,6 +202,29 @@ MCPToolLostChangesTest >> loseAMethod [
 ]
 
 { #category : 'private - history' }
+MCPToolLostChangesTest >> loseANewClassBuiltAgainOnceWithComment: aString [
+	"A lost session made a class below another one, both of a trait that it changed after that. Pharo 13 may log the class as added again once only, though two ways lead from it to the trait."
+
+	self savedClassWithTraitOfAClassSlot.
+	self inSessionNamed: 'lost' do: [
+			| class trait definition |
+			class := (self classCreationNamed: self addedClassName superclassName: self savedClassName)
+				         traits: { self savedTraitName };
+				         buildClass.
+			aString ifNotNil: [ class comment: aString ].
+			trait := self classNamed: self savedTraitName.
+			definition := trait asEpiceaRingDefinition.
+			self withoutEpiceaDuring: [ trait classSide addInstVarNamed: 'own' ].
+			EpMonitor current
+				addEvent: (EpClassAddition class: class asEpiceaRingDefinition);
+				addEvent: (EpClassAddition class: class superclass asEpiceaRingDefinition);
+				addEvent: (EpTraitAddition trait: trait asEpiceaRingDefinition);
+				addEvent: (EpTraitModification oldTrait: definition newTrait: trait asEpiceaRingDefinition) ].
+	self removeFixtureClasses.
+	self savedClassWithTraitOfAClassSlot
+]
+
+{ #category : 'private - history' }
 MCPToolLostChangesTest >> methodDefinitionOf: aSelector returning: anInteger [
 	"A method of the saved class as Epicea records it, without compiling it."
 
@@ -277,6 +318,14 @@ MCPToolLostChangesTest >> savedClassWithTrait [
 
 	self savedTraitWithSlots: #( shared ).
 	^ self createClassNamed: self otherSavedClassName superclassName: 'Object' traits: { self savedTraitName }
+]
+
+{ #category : 'private - classes' }
+MCPToolLostChangesTest >> savedClassWithTraitOfAClassSlot [
+	"A class the image had at its save, which uses a trait with a slot on its class side."
+
+	self savedTraitWithClassSlot.
+	^ self createClassNamed: self savedClassName superclassName: 'Object' traits: { self savedTraitName }
 ]
 
 { #category : 'private - classes' }
@@ -539,6 +588,19 @@ MCPToolLostChangesTest >> testCountsWhatTheImageAlreadyHolds [
 ]
 
 { #category : 'tests' }
+MCPToolLostChangesTest >> testDoesNotListAClassThatTheSessionInProgressBuiltAgain [
+	"With no change after it to explain it, the addition reads as if the session in progress had made the class. A lost session only built the class again, and the image has it as it was."
+
+	| addition class |
+	class := self savedClass.
+	addition := EpClassAddition class: class asEpiceaRingDefinition.
+	self inSessionNamed: 'lost' do: [ EpMonitor current addEvent: addition ].
+	EpMonitor current addEvent: addition.
+
+	self assertNothingIsLost
+]
+
+{ #category : 'tests' }
 MCPToolLostChangesTest >> testDoesNotRenameAClassTheImageMadeSince [
 	"The session in progress removed the class that a lost session had renamed, and made another one of its name."
 
@@ -574,6 +636,25 @@ MCPToolLostChangesTest >> testKeepsAClassToRemoveWhileItHasSubclasses [
 				  stream << self savedClassName << ': The image has subclasses of it: ' << self subclassName << '.' ])).
 	self assert: subclass superclass identicalTo: class.
 	self assert: (self classNamed: self savedClassName) identicalTo: class
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testLeavesOutAClassOfALoadThatPharoBuiltAgain [
+	"The files of the load hold the class, also when Pharo 13 builds it again later."
+
+	| addition load loadClass lostLog |
+	loadClass := self class environment at: #EpMonticelloVersionsLoad ifAbsent: [ ^ self skip: 'This Pharo does not log loads.' ].
+	addition := EpClassAddition class: self savedClass asEpiceaRingDefinition.
+	self removeFixtureClasses.
+	lostLog := self logNamed: 'lost' startingAt: savePoint.
+	"Sent by name: the class is not in every Pharo."
+	load := lostLog addEntryWith: (loadClass perform: #versionNames: with: #( 'MCP-Tests-Generated-1' )) tags: [ :tags |  ].
+	lostLog
+		addEntryWith: addition tags: [ :tags | tags at: EpLog triggererReferenceKey put: (lostLog referenceTo: load) ];
+		addEntryWith: addition tags: [ :tags |  ].
+	lostLog store flush.
+
+	self assertNothingIsLost
 ]
 
 { #category : 'tests' }
@@ -1094,6 +1175,12 @@ MCPToolLostChangesTest >> testRestoresANewClassLoggedAgainAtTheEndOfItsBuilding 
 ]
 
 { #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresANewClassThatPharoBuiltAgainOnce [
+
+	self assertRestoresANewClassBuiltAgainOnceWithComment: nil
+]
+
+{ #category : 'tests' }
 MCPToolLostChangesTest >> testRestoresANewClassUnderTheNameOfOneThatALaterSessionStillKnew [
 	"In both sessions the other saved class takes the name of the removed one, and a new class that of the other."
 
@@ -1119,6 +1206,12 @@ MCPToolLostChangesTest >> testRestoresANewClassUnderTheNameOfOneThatALaterSessio
 	self assertCollection: other localSelectors hasSameElements: #( value other taken ).
 	self assertCollection: (self classNamed: self otherSavedClassName) localSelectors hasSameElements: #( fresh ).
 	self assert: ((self summaryFrom: self list) beginsWith: 'Nothing is lost')
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testRestoresANewClassWithACommentThatPharoBuiltAgainOnce [
+
+	self assertRestoresANewClassBuiltAgainOnceWithComment: 'About the class'
 ]
 
 { #category : 'tests' }

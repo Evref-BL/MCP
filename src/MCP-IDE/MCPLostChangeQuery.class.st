@@ -264,6 +264,18 @@ MCPLostChangeQuery >> packageNameOf: aChange [
 ]
 
 { #category : 'private - reading' }
+MCPLostChangeQuery >> read: anEntry amongLoads: someLoadReferences classes: aSessionClasses [
+	"Visit a code change. Those that a load made are left out: the files it loaded hold them, and a Pharo that does not log loads would never list them. So are the additions of classes that Pharo only built again: what was made of those classes before stands."
+
+	| isBuiltAgain isOfALoad |
+	position := position + 1.
+	isOfALoad := self isLoad: anEntry orMadeByOneOf: someLoadReferences.
+	anEntry content isCodeChange ifFalse: [ ^ self ].
+	isBuiltAgain := aSessionClasses hadClassAddedBy: anEntry content.
+	(isOfALoad or: [ isBuiltAgain ]) ifFalse: [ anEntry content accept: self ]
+]
+
+{ #category : 'private - reading' }
 MCPLostChangeQuery >> readChanges [
 
 	self readSavedSession.
@@ -273,41 +285,22 @@ MCPLostChangeQuery >> readChanges [
 ]
 
 { #category : 'private - reading' }
-MCPLostChangeQuery >> readChangesOf: aFile after: aCount into: changesByPosition [
-	"Add the code changes, each under the position of its entry. Those that a load made are left out: the files it loaded hold them, and a Pharo that does not log loads would never list them. So are the additions of classes that Pharo only built again: what was made of those classes before stands."
-
-	| builtAgain classesBuiltAgain loads |
-	loads := Set new.
-	builtAgain := IdentitySet new.
-	classesBuiltAgain := MCPClassesBuiltAgain new
-		                     savedNameBlock: [ :name | renamedClasses hadAtSave: name ];
-		                     yourself.
-	[
-		self entriesOf: (EpLog fromFile: aFile) store after: aCount do: [ :entry |
-				files addIfNotPresent: aFile.
-				position := position + 1.
-				((self isLoad: entry orMadeByOneOf: loads) or: [ entry content isCodeChange not ]) ifFalse: [
-						builtAgain addAll: (classesBuiltAgain additionsBuiltAgainFor: entry content).
-						changesByPosition add: position -> entry content ] ] ] ensure: [
-		changesByPosition removeAllSuchThat: [ :each | builtAgain includes: each value ] ]
-]
-
-{ #category : 'private - reading' }
 MCPLostChangeQuery >> readEntriesOf: aFile after: aCount [
 	"Visit the changes in the entries of aFile past its first aCount, oldest first. A file a crash cut short, or one naming a class this image lacks, is read up to the entry that cannot be, and a warning says so."
 
-	| changesByPosition last start |
-	start := position.
-	changesByPosition := OrderedCollection new.
+	| count loads sessionClasses |
+	count := aCount.
+	loads := Set new.
+	sessionClasses := MCPLostSessionClasses renamedClasses: renamedClasses.
 	renamedClasses startSession.
 	renamingsInSession removeAll.
-	self warningWithCountFrom: start - aCount of: aFile do: [ self readChangesOf: aFile after: aCount into: changesByPosition ].
-	last := position.
-	self warningWithCountFrom: start - aCount of: aFile do: [
-			changesByPosition do: [ :each |
-					position := each key.
-					each value accept: self ] ].
-	position := last
+	[
+		self entriesOf: (EpLog fromFile: aFile) store after: aCount do: [ :entry |
+				count := count + 1.
+				files addIfNotPresent: aFile.
+				self read: entry amongLoads: loads classes: sessionClasses ] ]
+		on: Error
+		do: [ :error | warnings add: (self warningForFile: aFile readUpTo: count error: error) ]
 ]
 
 { #category : 'private - reading' }
@@ -620,15 +613,6 @@ MCPLostChangeQuery >> warningForFile: aFile readUpTo: aCount error: anError [
 	^ String streamContents: [ :stream |
 			  stream << aFile basename << ' could not be read past its entry ' << aCount printString
 			  << ', so the changes it records after it are not listed: ' << anError mcpMessageText ]
-]
-
-{ #category : 'private - reading' }
-MCPLostChangeQuery >> warningWithCountFrom: aPosition of: aFile do: aBlock [
-	"An error in aBlock ends it, and a warning says up to which entry aFile was read, the first one being just after aPosition."
-
-	aBlock
-		on: Error
-		do: [ :error | warnings add: (self warningForFile: aFile readUpTo: position - aPosition error: error) ]
 ]
 
 { #category : 'accessing' }
