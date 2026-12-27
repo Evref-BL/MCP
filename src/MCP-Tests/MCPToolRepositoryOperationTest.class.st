@@ -184,14 +184,8 @@ MCPToolRepositoryOperationTest >> currentTonelFormatNamesPackages [
 
 { #category : 'private' }
 MCPToolRepositoryOperationTest >> deleteDirectoryIfExists: aFileReference [
-	"Windows deletes no file that is open, and libgit2 keeps the packs of a clone open until its repository is collected."
 
-	aFileReference exists ifFalse: [ ^ self ].
-	[ aFileReference deleteAll ]
-		on: CannotDeleteFileException
-		do: [
-				Smalltalk garbageCollect.
-				aFileReference ensureDeleteAll ]
+	aFileReference exists ifTrue: [ aFileReference deleteAll ]
 ]
 
 { #category : 'private' }

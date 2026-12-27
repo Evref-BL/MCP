@@ -4,6 +4,9 @@ What repository_attach does with the clones that agents make to work on a large 
 Class {
 	#name : 'MCPCloneTest',
 	#superclass : 'MCPRepositoryHeadTest',
+	#instVars : [
+		'root'
+	],
 	#category : 'MCP-Tests',
 	#package : 'MCP-Tests'
 }
@@ -41,10 +44,31 @@ MCPCloneTest >> cloneRepository [
 	^ IceRepository repositories detect: [ :each | each name asString = self cloneName ]
 ]
 
+{ #category : 'private' }
+MCPCloneTest >> deleteDirectoryIfExists: aFileReference [
+	"Windows deletes no file that is open. libgit2 keeps the packs of a clone open until its repository is collected, and in Pharo 13 even after, until the image quits: they then stay in the temporary directory."
+
+	[ super deleteDirectoryIfExists: aFileReference ]
+		on: CannotDeleteFileException
+		do: [
+				Smalltalk garbageCollect.
+				[ aFileReference ensureDeleteAll ]
+					on: CannotDeleteFileException
+					do: [ :stillOpen | stillOpen return ] ]
+]
+
 { #category : 'helpers' }
 MCPCloneTest >> remotePathOf: aLocation [
 
 	^ (self cloneRepository remotes collect: [ :each | each url asZnUrl asFileReference pathString ]) first
+]
+
+{ #category : 'private' }
+MCPCloneTest >> temporaryRepositoryRoot [
+	"On Windows, a directory for this test alone, since what it leaves there must stop no other test."
+
+	OSPlatform current isWindows ifFalse: [ ^ super temporaryRepositoryRoot ].
+	^ root ifNil: [ root := FileLocator temp asFileReference / ('mcp-' , UUID new asString36) ]
 ]
 
 { #category : 'tests' }
