@@ -70,9 +70,9 @@ MCPSocketSafeZnServer >> initializeServerSocket [
 	"Zinc creates the socket inside ZnNetworkingUtils and loses it when binding fails, leaving its three external semaphores registered. A server retrying on a port another process holds fills the external object table within seconds, after which nothing in the image can open a socket. Owning the socket here means a failed attempt destroys it."
 
 	| socket |
-	self refuseAPortHeldAtEveryAddress.
 	socket := self newServerSocket.
 	[
+		self refuseAHeldPort.
 		ZnNetworkingUtils default setServerSocketOptions: socket.
 		self refuseToSharePortOf: socket.
 		self bindingAddress
@@ -192,17 +192,12 @@ MCPSocketSafeZnServer >> readRequestTerminationExceptionSet [
 ]
 
 { #category : 'private' }
-MCPSocketSafeZnServer >> refuseAPortHeldAtEveryAddress [
-	"Windows lets a socket listen at one address of a port while another one listens at every address of it, which Linux refuses. A socket that binds to every address, and does not listen, fails when one of that kind is there. Before Pharo 12 its failure is the primitive's."
+MCPSocketSafeZnServer >> refuseAHeldPort [
+	"Windows lets this server listen beside another one whose addresses include one of its own, unless both ask for the same address. The table of listeners tells."
 
-	| probe |
-	(OSPlatform current isWindows and: [ self bindingAddress isNotNil and: [ self port > 0 ] ]) ifFalse: [ ^ self ].
-	probe := Socket newTCP.
-	[
-		self refuseToSharePortOf: probe.
-		[ probe bindTo: #[ 0 0 0 0 ] port: self port ]
-			on: PrimitiveFailed
-			do: [ SocketError signal: 'Cannot listen on port ' , self port printString ] ] ensure: [ probe destroy ]
+	(OSPlatform current isWindows and: [ self port > 0 ]) ifFalse: [ ^ self ].
+	(MCPWindowsListeners current holdPort: self port at: self bindingAddress) ifTrue: [
+		SocketError signal: ('Cannot listen on port {1}: another server listens there' format: { self port }) ]
 ]
 
 { #category : 'private' }

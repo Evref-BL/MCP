@@ -97,6 +97,28 @@ MCPServerLifecycleTest >> testAPortHeldAtEveryAddressIsNotSharedAtOneOfThem [
 ]
 
 { #category : 'tests' }
+MCPServerLifecycleTest >> testAPortHeldAtOneAddressIsNotSharedAtEveryAddress [
+	"The other order: the port is held at 127.0.0.1, and a server asks for every address, by naming none or by 0.0.0.0. macOS still allows this pair."
+
+	| holder |
+	OSPlatform current isMacOSX ifTrue: [ ^ self skip ].
+	holder := self aServerOnAFreePort.
+	[
+		holder initializeServerSocket.
+		{
+			nil.
+			#[ 0 0 0 0 ] } do: [ :each |
+				| server |
+				server := MCPSocketSafeZnServer new.
+				[
+					server
+						bindingAddress: each;
+						port: holder port.
+					self should: [ server initializeServerSocket ] raise: SocketError.
+					self deny: server isListening ] ensure: [ server stop: false ] ] ] ensure: [ holder stop: false ]
+]
+
+{ #category : 'tests' }
 MCPServerLifecycleTest >> testAPortHeldAtOneAddressIsNotSharedThere [
 	"The address of an MCP server, held by another process as much as by this image."
 
