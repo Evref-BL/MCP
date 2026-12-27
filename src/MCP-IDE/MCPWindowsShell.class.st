@@ -30,12 +30,12 @@ MCPWindowsShell >> commandLineFor: aCommandString [
 
 { #category : 'private - windows' }
 MCPWindowsShell >> createProcess: aCommandLine startup: startupInformation information: processInformation [
-	"The flag is CREATE_NO_WINDOW."
+	"The flag is CREATE_NO_WINDOW. A null pointer is a size_t of 0, which is as wide: Pharo 9 passes no 0 as a pointer."
 
 	^ self
 		  ffiCall:
-			  #( int CreateProcessW #( void #* 0 #, Win32WideString aCommandLine #, void #* 0 #, void #* 0 #, int 0 #, uint 16r08000000
-			        #, void #* 0 #, void #* 0 #, void #* startupInformation #, void #* processInformation ) )
+			  #( int CreateProcessW #( size_t 0 #, Win32WideString aCommandLine #, size_t 0 #, size_t 0 #, int 0 #, uint 16r08000000
+			        #, size_t 0 #, size_t 0 #, void #* startupInformation #, void #* processInformation ) )
 		  module: 'kernel32.dll'
 ]
 
