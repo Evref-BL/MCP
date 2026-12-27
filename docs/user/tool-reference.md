@@ -41,6 +41,9 @@ change, the rules run again.
 A search answers what identifies each hit, not everything known about it.
 `repository_search` says how many packages a repository holds rather than
 naming them, which `package_search` answers.
+So does the answer of a tool that acts on a repository, `repository_attach` for
+example, when the packages are too many to name: `data` then carries
+`packageCount` instead of `packages`.
 
 ## Several Targets At Once
 

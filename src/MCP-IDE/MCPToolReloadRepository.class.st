@@ -25,9 +25,9 @@ MCPToolReloadRepository >> additionalKeywords [
 { #category : 'private - results' }
 MCPToolReloadRepository >> dataForPackageNames: packageNames removedNames: removedNames [
 
-	^ self dataKeepingNonEmpty: {
-			  (#packages -> packageNames asArray).
-			  (#removed -> removedNames) }
+	^ (self dataForPackageNames: packageNames)
+		  addAll: (self dataKeepingNonEmpty: { (#removed -> removedNames) });
+		  yourself
 ]
 
 { #category : 'private - errors' }

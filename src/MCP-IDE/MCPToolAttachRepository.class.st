@@ -80,6 +80,13 @@ MCPToolAttachRepository >> replacementNoteFor: replacedRepositories [
 						  << ' registrations of that name, which had no checkout.' ] ]
 ]
 
+{ #category : 'private - repository' }
+MCPToolAttachRepository >> repositoryReadFor: request [
+	"Nothing registers it while attach reads it."
+
+	^ (self creationFor: request) unregisteredRepository
+]
+
 { #category : 'private - errors' }
 MCPToolAttachRepository >> requestedContextFor: request [
 

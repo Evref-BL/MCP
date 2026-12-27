@@ -61,11 +61,18 @@ MCPToolRepositoryOperation >> creationFor: request [
 ]
 
 { #category : 'private - results' }
+MCPToolRepositoryOperation >> dataForPackageNames: packageNames [
+	"The names, or their number when there are too many to read, as in a checkout of Pharo."
+
+	packageNames size > self namedPackageLimit ifTrue: [ ^ { (#packageCount -> packageNames size) } asDictionary ].
+	^ self dataKeepingNonEmpty: { (#packages -> packageNames asArray) }
+]
+
+{ #category : 'private - results' }
 MCPToolRepositoryOperation >> dataForPackagesOf: aRepository [
 	"The packages the repository registers, by name."
 
-	^ self dataKeepingNonEmpty:
-		  { (#packages -> (aRepository workingCopy packages collect: [ :each | each name asString ] as: Array) sort) }
+	^ self dataForPackageNames: (aRepository workingCopy packages collect: [ :each | each name asString ] as: Array) sort
 ]
 
 { #category : 'private - results' }
@@ -88,7 +95,7 @@ MCPToolRepositoryOperation >> executeOperationFor: request work: workBlock succe
 		  executeMutationAction: (self toolSpec at: #action)
 		  force: false
 		  requestedContext: (self requestedContextFor: request)
-		  work: [ evaluator value: workBlock ]
+		  work: [ evaluator value: [ MCPRepositoryCommand new valueOf: workBlock reading: [ self repositoryReadFor: request ] ] ]
 		  successResult: [ :warnings | evaluator value: [ successBlock value: warnings ] ]
 		  failureSummary: [ :error | self failureSummaryFor: error request: request ]
 ]
@@ -158,6 +165,12 @@ MCPToolRepositoryOperation >> modifiedPackageNamesSchemaProperty [
 		  itemDescription: 'Package name.'
 ]
 
+{ #category : 'private - results' }
+MCPToolRepositoryOperation >> namedPackageLimit [
+
+	^ 100
+]
+
 { #category : 'private - schema' }
 MCPToolRepositoryOperation >> packageNamesSchemaProperty [
 
@@ -193,6 +206,13 @@ MCPToolRepositoryOperation >> repositoryFor: request [
 	repository := (self repositoryReferenceFor: request) repository.
 	repository mcpHasCheckout ifFalse: [ self signalNoCheckoutFor: repository ].
 	^ repository
+]
+
+{ #category : 'private - repository' }
+MCPToolRepositoryOperation >> repositoryReadFor: request [
+	"The repository whose checkout the call reads."
+
+	^ self repositoryFor: request
 ]
 
 { #category : 'private - repository' }
@@ -265,6 +285,15 @@ MCPToolRepositoryOperation >> subdirectorySchemaProperty [
 ]
 
 { #category : 'private - results' }
+MCPToolRepositoryOperation >> textForPackageNames: packageNames [
+	"The names, or their number when there are too many to read."
+
+	^ packageNames size > self namedPackageLimit
+		  ifTrue: [ self textForCount: packageNames size noun: 'package' ]
+		  ifFalse: [ ', ' join: packageNames ]
+]
+
+{ #category : 'private - results' }
 MCPToolRepositoryOperation >> warningForPackageInNeitherImageNorCheckoutNamed: aPackageName [
 
 	| suggestions |
@@ -288,7 +317,7 @@ MCPToolRepositoryOperation >> warningsForPackages: packageNames alsoRegisteredBe
 					  shared := steps sortedStringsFrom: ((self packageNamesRegisteredIn: other) select: [ :each | packageNames includes: each ]).
 					  shared ifNotEmpty: [
 							  stream nextPut: (String streamContents: [ :text |
-										   text << (', ' join: shared) << (shared size = 1
+										   text << (self textForPackageNames: shared) << (shared size = 1
 											    ifTrue: [ ' is' ]
 											    ifFalse: [ ' are' ]) << ' also registered in repository ' << other name << '.' ]) ] ] ]
 ]
@@ -324,7 +353,7 @@ MCPToolRepositoryOperation >> warningsForUnloadedPackages: packageNames of: aRep
 						   <<
 						   ' but not in the image, so export did not write it; its files in the checkout are left as they are. If it no longer belongs to the repository, repository_update removePackages drops it.' ]
 				   ifFalse: [
-						   stream << (', ' join: undeclared) << ' are registered in repository ' << aRepository name
+						   stream << (self textForPackageNames: undeclared) << ' are registered in repository ' << aRepository name
 						   <<
 						   ' but not in the image, so export did not write them; their files in the checkout are left as they are. If they no longer belong to the repository, repository_update removePackages drops them.' ] ]) }
 ]

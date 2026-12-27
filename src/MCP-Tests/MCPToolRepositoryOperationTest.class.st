@@ -184,8 +184,14 @@ MCPToolRepositoryOperationTest >> currentTonelFormatNamesPackages [
 
 { #category : 'private' }
 MCPToolRepositoryOperationTest >> deleteDirectoryIfExists: aFileReference [
+	"Windows deletes no file that is open, and libgit2 keeps the packs of a clone open until its repository is collected."
 
-	aFileReference exists ifTrue: [ aFileReference deleteAll ]
+	aFileReference exists ifFalse: [ ^ self ].
+	[ aFileReference deleteAll ]
+		on: CannotDeleteFileException
+		do: [
+				Smalltalk garbageCollect.
+				aFileReference ensureDeleteAll ]
 ]
 
 { #category : 'private' }
@@ -732,6 +738,21 @@ MCPToolRepositoryOperationTest >> testAdoptHeadValidatesExpectedBranch [
 			self assert: (errorDetails at: #expectedBranch) equals: 'feature'.
 			self assert: (errorDetails at: #actualBranch) equals: 'main'.
 			self assert: repository actionLog asArray equals: #(  ) ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAnswersCountPackagesTooManyToName [
+	"A checkout of Pharo registers hundreds."
+
+	| names tool |
+	tool := MCPToolAttachRepository new.
+	names := (1 to: tool namedPackageLimit) collect: [ :each | 'Package-' , each printString ].
+	self assert: ((tool dataForPackageNames: names) at: #packages) equals: names.
+	self
+		assert: (tool dataForPackageNames: (names copyWith: 'One-More'))
+		equals: { (#packageCount -> (names size + 1)) } asDictionary.
+	self assert: (tool textForPackageNames: #( 'A' 'B' )) equals: 'A, B'.
+	self assert: (tool textForPackageNames: (names copyWith: 'One-More')) equals: (names size + 1) printString , ' packages'
 ]
 
 { #category : 'tests' }
