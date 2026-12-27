@@ -71,6 +71,25 @@ MCPToolLostChangesTest >> assertRestoresANewClassBuiltAgainOnceWithComment: aStr
 ]
 
 { #category : 'private - asserting' }
+MCPToolLostChangesTest >> assertRestoresOnlyWhenForcedTheSlotsOf: aClass [
+	"The lost session gave aClass two slots, and a load of the session in progress left it with one."
+
+	| changes result |
+	changes := (self dataFrom: self list) at: #changes.
+	self assert: (changes collect: [ :each | each at: #element ]) equals: { aClass name asString }.
+	self assert: (changes first at: #conflict) equals: 'The image changed it since it was saved: restoring discards that change.'.
+
+	result := self restore: #(  ).
+	self assert: ((self errorFrom: result) at: #errorCode) equals: 'LostChangesNotRestored'.
+	self assert: aClass slotNames equals: #( rescued ).
+
+	result := self restore: { (#force -> true) }.
+	self assert: (self summaryFrom: result) equals: 'Restored 1 lost change.'.
+	self assert: aClass slotNames equals: #( rescued more ).
+	self assertNothingIsLost
+]
+
+{ #category : 'private - asserting' }
 MCPToolLostChangesTest >> assertTheOtherHasTheNameOfTheRemovedClassAfter: aBlock [
 	"aBlock is what a second lost session did, once a first one had the other saved class take the name of the first one, which it removed."
 
@@ -166,6 +185,20 @@ MCPToolLostChangesTest >> list [
 ]
 
 { #category : 'private - history' }
+MCPToolLostChangesTest >> loadClassNamed: aClassName [
+	"Have the session in progress load a version of the class with one slot."
+
+	| class |
+	class := self
+		         createClassNamed: aClassName
+		         superclassName: 'Object'
+		         slots: #( rescued )
+		         classSlots: #(  ).
+	self logLoadMaking: (EpClassAddition class: class asEpiceaRingDefinition) in: EpMonitor current log.
+	^ class
+]
+
+{ #category : 'private - history' }
 MCPToolLostChangesTest >> logInNoPackage: aClass from: aClassDefinition [
 	"Log that aClass, which was as aClassDefinition, changed to what it is now, as Pharo 13 does while the class it builds has no package yet: its definition, which ends with the tag and the package, names no tag."
 
@@ -178,6 +211,17 @@ MCPToolLostChangesTest >> logInNoPackage: aClass from: aClassDefinition [
 		definitionSource: (source first: start - 1) , 'package: ''_UnpackagedPackage''';
 		package: (RGPackageDefinition named: #_UnpackagedPackage).
 	EpMonitor current addEvent: (EpClassModification oldClass: aClassDefinition newClass: definition)
+]
+
+{ #category : 'private - history' }
+MCPToolLostChangesTest >> logLoadMaking: aChange in: aLog [
+	"Log a load, then aChange with that load as its trigger, as a Pharo that logs loads does."
+
+	| load loadClass |
+	loadClass := self class environment at: #EpMonticelloVersionsLoad ifAbsent: [ ^ self skip: 'This Pharo does not log loads.' ].
+	"Sent by name: the class is not in every Pharo."
+	load := aLog addEntryWith: (loadClass perform: #versionNames: with: #( 'MCP-Tests-Generated-1' )) tags: [ :tags |  ].
+	aLog addEntryWith: aChange tags: [ :tags | tags at: EpLog triggererReferenceKey put: (aLog referenceTo: load) ]
 ]
 
 { #category : 'private - history' }
@@ -601,6 +645,18 @@ MCPToolLostChangesTest >> testDoesNotListAClassThatTheSessionInProgressBuiltAgai
 ]
 
 { #category : 'tests' }
+MCPToolLostChangesTest >> testDoesNotListASavedClassThatALoadBuiltAgainAsItWas [
+	"A lost session only built the class again as well, and the image has it as it was."
+
+	| class |
+	class := self savedClass.
+	self inSessionNamed: 'lost' do: [ EpMonitor current addEvent: (EpClassAddition class: class asEpiceaRingDefinition) ].
+	self logLoadMaking: (EpClassAddition class: class asEpiceaRingDefinition) in: EpMonitor current log.
+
+	self assertNothingIsLost
+]
+
+{ #category : 'tests' }
 MCPToolLostChangesTest >> testDoesNotRenameAClassTheImageMadeSince [
 	"The session in progress removed the class that a lost session had renamed, and made another one of its name."
 
@@ -642,16 +698,12 @@ MCPToolLostChangesTest >> testKeepsAClassToRemoveWhileItHasSubclasses [
 MCPToolLostChangesTest >> testLeavesOutAClassOfALoadThatPharoBuiltAgain [
 	"The files of the load hold the class, also when Pharo 13 builds it again later."
 
-	| addition load loadClass lostLog |
-	loadClass := self class environment at: #EpMonticelloVersionsLoad ifAbsent: [ ^ self skip: 'This Pharo does not log loads.' ].
+	| addition lostLog |
 	addition := EpClassAddition class: self savedClass asEpiceaRingDefinition.
 	self removeFixtureClasses.
 	lostLog := self logNamed: 'lost' startingAt: savePoint.
-	"Sent by name: the class is not in every Pharo."
-	load := lostLog addEntryWith: (loadClass perform: #versionNames: with: #( 'MCP-Tests-Generated-1' )) tags: [ :tags |  ].
-	lostLog
-		addEntryWith: addition tags: [ :tags | tags at: EpLog triggererReferenceKey put: (lostLog referenceTo: load) ];
-		addEntryWith: addition tags: [ :tags |  ].
+	self logLoadMaking: addition in: lostLog.
+	lostLog addEntryWith: addition tags: [ :tags |  ].
 	lostLog store flush.
 
 	self assertNothingIsLost
@@ -675,15 +727,10 @@ MCPToolLostChangesTest >> testLeavesOutSessionsOfAnotherSave [
 MCPToolLostChangesTest >> testLeavesOutWhatALoadChanged [
 	"The files a load loaded hold what it changed, so that is not work lost. A Pharo that logs loads logs each change with the load as its trigger."
 
-	| load loadClass lostLog |
-	loadClass := self class environment at: #EpMonticelloVersionsLoad ifAbsent: [ ^ self skip: 'This Pharo does not log loads.' ].
+	| lostLog |
 	self savedClass.
 	lostLog := self logNamed: 'lost' startingAt: savePoint.
-	"Sent by name: the class is not in every Pharo."
-	load := lostLog addEntryWith: (loadClass perform: #versionNames: with: #( 'MCP-Tests-Generated-1' )) tags: [ :tags |  ].
-	lostLog
-		addEntryWith: (EpMethodAddition method: (self methodDefinitionOf: #loadedValue returning: 1))
-		tags: [ :tags | tags at: EpLog triggererReferenceKey put: (lostLog referenceTo: load) ].
+	self logLoadMaking: (EpMethodAddition method: (self methodDefinitionOf: #loadedValue returning: 1)) in: lostLog.
 	lostLog addEntryWith: (EpMethodAddition method: (self methodDefinitionOf: #rescuedValue returning: 2)) tags: [ :tags |  ].
 	lostLog store flush.
 	self
@@ -791,6 +838,51 @@ MCPToolLostChangesTest >> testMethodSearchScopedToPackagesOrClassesSaysWhatTheyL
 					   (#classes -> { self savedClassName }) }) }) endsWith: (self noticeOfOneChangeTo:
 				  (String streamContents: [ :stream | stream << self generatedPackageName << ' and ' << self savedClassName ]))).
 	self deny: ((self summaryOf: 'method_search' with: { (#query -> 'rescuedValue') }) includesSubstring: 'history_lost_change_list')
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testNamesANewClassThatALoadBroughtAfterTheFirstList [
+
+	self
+		inSessionNamed: 'lost'
+		do: [ self createLoggedClassNamed: self addedClassName superclassName: 'Object' slots: #( rescued more ) ].
+	self removeFixtureClasses.
+	self list.
+
+	self assertRestoresOnlyWhenForcedTheSlotsOf: (self loadClassNamed: self addedClassName)
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testNamesANewClassThatALoadBroughtBeforeTheFirstList [
+	"The image has a class of that name only since the load, so the lost session made its own."
+
+	self
+		inSessionNamed: 'lost'
+		do: [ self createLoggedClassNamed: self addedClassName superclassName: 'Object' slots: #( rescued more ) ].
+	self removeFixtureClasses.
+
+	self assertRestoresOnlyWhenForcedTheSlotsOf: (self loadClassNamed: self addedClassName)
+]
+
+{ #category : 'tests' }
+MCPToolLostChangesTest >> testNamesASavedClassThatALoadBuiltAgain [
+	"Pharo 13 logs the saved class as added in both sessions. Nothing tells it from a new class that a load brought, so the change to it is named, and restored only when forced."
+
+	| class definition |
+	class := self
+		         createClassNamed: self savedClassName
+		         superclassName: 'Object'
+		         slots: #( rescued )
+		         classSlots: #(  ).
+	self inSessionNamed: 'lost' do: [
+			definition := class asEpiceaRingDefinition.
+			self withoutEpiceaDuring: [ class addSlot: #more asSlot ].
+			EpMonitor current
+				addEvent: (EpClassAddition class: class asEpiceaRingDefinition);
+				addEvent: (EpClassModification oldClass: definition newClass: class asEpiceaRingDefinition) ].
+	self removeFixtureClasses.
+
+	self assertRestoresOnlyWhenForcedTheSlotsOf: (self loadClassNamed: self savedClassName)
 ]
 
 { #category : 'tests' }
@@ -1804,17 +1896,11 @@ MCPToolLostChangesTest >> testRestoresOnlyTheElementsNamed [
 MCPToolLostChangesTest >> testRestoresOverWhatTheSessionInProgressLoaded [
 	"Loading a project again gives its lost changes their classes back, and is no change of the session's own that restoring would discard."
 
-	| class currentLog load loadClass |
-	loadClass := self class environment at: #EpMonticelloVersionsLoad ifAbsent: [ ^ self skip: 'This Pharo does not log loads.' ].
+	| class |
 	class := self savedClass.
 	self inSessionNamed: 'lost' do: [ class compile: 'value ^ 1' classified: 'accessing' ].
 	self withoutEpiceaDuring: [ class compile: 'value ^ 0' classified: 'accessing' ].
-	currentLog := EpMonitor current log.
-	"Sent by name: the class is not in every Pharo."
-	load := currentLog addEntryWith: (loadClass perform: #versionNames: with: #( 'MCP-Tests-Generated-1' )) tags: [ :tags |  ].
-	currentLog
-		addEntryWith: (EpMethodAddition method: (self methodDefinitionOf: #value returning: 0))
-		tags: [ :tags | tags at: EpLog triggererReferenceKey put: (currentLog referenceTo: load) ].
+	self logLoadMaking: (EpMethodAddition method: (self methodDefinitionOf: #value returning: 0)) in: EpMonitor current log.
 	self assert: (self summaryFrom: (self restore: #(  ))) equals: 'Restored 1 lost change.'
 ]
 

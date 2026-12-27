@@ -20,7 +20,8 @@ Class {
 		'takenNames',
 		'freedNames',
 		'justTakenNames',
-		'classesBuiltAgain'
+		'classesBuiltAgain',
+		'loadedNames'
 	],
 	#category : 'MCP-IDE-Queries',
 	#package : 'MCP-IDE',
@@ -78,9 +79,9 @@ MCPLostRenamedClasses >> freshNameFrom: aClassName besides: someClassNames [
 
 { #category : 'testing' }
 MCPLostRenamedClasses >> hadAtSave: aClassName [
-	"Whether the image had a class of that name at its save. When the session in progress gave the name to a class of its own, that one hides it, and the answer is false."
+	"Whether the image had a class of that name at its save. When the session in progress gave the name to a class of its own, or loaded a class of that name, that one hides it, and the answer is false."
 
-	(self hasTaken: aClassName) ifTrue: [ ^ false ].
+	((self hasTaken: aClassName) or: [ loadedNames includes: aClassName ]) ifTrue: [ ^ false ].
 	^ (freedNames includes: aClassName) or: [ self class environment includesKey: aClassName asSymbol ]
 ]
 
@@ -148,6 +149,7 @@ MCPLostRenamedClasses >> initialize [
 	renamedClasses := OrderedCollection new.
 	takenNames := Set new.
 	freedNames := Set new.
+	loadedNames := Set new.
 	justTakenNames := Set new.
 	classesBuiltAgain := MCPClassesBuiltAgain new
 ]
@@ -192,6 +194,16 @@ MCPLostRenamedClasses >> named: aClassName [
 	"The renamed class that the lost sessions left with that name, nil when there is none."
 
 	^ renamedClasses detect: [ :each | each newName = aClassName ] ifNone: [ nil ]
+]
+
+{ #category : 'updating' }
+MCPLostRenamedClasses >> noteNameLoadedBy: aChange [
+	"A load of the session in progress made aChange. Pharo 13 logs a saved class that the load only built again as added too, and nothing tells it from one that the load brought. It counts as brought: a lost change to it is then named without need, where the other way a lost class would be left out without a word. A name that the session had freed was there at the save for sure."
+
+	| name |
+	aChange mcpAddsClass ifFalse: [ ^ self ].
+	name := aChange behaviorAffectedName asString.
+	(freedNames includes: name) ifFalse: [ loadedNames add: name ]
 ]
 
 { #category : 'updating' }

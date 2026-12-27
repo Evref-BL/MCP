@@ -227,7 +227,7 @@ MCPLostChangeQuery >> noteChangeInSessionInProgressTo: anElementName [
 MCPLostChangeQuery >> noteEntryOfSessionInProgress: anEntry [
 	"What a load of the session in progress changed is no work of its own, which restoring would discard: loading again what an earlier session had loaded is how its lost changes find their classes. Nor is a renaming that the lost sessions had made, which leaves nothing to discard."
 
-	(self isLoad: anEntry orMadeByOneOf: loadsInProgress) ifTrue: [ ^ self ].
+	(self isLoad: anEntry orMadeByOneOf: loadsInProgress) ifTrue: [ ^ renamedClasses noteNameLoadedBy: anEntry content ].
 	self noteNameTakenBy: anEntry content.
 	self elementNameOf: anEntry content ifPresent: [ :name |
 			anEntry content mcpAddsClass ifTrue: [ ^ self noteAdditionInSessionInProgressTo: name ].
@@ -435,9 +435,11 @@ MCPLostChangeQuery >> savePointOf: anEpLog notingChangesIn: someElementNames add
 				count := count + 1.
 				count = 1 ifTrue: [ first := entry ].
 				entry content mcpIsImageSave ifTrue: [ save := entry tags at: OmStore selfReferenceKey ].
-				(self isLoad: entry orMadeByOneOf: loadsInProgress) ifFalse: [
-						self noteNameTakenBy: entry content.
-						self addElementOf: entry content toChanged: someElementNames orAdded: someClassNames ] ] ]
+				(self isLoad: entry orMadeByOneOf: loadsInProgress)
+					ifTrue: [ renamedClasses noteNameLoadedBy: entry content ]
+					ifFalse: [
+							self noteNameTakenBy: entry content.
+							self addElementOf: entry content toChanged: someElementNames orAdded: someClassNames ] ] ]
 		on: Error
 		do: [ :error | warnings add: (self warningForFile: currentFile readUpTo: count error: error) ].
 	save ifNotNil: [ ^ save ].
