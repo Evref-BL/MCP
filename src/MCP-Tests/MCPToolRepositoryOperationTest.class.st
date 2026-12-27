@@ -3178,6 +3178,65 @@ MCPToolRepositoryOperationTest >> testExportToACheckoutThatSaysNoFormatWritesTon
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportToFiletreeChangesOnlyTheFilesOfWhatChanged [
+	"FileTree has a file per method, and says when a comment was written, which the image may know otherwise or not at all. A method renamed on a disk that ignores case also keeps its file under the old name. None of that is a change of the image, so none of it may show in git."
+
+	| classDirectory className location methods packageName properties repositoryName stamp |
+	repositoryName := 'MCP Repository Command Filetree Churn Test'.
+	packageName := 'MCPToolRepositoryOperationChurnPackage'.
+	className := 'MCPToolRepositoryOperationChurnClass'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestChurn'.
+	stamp := 'SomeoneElse 1/2/2020 10:00'.
+	self withExportPackageNamed: packageName className: className do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self callToolNamed: 'repository_create' withArguments: {
+							(#repository -> repositoryName).
+							(#location -> location pathString).
+							(#packages -> { packageName }) } asDictionary.
+					(IceRepository repositories detect: [ :each | each name asString = repositoryName ]) workingCopy repositoryProperties
+						fileFormatId: #filetree.
+					(self classNamed: className) comment: 'A comment'.
+					#( #changed #kept #removed ) do: [ :each | self compile: each answering: '1' in: className ].
+					self exportRepositoryNamed: repositoryName.
+					classDirectory := location / (packageName , '.package') / (className , '.class').
+					methods := classDirectory / 'instance'.
+					properties := classDirectory / 'properties.json'.
+					self
+						write: (properties contents copyReplaceAll: '"commentStamp" : "' with: '"commentStamp" : "' , stamp , '", "former" : "')
+						to: properties.
+					#( 'kepT.st' 'removeD.st' ) do: [ :each |
+							| contents written |
+							written := methods / each asLowercase.
+							contents := written contents.
+							written ensureDelete.
+							self write: contents to: methods / each ].
+					self commitAllIn: location message: 'Hold files another tool wrote'.
+					self deny: (self resultIndicatesError:
+							 (self callToolNamed: 'repository_reload' withArguments: { (#repository -> repositoryName) } asDictionary)).
+					self assertEmpty: (self uncommittedPathsIn: location).
+					self compile: 'changed' answering: '2' in: className.
+					self exportRepositoryNamed: repositoryName.
+					self assert: (self uncommittedPathsIn: location) asArray equals: { ('{1}.package/{2}.class/instance/changed.st' format: {
+								 packageName.
+								 className }) }.
+					self
+						assert: ((methods entries collect: [ :each | each reference basename ]) asSortedCollection: [ :a :b | a <= b ]) asArray
+						equals: #( 'changed.st' 'kepT.st' 'removeD.st' ).
+					self commitAllIn: location message: 'Take the change'.
+					(self classNamed: className) removeSelector: #removed.
+					(self classNamed: className) addInstVarNamed: 'added'.
+					self exportRepositoryNamed: repositoryName.
+					self
+						assertCollection: (self uncommittedPathsIn: location)
+						hasSameElements: ({ 'properties.json'. 'instance/removeD.st' } collect: [ :each |
+									 '{1}.package/{2}.class/{3}' format: {
+											 packageName.
+											 className.
+											 each } ]).
+					self assert: (properties contents includesSubstring: stamp) ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testExportWarnsOfARegisteredPackageNotInTheImage [
 	"Export writes the packages the image holds and says which registered ones it left alone."
 

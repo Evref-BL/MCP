@@ -153,10 +153,12 @@ in the image it would lose, and the packages loaded together with it; the rest
 of the load goes on, and the warning says so. To load over the changes, handle
 `MCMergeOrLoadWarning` with `load` in the code. A package that had no unsaved
 change when the call began is loaded: a load marks a package as changed when
-another package takes a class from it. Code that ends on the Transcript
-itself answers only what it wrote. As in a Playground, a lowercase name the code
-assigns without declaring is a variable of that one call; a name it only reads
-stays undeclared.
+another package takes a class from it. Pharo rewrites a method that uses a
+deprecated name, when its settings say so, and the warning says so; the methods
+of a baseline stay as they are, because older Pharo versions read them too. Code
+that ends on the Transcript itself answers only what it wrote. As in a
+Playground, a lowercase name the code assigns without declaring is a variable of
+that one call; a name it only reads stays undeclared.
 
 A line written to the Transcript many times in a row is shown once, with its
 count. A Transcript too long for an answer shows each different line once, with

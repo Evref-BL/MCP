@@ -476,6 +476,43 @@ MCPToolEvaluateTest >> testEvaluateIsMarkedAsAdvancedEscapeHatch [
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateLeavesABaselineThatReadsADeprecatedNameAsItIs [
+	"A baseline is read by older Pharo versions too, which may lack the new name, and a load runs its methods. Before Pharo 14 a deprecation signalled by hand rewrites nothing anyway."
+
+	| className result source warnings |
+	className := 'BaselineOfMCPDeprecatedNameFixture'.
+	source := 'projectClass
+
+	^ self formerName'.
+	self
+		createClassNamed: className
+		superclassName: 'BaselineOf'
+		slots: #(  )
+		classSlots: #(  ).
+	[
+		self
+			ensureMethodSource: 'formerName
+
+	Deprecation new
+		context: thisContext;
+		explanation: ''Use #newName instead.'';
+		version: #Pharo9;
+		rule: ''`@receiver formerName'' -> ''`@receiver newName'';
+		signal.
+	^ 42'
+			protocol: 'tests' on: (self classNamed: className);
+			ensureMethodSource: source protocol: 'tests' on: (self classNamed: className).
+		result := self callToolNamed: 'evaluate' withArguments: { (#code -> (className , ' new projectClass')) } asDictionary.
+		warnings := self warningsFrom: result.
+		self assert: ((self dataFrom: result) at: #resultPrintString) equals: '42'.
+		self assert: warnings size equals: 1.
+		self assert: (warnings first includesSubstring: 'Use #newName instead.').
+		self deny: (warnings first includesSubstring: 'Automatic').
+		self assert: ((self classNamed: className) >> #projectClass) sourceCode equals: source ] ensure: [
+		self removeClassNamed: className ]
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateLeavesACapitalizedNameUndeclared [
 
 	| result |

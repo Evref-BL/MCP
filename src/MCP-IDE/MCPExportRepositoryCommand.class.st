@@ -30,6 +30,29 @@ MCPExportRepositoryCommand class >> repository: aRepository [
 		  initializeRepository: aRepository
 ]
 
+{ #category : 'private - filetree' }
+MCPExportRepositoryCommand >> definition: aDefinition keepingStampIn: fileDefinitions [
+	"A class whose comment the image did not change keeps the stamp its files give it: the image may have another, or none. The definition may be the image's own, so a copy takes the stamp."
+
+	| filed |
+	aDefinition isClassDefinition ifFalse: [ ^ aDefinition ].
+	filed := fileDefinitions at: aDefinition description ifAbsent: [ ^ aDefinition ].
+	filed comment = aDefinition comment ifFalse: [ ^ aDefinition ].
+	^ aDefinition copy
+		  instVarNamed: #commentStamp put: filed commentStamp;
+		  yourself
+]
+
+{ #category : 'private' }
+MCPExportRepositoryCommand >> deleteEmptyDirectoriesOf: anIcePackage [
+	"The writers leave them in a sparse checkout, once the files it left out are gone again. git keeps no empty directory."
+
+	| directory |
+	directory := (self directoriesOf: { anIcePackage } in: repository) first.
+	directory isDirectory ifFalse: [ ^ self ].
+	(directory allDirectories sorted: [ :a :b | a path size > b path size ]) do: [ :each | each hasChildren ifFalse: [ each delete ] ]
+]
+
 { #category : 'accessing' }
 MCPExportRepositoryCommand >> deletedPaths [
 
@@ -52,6 +75,25 @@ MCPExportRepositoryCommand >> execute [
 		write
 ]
 
+{ #category : 'private - export' }
+MCPExportRepositoryCommand >> exportPackage: anIcePackage in: aRepository through: aWriterClass [
+	"A FileTree package has a file per method and says more than the image keeps, such as when a comment was written. Written whole, it would change in files that hold no change of the image, so what the files hold is read first, and only the rest is written. A package that has no files yet, or whose files cannot be read, is written whole."
+
+	| files merge |
+	aWriterClass id = #filetree ifFalse: [ ^ super exportPackage: anIcePackage in: aRepository through: aWriterClass ].
+	files := (self snapshotInFilesOf: anIcePackage through: aWriterClass) ifNil: [
+		         ^ super exportPackage: anIcePackage in: aRepository through: aWriterClass ].
+	merge := self mergeOf: anIcePackage over: files.
+	merge isEmpty ifTrue: [ ^ self ].
+	self
+		writeSnapshot: (self
+				 snapshotOf: anIcePackage
+				 holding: (merge mergedDefinitions collect: [ :each | self definition: each keepingStampIn: merge fileDefinitions ]))
+		over: files
+		of: anIcePackage
+		through: aWriterClass
+]
+
 { #category : 'private' }
 MCPExportRepositoryCommand >> filesAfter [
 
@@ -62,6 +104,18 @@ MCPExportRepositoryCommand >> filesAfter [
 MCPExportRepositoryCommand >> filesNow [
 
 	^ self snapshotFilesFor: repository packages: self packagesToWrite
+]
+
+{ #category : 'private' }
+MCPExportRepositoryCommand >> filesOf: anIcePackage [
+
+	| directory |
+	directory := (self directoriesOf: { anIcePackage } in: repository) first.
+	^ self
+		  bytesByPathOf: (directory isDirectory
+				   ifTrue: [ directory allFiles ]
+				   ifFalse: [ #(  ) ])
+		  in: repository
 ]
 
 { #category : 'accessing' }
@@ -75,6 +129,20 @@ MCPExportRepositoryCommand >> headWarnings [
 MCPExportRepositoryCommand >> initializeRepository: aRepository [
 
 	repository := aRepository
+]
+
+{ #category : 'private - filetree' }
+MCPExportRepositoryCommand >> mergeOf: anIcePackage over: filesSnapshot [
+	"The image's package, with the files' definition of all that both hold alike."
+
+	| files head |
+	head := MCPTakeHeadCommand repository: repository.
+	files := head definitionsOf: filesSnapshot.
+	^ MCPPackageMerge
+		  image: (head definitionsOf: (MCPackage named: anIcePackage name) snapshot)
+		  base: files
+		  files: files
+		  known: nil
 ]
 
 { #category : 'private' }
@@ -95,6 +163,46 @@ MCPExportRepositoryCommand >> note [
 MCPExportRepositoryCommand >> packagesToWrite [
 
 	^ repository workingCopy loadedPackages
+]
+
+{ #category : 'private' }
+MCPExportRepositoryCommand >> replace: writtenFiles with: files of: anIcePackage [
+	"Files go before others are written: two names that differ only in case are one file on some disks."
+
+	| root |
+	root := repository location asFileReference.
+	writtenFiles keysDo: [ :path | (files includesKey: path) ifFalse: [ (root resolveString: path) ensureDelete ] ].
+	files keysAndValuesDo: [ :path :bytes |
+			(writtenFiles at: path ifAbsent: [ nil ]) = bytes ifFalse: [
+					| file |
+					file := root resolveString: path.
+					file parent ensureCreateDirectory.
+					self write: bytes to: file ] ].
+	self deleteEmptyDirectoriesOf: anIcePackage
+]
+
+{ #category : 'private - filetree' }
+MCPExportRepositoryCommand >> snapshotInFilesOf: anIcePackage through: aWriterClass [
+
+	| directory |
+	directory := self repositorySourceDirectoryFor: repository.
+	^ [
+		  self withoutLeavingFiletreeMarkerIn: directory do: [
+				  (self
+					   versionIn: (self sourceRepositoryFor: repository writer: aWriterClass at: directory)
+					   for: anIcePackage
+					   writer: aWriterClass) ifNotNil: [ :version | version snapshot ] ] ]
+		  on: Error
+		  do: [ nil ]
+]
+
+{ #category : 'private' }
+MCPExportRepositoryCommand >> snapshotOf: anIcePackage holding: definitions [
+	"The writers take the package's name from its organization."
+
+	| organization |
+	organization := (MCPackage named: anIcePackage name) snapshot definitions select: [ :each | each isOrganizationDefinition ].
+	^ MCSnapshot fromDefinitions: organization asArray , definitions asArray
 ]
 
 { #category : 'executing' }
@@ -125,6 +233,31 @@ MCPExportRepositoryCommand >> write [
 MCPExportRepositoryCommand >> writePackages [
 
 	self exportLoadedPackagesFrom: repository
+]
+
+{ #category : 'private' }
+MCPExportRepositoryCommand >> writeSnapshot: aSnapshot over: filesSnapshotOrNil of: anIcePackage through: aWriterClass [
+	"Write first what the files hold, nil when they hold nothing of the package, then the snapshot. Leave a difference only where the two differ, as MCPPackageFiles says. Every file gets back the bytes it had when a writer fails."
+
+	| before files unchanged |
+	before := self filesOf: anIcePackage.
+	unchanged := Dictionary new.
+	[
+		filesSnapshotOrNil ifNotNil: [ :snapshot |
+				self
+					exportSnapshot: snapshot
+					of: anIcePackage
+					in: repository
+					through: aWriterClass.
+				unchanged := self filesOf: anIcePackage ].
+		self
+			exportSnapshot: aSnapshot
+			of: anIcePackage
+			in: repository
+			through: aWriterClass ] ifCurtailed: [ self replace: (self filesOf: anIcePackage) with: before of: anIcePackage ].
+	files := MCPPackageFiles before: before unchanged: unchanged after: (self filesOf: anIcePackage).
+	self replace: files after with: files result of: anIcePackage.
+	^ files
 ]
 
 { #category : 'accessing' }
