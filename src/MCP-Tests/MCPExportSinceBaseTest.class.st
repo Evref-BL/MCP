@@ -15,6 +15,18 @@ MCPExportSinceBaseTest >> alphaPath [
 ]
 
 { #category : 'helpers' }
+MCPExportSinceBaseTest >> betaPath [
+
+	^ 'src/MCPLineEnds-B/MCPLineEndsBeta.class.st'
+]
+
+{ #category : 'helpers' }
+MCPExportSinceBaseTest >> gammaPath [
+
+	^ 'src/MCPLineEnds-B/MCPLineEndsGamma.class.st'
+]
+
+{ #category : 'helpers' }
 MCPExportSinceBaseTest >> registrationAt: aCommitId [
 	"A registration without a checkout, as an image lists the projects it was built with."
 
@@ -32,6 +44,27 @@ MCPExportSinceBaseTest >> registrationAt: aCommitId [
 MCPExportSinceBaseTest >> repositoryNamed: aRepositoryName [
 
 	^ IceRepository repositories detect: [ :each | each name asString = aRepositoryName ]
+]
+
+{ #category : 'tests' }
+MCPExportSinceBaseTest >> testARemovedClassLeavesASparseCheckout [
+	"Its file is not on disk, and git does not look for one it left out. The export names it, and a commit takes the removal."
+
+	self withSparseCheckoutDo: [ :repositoryName :location |
+			| result |
+			self removeClassNamed: 'MCPLineEndsGamma'.
+			result := self exportRepositoryNamed: repositoryName.
+			self assert: ((self dataFrom: result) at: #deleted) asArray equals: { self gammaPath }.
+			self assert: (self uncommittedPathsIn: location) equals: { self gammaPath }.
+			self deny: (self betaFileIn: location) parent exists.
+
+			self deny: (self resultIndicatesError: (self commitRepositoryNamed: repositoryName message: 'Remove a class')).
+			self assert: (self git: 'diff --name-status HEAD~1' in: location) equals: (String streamContents: [ :stream |
+						 stream
+							 << 'D';
+							 tab;
+							 << self gammaPath ]).
+			self assertEmpty: (self uncommittedPathsIn: location) ]
 ]
 
 { #category : 'tests' }
@@ -109,6 +142,44 @@ MCPExportSinceBaseTest >> testExportOfAMethodBothSidesChangedRefusesUntilHeadIsA
 			self assert: (self uncommittedPathsIn: location) equals: { self alphaPath }.
 			self deny: ((self alphaFileIn: location) contents includesSubstring: '22').
 			self assert: ((self alphaFileIn: location) contents includesSubstring: 'probe') ]
+]
+
+{ #category : 'tests' }
+MCPExportSinceBaseTest >> testExportRefusesAMethodAddedToAClassTheFilesRemoved [
+	"The method would have no class. Once adopted, the class is written whole."
+
+	self withOlderImageDo: [ :repositoryName :location |
+			| refused |
+			(self alphaFileIn: location) delete.
+			self commitAllIn: location message: 'Remove the class'.
+			self compile: 'three' answering: '3' in: 'MCPLineEndsAlpha'.
+			refused := self exportRepositoryNamed: repositoryName.
+			self assert: ((self errorFrom: refused) at: #names) asArray equals: #( 'MCPLineEndsAlpha' ).
+			self assertEmpty: (self uncommittedPathsIn: location).
+
+			self adoptHeadOf: repositoryName.
+			self assertSilentExportOf: repositoryName.
+			self assert: (self uncommittedPathsIn: location) equals: { self alphaPath }.
+			#( '>> one' '>> three' ) do: [ :each |
+				self assert: ((self alphaFileIn: location) contents includesSubstring: each) description: each ] ]
+]
+
+{ #category : 'tests' }
+MCPExportSinceBaseTest >> testExportRefusesToRemoveAClassTheFilesAddedAMethodTo [
+	"Another method of it is as the image had it, so that only the added one is in the way."
+
+	self withCheckoutDo: [ :repositoryName :location |
+			| refused |
+			MCPRepositoryCommand new keepBaseCommitId: (self git: 'rev-parse HEAD' in: location) of: (self repositoryNamed: repositoryName).
+			self commitProbeOutsideTheImageTo: (self alphaFileIn: location).
+			self removeClassNamed: 'MCPLineEndsAlpha'.
+			refused := self exportRepositoryNamed: repositoryName.
+			self assert: ((self errorFrom: refused) at: #names) asArray equals: #( 'MCPLineEndsAlpha>>probe' ).
+			self assertEmpty: (self uncommittedPathsIn: location).
+
+			self adoptHeadOf: repositoryName.
+			self assertSilentExportOf: repositoryName.
+			self assert: (self uncommittedPathsIn: location) equals: { self alphaPath } ]
 ]
 
 { #category : 'tests' }
@@ -190,6 +261,29 @@ MCPExportSinceBaseTest >> testExportWritesTheClassesTheImageAddedAndRemoved [
 ]
 
 { #category : 'tests' }
+MCPExportSinceBaseTest >> testExportsToASparseCheckoutGoOnFromAPartOfAPackage [
+	"The first export leaves only the file it changed in a directory that git left out. The others of the package still count as HEAD holds them: a method of theirs that the image adds or changes is written."
+
+	self withSparseCheckoutDo: [ :repositoryName :location |
+			self compile: 'one' answering: '11' in: 'MCPLineEndsBeta'.
+			self assertSilentExportOf: repositoryName.
+			self assert: (self uncommittedPathsIn: location) equals: { self betaPath }.
+
+			self compile: 'one' answering: '12' in: 'MCPLineEndsGamma'.
+			self compile: 'three' answering: '3' in: 'MCPLineEndsGamma'.
+			self assertSilentExportOf: repositoryName.
+			self assert: (self uncommittedPathsIn: location) equals: {
+					self betaPath.
+					self gammaPath }.
+			#( '^ 12' '^ 3' ) do: [ :each |
+				self assert: ((location resolveString: self gammaPath) contents includesSubstring: each) description: each ].
+			self deny: (self resultIndicatesError: (self commitRepositoryNamed: repositoryName message: 'Both')).
+			self assertEmpty: (self uncommittedPathsIn: location).
+			self assertSilentExportOf: repositoryName.
+			self assertEmpty: (self uncommittedPathsIn: location) ]
+]
+
+{ #category : 'tests' }
 MCPExportSinceBaseTest >> testReloadMakesHeadTheBase [
 	"The image holds HEAD after it, and an export then writes what changed since."
 
@@ -214,4 +308,20 @@ MCPExportSinceBaseTest >> withOlderImageDo: aBlock [
 			self commitProbeOutsideTheImageTo: (self alphaFileIn: location).
 			self adoptHeadOf: repositoryName.
 			aBlock value: repositoryName value: location ]
+]
+
+{ #category : 'helpers' }
+MCPExportSinceBaseTest >> withSparseCheckoutDo: aBlock [
+	"The image was built from HEAD. The second package has two classes, and the checkout leaves out its directory."
+
+	self withCheckoutDo: [ :repositoryName :location |
+			[
+				self createClassNamed: 'MCPLineEndsGamma' inPackageNamed: 'MCPLineEnds-B'.
+				#( 'one' 'two' ) do: [ :each | self compile: each answering: '1' in: 'MCPLineEndsGamma' ].
+				self deny: (self resultIndicatesError: (self commitRepositoryNamed: repositoryName message: 'Add a class')).
+				MCPRepositoryCommand new
+					keepBaseCommitId: (self git: 'rev-parse HEAD' in: location)
+					of: (self repositoryNamed: repositoryName).
+				self git: 'sparse-checkout set --cone src/MCPLineEnds-A' in: location.
+				aBlock value: repositoryName value: location ] ensure: [ self removeClassNamed: 'MCPLineEndsGamma' ] ]
 ]

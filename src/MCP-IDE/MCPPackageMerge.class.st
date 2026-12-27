@@ -5,8 +5,11 @@ Each side is a dictionary of Monticello definitions by what they define, as MCPT
 
 The image changed a definition that it holds otherwise than the base or than it knew the files to. The files keep every other one, so a definition that only the files changed stays as they have it. A definition that both changed is in overwrittenKeys: writing the image's would undo the files'.
 
+A method needs its class. When one side removed a class in which the other added or changed a method, the class goes or stays whole, as the image has it, and overwrittenKeys has what that would undo.
+
 	merge := MCPPackageMerge image: inImage base: inBase files: inFiles known: nil.
 	merge overwrittenKeys ifEmpty: [ merge mergedDefinitions ]
+
 "
 Class {
 	#name : 'MCPPackageMerge',
@@ -41,16 +44,26 @@ MCPPackageMerge >> acceptedDefinitions [
 	^ self definitions: inImage takingChangedFrom: inFiles
 ]
 
+{ #category : 'private' }
+MCPPackageMerge >> allKeys [
+
+	^ inImage keys asSet
+		  addAll: inFiles keys;
+		  yourself
+]
+
 { #category : 'accessing' }
 MCPPackageMerge >> changedKeys [
-	"What the image changed and the files hold otherwise."
+	"What the image changed and the files hold otherwise, with the whole of each class that only one of them still defines."
 
-	^ changedKeys ifNil: [
-			  changedKeys := (inImage keys asSet
-				                  addAll: inFiles keys;
-				                  yourself) select: [ :key |
-					                 (self is: key in: inImage asIn: inFiles) not and: [
-						                 ((self is: key in: inImage asIn: inBase) and: [ self is: key in: inImage asIn: known ]) not ] ] ]
+	^ changedKeys ifNil: [ changedKeys := self withClassesTornBy: (self allKeys select: [ :key | self imageChanged: key ]) ]
+]
+
+{ #category : 'private' }
+MCPPackageMerge >> classKeyOf: aKey [
+	"The description Monticello gives a definition begins with the name of its class, and that of the class is this name alone."
+
+	^ { aKey first }
 ]
 
 { #category : 'accessing' }
@@ -74,6 +87,13 @@ MCPPackageMerge >> definitions: definitions takingChangedFrom: others [
 MCPPackageMerge >> fileDefinitions [
 
 	^ inFiles
+]
+
+{ #category : 'private' }
+MCPPackageMerge >> imageChanged: aKey [
+
+	^ (self is: aKey in: inImage asIn: inFiles) not and: [
+		  ((self is: aKey in: inImage asIn: inBase) and: [ self is: aKey in: inImage asIn: known ]) not ]
 ]
 
 { #category : 'accessing' }
@@ -105,6 +125,14 @@ MCPPackageMerge >> isEmpty [
 	^ self changedKeys isEmpty
 ]
 
+{ #category : 'testing' }
+MCPPackageMerge >> isTorn: aClassKey [
+	"Whether one side removed the class and the other did not. A class that one side added, neither removed."
+
+	^ (inImage includesKey: aClassKey) ~= (inFiles includesKey: aClassKey) and: [
+		  (inBase includesKey: aClassKey) or: [ known includesKey: aClassKey ] ]
+]
+
 { #category : 'accessing' }
 MCPPackageMerge >> knownDefinitions [
 
@@ -132,4 +160,15 @@ MCPPackageMerge >> restoredKeys [
 	^ self changedKeys select: [ :key |
 			  (self is: key in: inImage asIn: known) and: [
 				  (self is: key in: inFiles asIn: inBase) and: [ (self is: key in: inFiles asIn: known) not ] ] ]
+]
+
+{ #category : 'private' }
+MCPPackageMerge >> withClassesTornBy: keys [
+	"A class goes or stays with all its methods. When the image changed one that the files removed, or removed one that the files keep, definitions compared one by one would leave methods without their class, which no file can hold. Each other definition of such a class that the two hold otherwise counts as changed too."
+
+	| tornKeys |
+	tornKeys := (keys collect: [ :key | self classKeyOf: key ]) select: [ :each | self isTorn: each ].
+	tornKeys ifEmpty: [ ^ keys ].
+	^ self allKeys select: [ :key |
+		  (keys includes: key) or: [ (tornKeys includes: (self classKeyOf: key)) and: [ (self is: key in: inImage asIn: inFiles) not ] ] ]
 ]

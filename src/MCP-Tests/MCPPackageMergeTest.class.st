@@ -26,6 +26,102 @@ MCPPackageMergeTest >> mergeOf: anImageValue base: aBaseValue files: aFilesValue
 ]
 
 { #category : 'tests' }
+MCPPackageMergeTest >> testAClassOnlyOneSideRemovedIsNoConflict [
+	"The other side has it as the base does. A method that the files keep of it extends a class of another package from now on."
+
+	| base extended merge |
+	base := {
+		        (#( Alpha ) -> #class).
+		        (#( Alpha one false ) -> #one) } asDictionary.
+	extended := { (#( Alpha one false ) -> #extension) } asDictionary.
+	merge := MCPPackageMerge
+		         image: base
+		         base: base
+		         files: extended
+		         known: nil.
+	self assertEmpty: merge changedKeys.
+	merge := MCPPackageMerge
+		         image: extended
+		         base: base
+		         files: base
+		         known: nil.
+	self assertEmpty: merge overwrittenKeys.
+	self assert: merge mergedDefinitions asArray equals: #( #extension )
+]
+
+{ #category : 'tests' }
+MCPPackageMergeTest >> testAClassTheFilesRemovedAndTheImageAddedAMethodToIsOverwritten [
+	"The method would have no class in the files. Adopted, the class is written whole, as the image has it."
+
+	| base files image known merge |
+	base := {
+		        (#( Alpha ) -> #class).
+		        (#( Alpha one false ) -> #one).
+		        (#( Beta ) -> #other) } asDictionary.
+	files := { (#( Beta ) -> #other) } asDictionary.
+	image := base copy.
+	image at: #( Alpha two false ) put: #two.
+	merge := MCPPackageMerge
+		         image: image
+		         base: base
+		         files: files
+		         known: nil.
+	self assertCollection: merge overwrittenKeys hasSameElements: #( #( Alpha ) #( Alpha one false ) ).
+
+	known := Dictionary new.
+	merge acceptedDefinitions do: [ :each | known at: (image keyAtValue: each) put: each ].
+	merge := MCPPackageMerge
+		         image: image
+		         base: base
+		         files: files
+		         known: known.
+	self assertEmpty: merge overwrittenKeys.
+	self assertCollection: merge mergedDefinitions hasSameElements: #( #class #one #two #other )
+]
+
+{ #category : 'tests' }
+MCPPackageMergeTest >> testAClassTheImageRemovedAndTheFilesAddedAMethodToIsOverwritten [
+	"Their method would go with the class. Adopted, it does."
+
+	| base files merge |
+	base := {
+		        (#( Alpha ) -> #class).
+		        (#( Alpha one false ) -> #one) } asDictionary.
+	files := base copy.
+	files at: #( Alpha two false ) put: #two.
+	merge := MCPPackageMerge
+		         image: Dictionary new
+		         base: base
+		         files: files
+		         known: nil.
+	self assertCollection: merge overwrittenKeys hasSameElements: #( #( Alpha two false ) ).
+
+	self assertCollection: merge acceptedDefinitions hasSameElements: #( #class #one #two ).
+	merge := MCPPackageMerge
+		         image: Dictionary new
+		         base: base
+		         files: files
+		         known: files.
+	self assertEmpty: merge overwrittenKeys.
+	self assertEmpty: merge mergedDefinitions
+]
+
+{ #category : 'tests' }
+MCPPackageMergeTest >> testAMethodOfAClassNeitherSideDefinesIsWritten [
+	"An extension of a class of another package."
+
+	| image merge |
+	image := { (#( Alpha one false ) -> #one) } asDictionary.
+	merge := MCPPackageMerge
+		         image: image
+		         base: Dictionary new
+		         files: { (#( Alpha two false ) -> #two) } asDictionary
+		         known: nil.
+	self assertEmpty: merge overwrittenKeys.
+	self assertCollection: merge mergedDefinitions hasSameElements: #( #one #two )
+]
+
+{ #category : 'tests' }
 MCPPackageMergeTest >> testAdoptedFilesGiveWayToTheImage [
 	"The caller accepted what both changed: known as the files have it, the image's is written."
 

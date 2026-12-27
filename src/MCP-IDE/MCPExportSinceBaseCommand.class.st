@@ -1,19 +1,24 @@
 "
 Exports to a checkout that holds the commit the image was built from, and most often newer ones: an image of Pharo and a checkout of Pharo. The image cannot reload such packages as those of a project, so it stays older than the files, and writing its packages whole would undo what others changed since.
 
-I compare each package with that commit, the base, and write only what the image changed. An MCPPackageMerge says what that is, definition by definition. Only the files that hold it change, also in a sparse checkout, which lacks the directories of most packages.
+I compare each package with that commit, the base, and write only what the image changed. An MCPPackageMerge says what that is, definition by definition. Only the files that hold it change.
 
-I refuse before anything is written in two cases. The files changed the same definition as the image: repository_head_adopt then has the image's written. The clone lacks the base, as a shallow clone does: git has to fetch it.
+A sparse checkout lacks the files of most packages. I read those of a package as HEAD holds them, whether the checkout has none of its files or some, and write only the ones the image changed. git does not look for a file it left out, so I have it look for each one the image removed.
+
+I refuse before anything is written in two cases. The files changed the same definition as the image, or one side changed a class that the other removed: repository_head_adopt then has the image's written. The clone lacks the base, as a shallow clone does: git has to fetch it.
 
 	export := MCPExportRepositoryCommand repository: aRepository.
 	export differingPackageNames
+
 "
 Class {
 	#name : 'MCPExportSinceBaseCommand',
 	#superclass : 'MCPExportRepositoryCommand',
 	#instVars : [
 		'merges',
-		'head'
+		'head',
+		'leftOutPaths',
+		'deletedLeftOutPaths'
 	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
@@ -56,12 +61,49 @@ MCPExportSinceBaseCommand >> baseMissingMessage [
 					   ifFalse: [ '' ]) << 'origin ' << commitId << '.' ]
 ]
 
+{ #category : 'private' }
+MCPExportSinceBaseCommand >> deleteEmptyDirectoriesOf: anIcePackage [
+	"The writers leave them in a sparse checkout, once the files it left out are gone again. git keeps no empty directory."
+
+	| directory |
+	directory := (self directoriesOf: { anIcePackage } in: repository) first.
+	directory isDirectory ifFalse: [ ^ self ].
+	(directory allDirectories sorted: [ :a :b | a path size > b path size ]) do: [ :each | each hasChildren ifFalse: [ each delete ] ]
+]
+
+{ #category : 'accessing' }
+MCPExportSinceBaseCommand >> deletedPaths [
+	"With the files that a sparse checkout did not have on disk either."
+
+	^ self sortedStringsFrom: super deletedPaths , deletedLeftOutPaths
+]
+
 { #category : 'accessing' }
 MCPExportSinceBaseCommand >> differingPackageNames [
 
 	^ self lacksBase
 		  ifTrue: [ super differingPackageNames ]
 		  ifFalse: [ self sortedStringsFrom: (self merges collect: [ :each | each key name ]) ]
+]
+
+{ #category : 'private - sparse checkout' }
+MCPExportSinceBaseCommand >> directoryHoldingAllOf: anIcePackage in: aDirectory writer: aWriterClass [
+	"The source directory, or a copy in memory of what it has of the package, with the files a sparse checkout left out. Reading the package from the files on disk alone would take the others for removed."
+
+	| copy files leftOut packageDirectory |
+	packageDirectory := aDirectory / (aWriterClass directoryNameFor: anIcePackage) asString.
+	leftOut := self leftOutFilesIn: packageDirectory.
+	leftOut ifEmpty: [ ^ aDirectory ].
+	files := OrderedCollection new.
+	aDirectory isDirectory ifTrue: [ files addAll: aDirectory files ].
+	packageDirectory isDirectory ifTrue: [ files addAll: packageDirectory allFiles ].
+	copy := FileSystem memory root.
+	(self bytesByPathOf: files in: repository) , leftOut keysAndValuesDo: [ :path :bytes |
+			| file |
+			file := copy resolveString: path.
+			file parent ensureCreateDirectory.
+			self write: bytes to: file ].
+	^ copy resolveString: (self pathFromRoot: aDirectory in: repository)
 ]
 
 { #category : 'private' }
@@ -76,6 +118,21 @@ MCPExportSinceBaseCommand >> filesOf: anIcePackage [
 		  in: repository
 ]
 
+{ #category : 'private - sparse checkout' }
+MCPExportSinceBaseCommand >> haveGitSeeDeletionOf: paths [
+	"git does not look for a file the checkout left out, so one the image removed would stay in every commit. The index keeps its content: nothing is staged."
+
+	paths do: [ :each |
+			self
+				runGitArguments: {
+						'update-index'.
+						'--no-skip-worktree'.
+						'--'.
+						each }
+				in: repository
+				ifFailed: [ :gitResult | self signalGitCommandFailed: gitResult action: 'update-index' ] ]
+]
+
 { #category : 'accessing' }
 MCPExportSinceBaseCommand >> headWarnings [
 
@@ -87,7 +144,8 @@ MCPExportSinceBaseCommand >> headWarnings [
 MCPExportSinceBaseCommand >> initializeRepository: aRepository [
 
 	super initializeRepository: aRepository.
-	head := MCPTakeHeadCommand repository: aRepository
+	head := MCPTakeHeadCommand repository: aRepository.
+	deletedLeftOutPaths := OrderedCollection new
 ]
 
 { #category : 'testing' }
@@ -104,12 +162,48 @@ MCPExportSinceBaseCommand >> lacksBase [
 	^ self baseCommit isUnknownCommit
 ]
 
+{ #category : 'private - sparse checkout' }
+MCPExportSinceBaseCommand >> leftOutFilesIn: aDirectory [
+	"The bytes HEAD has of each file of the directory that the checkout left out, by path."
+
+	| files prefix root |
+	prefix := (self pathFromRoot: aDirectory in: repository) , '/'.
+	root := repository location asFileReference.
+	files := Dictionary new.
+	(self leftOutPaths select: [ :each | (each beginsWith: prefix) and: [ (root resolveString: each) exists not ] ]) ifNotEmpty: [
+			:paths |
+			| committed |
+			committed := repository headCommit fileSystem.
+			paths do: [ :each |
+					| file |
+					file := committed resolveString: each.
+					file exists ifTrue: [ files at: each put: (self bytesOf: file) ] ] ].
+	^ files
+]
+
+{ #category : 'private - sparse checkout' }
+MCPExportSinceBaseCommand >> leftOutPaths [
+	"The files a sparse checkout does not have on disk, for git to take as HEAD has them."
+
+	^ leftOutPaths ifNil: [
+			  leftOutPaths := (self isSparse: repository)
+				                  ifTrue: [ self readLeftOutPaths ]
+				                  ifFalse: [ #(  ) ] ]
+]
+
+{ #category : 'private' }
+MCPExportSinceBaseCommand >> leftOutPathsIn: filesByPath absentFrom: others [
+
+	^ filesByPath keys select: [ :path |
+		  (self leftOutPaths includes: path) and: [ others noneSatisfy: [ :each | each includesKey: path ] ] ]
+]
+
 { #category : 'private' }
 MCPExportSinceBaseCommand >> mergeOf: anIcePackage with: aVersionOrNil [
 	"The version is what the files hold, nil when they hold nothing of the package."
 
 	| exported files |
-	files := aVersionOrNil ifNil: [ self snapshotOfMissingPackage: anIcePackage ] ifNotNil: [ aVersionOrNil snapshot ].
+	files := aVersionOrNil ifNil: [ MCSnapshot empty ] ifNotNil: [ aVersionOrNil snapshot ].
 	exported := self exportedSnapshotsOf: repository.
 	^ MCPPackageMerge
 		  image: (head definitionsOf: (MCPackage named: anIcePackage name) snapshot)
@@ -184,17 +278,35 @@ MCPExportSinceBaseCommand >> packagesToWrite [
 	^ self merges collect: [ :each | each key ]
 ]
 
+{ #category : 'private - sparse checkout' }
+MCPExportSinceBaseCommand >> readLeftOutPaths [
+	"git marks them with an S."
+
+	| output |
+	output := (self
+		           runGitArguments: #( '-c' 'core.quotePath=false' 'ls-files' '-t' )
+		           in: repository
+		           ifFailed: [ :gitResult | self signalGitCommandFailed: gitResult action: 'ls-files' ]) at: #output.
+	^ (output lines select: [ :each | each beginsWith: 'S ' ] thenCollect: [ :each | self unquotedGitPath: (each allButFirst: 2) ])
+		  asSet
+]
+
 { #category : 'private' }
 MCPExportSinceBaseCommand >> readMerges [
 
 	| directory |
 	directory := self sourceDirectoryAtHeadOf: repository.
 	^ self withoutLeavingFiletreeMarkerIn: directory do: [
-			  | sourceRepository writerClass |
+			  | writerClass |
 			  writerClass := self sourceWriterClassFor: repository.
-			  sourceRepository := self sourceRepositoryFor: repository writer: writerClass at: directory.
 			  self packagesToCompare asArray
-				  collect: [ :each | each -> (self mergeOf: each with: (self versionIn: sourceRepository for: each writer: writerClass)) ]
+				  collect: [ :each |
+						  | sourceRepository |
+						  sourceRepository := self
+							                      sourceRepositoryFor: repository
+							                      writer: writerClass
+							                      at: (self directoryHoldingAllOf: each in: directory writer: writerClass).
+						  each -> (self mergeOf: each with: (self versionIn: sourceRepository for: each writer: writerClass)) ]
 				  thenReject: [ :each | each value isEmpty ] ]
 ]
 
@@ -216,7 +328,8 @@ MCPExportSinceBaseCommand >> restoreAll: filesByPath of: anIcePackage [
 
 	((self filesOf: anIcePackage) keys asSet
 		 addAll: filesByPath keys;
-		 yourself) do: [ :path | self restore: path from: filesByPath ]
+		 yourself) do: [ :path | self restore: path from: filesByPath ].
+	self deleteEmptyDirectoriesOf: anIcePackage
 ]
 
 { #category : 'private' }
@@ -240,15 +353,6 @@ MCPExportSinceBaseCommand >> signalOverwrittenNames: names [
 			(#repository -> repository name).
 			(#baseCommit -> (self baseCommitIdOf: repository)).
 			(#names -> names asArray) } asDictionary
-]
-
-{ #category : 'private' }
-MCPExportSinceBaseCommand >> snapshotOfMissingPackage: anIcePackage [
-	"A sparse checkout leaves out the directories of packages that HEAD holds."
-
-	^ (self isSparse: repository)
-		  ifTrue: [ head snapshotOf: anIcePackage at: repository headCommit ]
-		  ifFalse: [ MCSnapshot empty ]
 ]
 
 { #category : 'executing' }
@@ -282,7 +386,7 @@ MCPExportSinceBaseCommand >> unloadedPackageNames [
 
 { #category : 'private' }
 MCPExportSinceBaseCommand >> write: aMerge of: anIcePackage through: aWriterClass [
-	"The writers write a package whole, in their own way, which is not always the way of its files. Write first what the files hold, then the merge: a file that comes out alike both times is one the image did not change, and gets back the bytes it had. So does every file when a writer fails."
+	"The writers write a package whole, in their own way, which is not always the way of its files. Write first what the files hold, then the merge: a file that comes out alike both times is one the image did not change, and gets back the bytes it had, or goes when a sparse checkout left it out. So does every file when a writer fails."
 
 	| after before unchanged |
 	before := self filesOf: anIcePackage.
@@ -296,7 +400,11 @@ MCPExportSinceBaseCommand >> write: aMerge of: anIcePackage through: aWriterClas
 	(before keys asSet
 		 addAll: after keys;
 		 yourself) do: [ :path |
-		(after at: path ifAbsent: [ nil ]) = (unchanged at: path ifAbsent: [ nil ]) ifTrue: [ self restore: path from: before ] ]
+		(after at: path ifAbsent: [ nil ]) = (unchanged at: path ifAbsent: [ nil ]) ifTrue: [ self restore: path from: before ] ].
+	self deleteEmptyDirectoriesOf: anIcePackage.
+	deletedLeftOutPaths addAll: (self leftOutPathsIn: unchanged absentFrom: {
+				 before.
+				 after })
 ]
 
 { #category : 'private' }
@@ -325,5 +433,6 @@ MCPExportSinceBaseCommand >> writePackages [
 	self merges do: [ :each |
 			self write: each value of: each key through: writerClass.
 			exported at: each key name asString put: (MCPackage named: each key name) snapshot ].
-	self keepExportedSnapshots: exported of: repository
+	self keepExportedSnapshots: exported of: repository.
+	self haveGitSeeDeletionOf: deletedLeftOutPaths
 ]
