@@ -3,13 +3,13 @@ The hits one critique_run found, in the order its pages list them.
 
 A run over a scope small enough to count goes to its end, so I say how many hits each rule has. critique_run then keeps me, and a later page is read from me instead of running every rule again. A run over more than that, such as the whole image, stops at a maximum, and I know no count.
 
-I answer later pages only while the image is the one the rules read: any change to code outdates me, and so does turning a rule on or off.
+I answer later pages only while the image is the one the rules read: any change to code outdates me, one made while the rules run included, and so does turning a rule on or off.
 
 ```
 hits := MCPCritiqueHits new stopAt: 21.
+hits keepFor: criteria.
 hits add: entry.
 hits isFull. ""false, so the run goes on""
-hits keepFor: criteria.
 hits answers: criteria. ""true until code changes""
 ```
 "
@@ -83,7 +83,7 @@ MCPCritiqueHits >> isFull [
 
 { #category : 'keeping' }
 MCPCritiqueHits >> keepFor: aCriteria [
-	"Answer later pages of the run aCriteria describes, until the image changes."
+	"Answer later pages of the run aCriteria describes, until the image changes. Sent before the rules run, since code can change while they do."
 
 	criteria := aCriteria.
 	enabledRules := self currentlyEnabledRules.

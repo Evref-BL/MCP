@@ -177,6 +177,25 @@ MCPToolRunCritiquesTest >> tearDown [
 ]
 
 { #category : 'tests' }
+MCPToolRunCritiquesTest >> testACodeChangeDuringARunOutdatesItsHits [
+	"Another call can change code while the rules run, so the hits of that run are not what a later page would find."
+
+	| changing request tool unchanged |
+	tool := MCPToolRunCritiques new.
+	request := MCPToolRequest tool: tool arguments: { (#offset -> 1) } asDictionary.
+	changing := MCPCountingScopeQuery new
+		            classNames: { self fixtureClassName };
+		            whenGathered: [ self compileAssignmentsInBlocks: 1 ];
+		            yourself.
+	tool queryEntriesForRequest: request scopeQuery: changing.
+	unchanged := MCPCountingScopeQuery new
+		             classNames: { self fixtureClassName };
+		             yourself.
+	tool queryEntriesForRequest: request scopeQuery: unchanged.
+	self assert: unchanged methodsCount equals: 1
+]
+
+{ #category : 'tests' }
 MCPToolRunCritiquesTest >> testALaterPageDoesNotRunTheRulesAgain [
 	"The hits the last run kept answer it, until code changes. A first page always runs the rules."
 

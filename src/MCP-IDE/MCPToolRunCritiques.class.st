@@ -331,7 +331,7 @@ MCPToolRunCritiques >> nodeCritiquesOfRuleClass: ruleClass in: aCritiqueScope ru
 
 { #category : 'private - template' }
 MCPToolRunCritiques >> queryEntriesForRequest: request scopeQuery: scopeQuery [
-	"The hits of the request. A first page always runs the rules. A later page is read from the hits the last run kept, as long as they are what the rules would find now; its scope is still resolved, for the warnings on it."
+	"The hits of the request. A first page always runs the rules. A later page is read from the hits the last run kept, as long as they are what the rules would find now; its scope is still resolved, for the warnings on it. The hits are kept before the rules run, so that a change to code during the run outdates them too."
 
 	| criteria hits offset |
 	offset := request integerArgumentOrDefaultNamed: 'offset'.
@@ -340,8 +340,10 @@ MCPToolRunCritiques >> queryEntriesForRequest: request scopeQuery: scopeQuery [
 			scopeQuery behaviors.
 			^ lastHits ].
 	lastHits := nil.
-	hits := self runRulesForRequest: request scope: (MCPCritiqueScope on: scopeQuery).
-	hits holdsEveryHit ifTrue: [ lastHits := hits keepFor: criteria ].
+	hits := MCPCritiqueHits new.
+	hits keepFor: criteria.
+	self runRulesForRequest: request scope: (MCPCritiqueScope on: scopeQuery) into: hits.
+	hits holdsEveryHit ifTrue: [ lastHits := hits ].
 	^ hits
 ]
 
@@ -457,10 +459,10 @@ MCPToolRunCritiques >> ruleTextOn: stream for: group [
 ]
 
 { #category : 'private - running' }
-MCPToolRunCritiques >> runRulesForRequest: request scope: critiqueScope [
+MCPToolRunCritiques >> runRulesForRequest: request scope: critiqueScope into: hits [
 	"MCP's own rules answer only an agent, which this is. A scope that is not counted is left one hit past the page, so whether another page follows is known without running every rule. Rules the caller names run though the image has them off."
 
-	| hits manifestRules namedByCaller ruleClasses runsOn |
+	| manifestRules namedByCaller ruleClasses runsOn |
 	ruleClasses := self ruleClassesFromRequest: request.
 	namedByCaller := (request uniqueStringCollectionArgumentNamed: 'ruleClasses') isNotEmpty.
 	manifestRules := IdentityDictionary new.
@@ -470,7 +472,6 @@ MCPToolRunCritiques >> runRulesForRequest: request scope: critiqueScope [
 			          runsOn: entity
 			          namedByCaller: namedByCaller
 			          manifestRules: manifestRules ].
-	hits := MCPCritiqueHits new.
 	critiqueScope isCountable ifFalse: [
 		hits stopAt: (request integerArgumentOrDefaultNamed: 'offset') + self uncountedPageLimit + 1 ].
 	MCPAgentCritiquing value: true during: [
@@ -481,8 +482,7 @@ MCPToolRunCritiques >> runRulesForRequest: request scope: critiqueScope [
 						runsOn: runsOn
 						do: [ :critique :rule :entity |
 								hits add: (self critiqueEntryFor: critique rule: rule fallbackEntity: entity).
-								hits isFull ifTrue: [ ^ hits ] ] ] ].
-	^ hits
+								hits isFull ifTrue: [ ^ self ] ] ] ]
 ]
 
 { #category : 'private - template' }
