@@ -38,7 +38,8 @@ MCPToolRestoreLostChanges >> buildInputSchema [
 					   itemDescription: 'Element name.').
 				  (self
 					   booleanSchemaPropertyNamed: 'force'
-					   description: 'Restore a change even where the image changed the element since its save, discarding that change.'
+					   description:
+					   'Restore a change even where the image changed the element since its save, discarding that change, or where others need a load first.'
 					   default: false) }
 		  required: #(  )
 ]
@@ -66,19 +67,41 @@ MCPToolRestoreLostChanges >> changesNamed: someElementNames among: someLostChang
 MCPToolRestoreLostChanges >> changesToRestoreFor: request from: aLostChangeQuery into: data [
 	"Every lost change, or those the request names. A change the image made since its save is refused unless the request forces it, since restoring discards it."
 
-	| chosen lostChanges |
+	| chosen isForced lostChanges |
 	lostChanges := aLostChangeQuery lostChanges.
-	chosen := (self elementNamesOf: request) ifEmpty: [ lostChanges ] ifNotEmpty: [ :names |
-			          self
-				          changesNamed: names
-				          among: lostChanges
-				          of: aLostChangeQuery
-				          into: data ].
-	(request booleanArgumentOrDefaultNamed: 'force') ifTrue: [ ^ chosen ].
+	isForced := request booleanArgumentOrDefaultNamed: 'force'.
+	chosen := (self elementNamesOf: request)
+		          ifEmpty: [
+				          isForced ifFalse: [ self checkNoLoadComesFirst: aLostChangeQuery ].
+				          lostChanges ]
+		          ifNotEmpty: [ :names |
+				          self
+					          changesNamed: names
+					          among: lostChanges
+					          of: aLostChangeQuery
+					          into: data ].
+	isForced ifTrue: [ ^ chosen ].
 	chosen
 		select: [ :each | each isChangedSinceSave ]
 		thenDo: [ :each | (data at: #notRestored) add: (self rowFor: each because: self forceableConflictReason) ].
 	^ chosen reject: [ :each | each isChangedSinceSave ]
+]
+
+{ #category : 'private - execution' }
+MCPToolRestoreLostChanges >> checkNoLoadComesFirst: aLostChangeQuery [
+	"Refuse to restore a part before the load the rest needs: the packages restored in part would hold changes, and Monticello does not load over them."
+
+	| changes lostChanges |
+	lostChanges := aLostChangeQuery lostChanges.
+	changes := aLostChangeQuery changesNeedingALoadAmong: lostChanges.
+	changes ifEmpty: [ ^ self ].
+	MCPCommandError
+		signalErrorCode: #LoadComesFirst
+		message: (String streamContents: [ :stream |
+					 stream << 'Restored nothing yet, of ' << (self textForCount: lostChanges size noun: 'lost change') << '. '
+					 << (self loadFirstTextFor: changes)
+					 << ' The load would not replace a package restored in part. If it cannot be loaded, force restores the others.' ])
+		details: Dictionary new
 ]
 
 { #category : 'private - execution' }

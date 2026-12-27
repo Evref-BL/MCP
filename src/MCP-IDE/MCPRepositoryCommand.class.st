@@ -42,7 +42,7 @@ MCPRepositoryCommand >> adoptHeadCommit: headCommit for: aRepository [
 
 	| workingCopy |
 	workingCopy := aRepository workingCopy.
-	(self commit: workingCopy referenceCommit equals: headCommit) ifFalse: [ workingCopy referenceCommit: headCommit ].
+	(self commit: workingCopy referenceCommit equals: headCommit) ifFalse: [ self moveReferenceOf: aRepository to: headCommit ].
 	workingCopy forceCalculateDirtyPackages
 ]
 
@@ -232,6 +232,26 @@ MCPRepositoryCommand >> loadVersionsReplacingImageChanges: versions [
 	^ absent
 ]
 
+{ #category : 'iceberg state' }
+MCPRepositoryCommand >> moveReferenceOf: aRepository to: headCommit [
+	"Iceberg reads the source directory and the packages of a repository from the commit it refers to alone. A source directory other than the one the commit's .project names was given to the repository, and stays. So do the packages added to it or removed from it since the commit it referred to; the others are those headCommit holds. In a merge Iceberg refers to several commits, and only it says what comes of them."
+
+	| committedNames givenDirectory names previousCommit registeredNames workingCopy |
+	workingCopy := aRepository workingCopy.
+	previousCommit := workingCopy referenceCommit.
+	previousCommit isCollection ifTrue: [ ^ workingCopy referenceCommit: headCommit ].
+	registeredNames := self sortedStringsFrom: workingCopy packageNames.
+	committedNames := self packageNamesIn: previousCommit under: aRepository subdirectoryPath.
+	givenDirectory := (self readsTheSourceDirectoryOfItsCommit: aRepository) ifFalse: [ aRepository subdirectory ].
+	workingCopy referenceCommit: headCommit.
+	givenDirectory ifNotNil: [ :directory | self setSubdirectory: directory on: aRepository ].
+
+	names := (self packageNamesIn: headCommit under: aRepository subdirectoryPath) asSet.
+	names removeAllFoundIn: (committedNames reject: [ :each | registeredNames includes: each ]).
+	names addAll: (registeredNames reject: [ :each | committedNames includes: each ]).
+	self setPackageNames: names on: aRepository
+]
+
 { #category : 'private - git' }
 MCPRepositoryCommand >> normalizedSystemStatusFrom: anInteger [
 
@@ -274,6 +294,18 @@ MCPRepositoryCommand >> packageNamesDeclaredInMethod: aSourceString [
 					  (node selector beginsWith: 'package:') and: [
 						  node arguments first isLiteralNode and: [ node arguments first value isString ] ] ] ]
 		  thenCollect: [ :node | node arguments first value asString ]
+]
+
+{ #category : 'packages' }
+MCPRepositoryCommand >> packageNamesIn: aCommit under: aSourceDirectoryPath [
+	"The names of the packages aCommit holds in that directory. None when it has no such directory, or when it is no commit the clone knows: such a commit has no files, and no writer class either."
+
+	| directory |
+	directory := aCommit fileSystem resolve: aSourceDirectoryPath.
+	directory exists ifFalse: [ ^ #(  ) ].
+	^ directory children
+		  select: [ :each | aCommit writerClass isValidPackage: each ]
+		  thenCollect: [ :each | (aCommit writerClass packageNameFromDirectory: each) asString ]
 ]
 
 { #category : 'private - source format' }
@@ -392,6 +424,15 @@ MCPRepositoryCommand >> runGitArguments: arguments in: aRepository ifFailed: fai
 	status := result at: #status.
 	status = 0 ifTrue: [ ^ result ].
 	^ failureBlock cull: result
+]
+
+{ #category : 'packages' }
+MCPRepositoryCommand >> setPackageNames: names on: aRepository [
+
+	(self sortedStringsFrom: aRepository workingCopy packageNames)
+		reject: [ :each | names includes: each ]
+		thenDo: [ :each | self removePackageNamed: each from: aRepository ].
+	names do: [ :each | self addPackageNamed: each to: aRepository ]
 ]
 
 { #category : 'iceberg state' }

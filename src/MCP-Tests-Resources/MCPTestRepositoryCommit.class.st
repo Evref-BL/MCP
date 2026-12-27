@@ -26,6 +26,12 @@ MCPTestRepositoryCommit >> comment [
 ]
 
 { #category : 'accessing' }
+MCPTestRepositoryCommit >> fileSystem [
+
+	^ FileSystem memory root
+]
+
+{ #category : 'accessing' }
 MCPTestRepositoryCommit >> id [
 
 	^ id ifNil: [ '' ]
@@ -41,4 +47,10 @@ MCPTestRepositoryCommit >> id: aString [
 MCPTestRepositoryCommit >> isNoCommit [
 
 	^ false
+]
+
+{ #category : 'accessing' }
+MCPTestRepositoryCommit >> project [
+
+	^ IceUnbornProject new
 ]

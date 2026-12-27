@@ -586,8 +586,10 @@ MCP >> errorResultFor: error tool: aTool record: aRecord [
 MCP >> execute: aTool with: aRequest [
 	"A tool that changes code waits for any other call doing so: see MCP class>>codeChanges."
 
-	aTool changesCode ifFalse: [ ^ aTool executeWithRequest: aRequest ].
-	^ self class codeChanges critical: [ aTool executeWithRequest: aRequest ]
+	^ [
+		  aTool changesCode
+			  ifTrue: [ self class codeChanges critical: [ aTool executeWithRequest: aRequest ] ]
+			  ifFalse: [ aTool executeWithRequest: aRequest ] ] ensure: [ self flushChangeHistory ]
 ]
 
 { #category : 'private - tools' }
@@ -610,6 +612,17 @@ MCP >> executeTool: aTool withParams: arguments dispatchPath: dispatchPath paren
 		  dispatchPath: dispatchPath
 		  parentRecord: aRecord
 		  answering: [ :result | result asJRPCJSONForResponseFields: self toolResponseFields ]
+]
+
+{ #category : 'private - tools' }
+MCP >> flushChangeHistory [
+	"Epicea writes what it logs once no change came for a moment, so an image that quits right after a call would lose the call's changes from the history too. An image without Epicea has none, and one that cannot write it has the call's answer all the same."
+
+	self class environment at: #EpMonitor ifPresent: [ :monitor |
+			monitor hasCurrent ifTrue: [
+					[ monitor current log store flush ]
+						on: Error
+						do: [ :error | error return: nil ] ] ]
 ]
 
 { #category : 'private - completion' }

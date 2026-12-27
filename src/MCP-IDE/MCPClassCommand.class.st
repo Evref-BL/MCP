@@ -110,6 +110,16 @@ MCPClassCommand >> refuseSlotsWith: aLayoutClass [
 		(String streamContents: [ :stream | stream << 'With ' << aLayoutClass name << ', the class can have no slots' ])
 ]
 
+{ #category : 'private - checking' }
+MCPClassCommand >> refuseSlotsWith: aLayoutClass losing: someSlotNames [
+	"Pharo drops the slots of a class it gives a layout that holds none without a word, whether methods use them or not. So the call has to remove them itself, which names the methods using them."
+
+	((aLayoutClass includesBehavior: PointerLayout) or: [ someSlotNames isEmpty ]) ifTrue: [ ^ self ].
+	RBRefactoringError signal: (String streamContents: [ :stream |
+				 stream << 'With ' << aLayoutClass name << ', the class can have no slots, and it has ' << (', ' join: someSlotNames sorted)
+				 << '. Remove them in the same call' ])
+]
+
 { #category : 'private - resolving' }
 MCPClassCommand >> resolvedLayoutClassNamed: layoutName [
 

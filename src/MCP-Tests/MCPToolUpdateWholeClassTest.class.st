@@ -302,12 +302,54 @@ MCPToolUpdateWholeClassTest >> testALayoutThatPharoCannotGiveLeavesTheClassUnder
 	state := self stateWith: instances.
 	result := self update: {
 			          (#superclass -> 'Object').
-			          (#layout -> 'ByteLayout') }.
+			          (#layout -> 'ByteLayout').
+			          (#slots -> { (#remove -> #( 'own' )) } asDictionary) }.
 	(self resultIndicatesError: result) ifFalse: [
 			self assert: target superclass identicalTo: Object.
 			^ self assert: target classLayout class identicalTo: ByteLayout ].
 	self assert: (self stateWith: instances) equals: state.
 	self assert: ((self textFrom: result) endsWith: '. Nothing was changed.')
+]
+
+{ #category : 'tests - done as a whole' }
+MCPToolUpdateWholeClassTest >> testALayoutWithoutSlotsComesWithTheRemovalOfTheSlots [
+
+	| target |
+	target := self createTargetWithSlots: #( own ).
+	self assertDone: (self update: {
+				 (#layout -> 'ByteLayout').
+				 (#slots -> { (#remove -> #( 'own' )) } asDictionary) }).
+	self assert: target classLayout class identicalTo: ByteLayout.
+	self assertEmpty: target slots
+]
+
+{ #category : 'tests - refused as a whole' }
+MCPToolUpdateWholeClassTest >> testALayoutWithoutSlotsDropsNoSlotUnasked [
+	"Pharo drops them without a word, alone or with other changes, and the methods using them read undeclared variables."
+
+	| instances state target |
+	target := self createTargetWithSlots: #( own used ).
+	self defineAccessorsOf: 'used' in: target.
+	instances := { (self instanceOf: target holding: { ('own' -> 1) }) }.
+	state := self stateWith: instances.
+	{
+		#(  ).
+		{ (#comment -> 'Bytes.') }.
+		{ (#sharedVariables -> #( 'Shared' )) } } do: [ :others |
+			| result |
+			result := self update: { (#layout -> 'ByteLayout') } , others.
+			self assert: (self resultIndicatesError: result).
+			self assert: (self stateWith: instances) equals: state.
+			self assert: ((self textFrom: result) includesSubstring:
+					 'With ByteLayout, the class can have no slots, and it has own, used. Remove them in the same call') ].
+	self
+		assertRefused: (self update: {
+					 (#layout -> 'ByteLayout').
+					 (#slots -> { (#remove -> #( 'own' 'used' )) } asDictionary) })
+		leaving: state
+		with: instances
+		saying:
+		'Refactoring warning for changeDefinition: Methods use what this change takes away, and would read undeclared variables: MCPWholeUpdateTarget>>used (used); MCPWholeUpdateTarget>>used: (used). Rerun with force: true to proceed anyway. Nothing was changed.'
 ]
 
 { #category : 'tests - refused as a whole' }

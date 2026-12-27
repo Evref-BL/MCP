@@ -208,9 +208,9 @@ MCPNotUnderstoodNote >> instanceSideTextFor: aMethod [
 
 { #category : 'testing' }
 MCPNotUnderstoodNote >> leavesOutSuggestions [
-	"Whether the selectors that resemble the message are beside the point: nil's own say nothing of what was meant to be sent to it, and a message the other side of the class understands was not mistyped. Two messages run together are only a guess, which a mistyped selector can match too, so the selectors stay beside that note."
+	"Whether the selectors that resemble the message are beside the point: nil's own say nothing of what was meant to be sent to it, a message the other side of the class understands was not mistyped, and those that resemble onUpgradeUseIncoming keep the loaded version. Two messages run together are only a guess, which a mistyped selector can match too, so the selectors stay beside that note."
 
-	^ receiver isNil or: [ self otherSideText isNotNil ]
+	^ receiver isNil or: [ self otherSideText isNotNil or: [ self metacelloUpgradeText isNotNil ] ]
 ]
 
 { #category : 'accessing' }
@@ -218,7 +218,7 @@ MCPNotUnderstoodNote >> meantText [
 	"What the message was most likely meant to be, or nil when neither its receiver nor its keywords tell. That the other side of the class understands the whole selector is a fact, and comes before reading the keywords as two messages, a guess that every selector starting with one a class understands, such as at:, would match. A message sent to nil has none: nil understands nothing anyone means to send it. Nor has one whose selector is no symbol, as perform: nil raises before Pharo 14: it has no keywords to read."
 
 	(receiver isNil or: [ selector isSymbol not ]) ifTrue: [ ^ nil ].
-	^ self otherSideText ifNil: [ self chainedSendText ]
+	^ self otherSideText ifNil: [ self metacelloUpgradeText ifNil: [ self chainedSendText ] ]
 ]
 
 { #category : 'private' }
@@ -231,6 +231,17 @@ MCPNotUnderstoodNote >> messageNodeRunBy: aContext [
 		        do: [ :error | nil ].
 	(node isNotNil and: [ node isMessage ]) ifFalse: [ ^ nil ].
 	^ node
+]
+
+{ #category : 'private' }
+MCPNotUnderstoodNote >> metacelloUpgradeText [
+	"Metacello has onConflictUseIncoming and onDowngradeUseIncoming, and no such message for an upgrade, which it takes anyway."
+
+	((receiver isKindOf: Metacello) and: [ #( #onUpgradeUseIncoming #onUpgradeUseIncoming: ) includes: selector ]) ifFalse: [ ^ nil ].
+	^ String streamContents: [ :stream |
+			  stream << 'Metacello loads an upgrade unless told otherwise, so leave ' << selector
+			  <<
+			  ' out. The same project from another repository is a conflict: to load it, send onConflictUseIncoming; ignoreImage; get before load.' ]
 ]
 
 { #category : 'accessing' }
