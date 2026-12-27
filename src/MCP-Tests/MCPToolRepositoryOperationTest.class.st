@@ -113,11 +113,16 @@ MCPToolRepositoryOperationTest >> commitCheckoutNamed: aRepositoryName at: aLoca
 
 { #category : 'private' }
 MCPToolRepositoryOperationTest >> commitProbeOutsideTheImageTo: aClassFile [
-	"Add a method to the class's file and commit it with git, as a commit made outside the image would."
+	"Add a method to the class's file and commit it with git, as a commit made outside the image would. Its category is spelled as the file spells the others: Pharo 12 and before write a symbol."
 
+	| category source |
+	source := aClassFile contents.
+	category := (source includesSubstring: '#category : #')
+		            ifTrue: [ #probing ]
+		            ifFalse: [ 'probing' ].
 	self
 		write: (String streamContents: [ :stream |
-					 stream << aClassFile contents << String lf << '{ #category : ''probing'' }' << String lf
+					 stream << source << String lf << '{ #category : ' << category printString << ' }' << String lf
 					 << (aClassFile basename copyUpTo: $.) << ' >> probe [' << String lf << String tab << '^ 1' << String lf << ']' << String lf ])
 		to: aClassFile.
 	self commitAllIn: aClassFile parent parent parent message: 'Add probe outside the image'
