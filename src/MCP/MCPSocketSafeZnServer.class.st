@@ -70,9 +70,11 @@ MCPSocketSafeZnServer >> initializeServerSocket [
 	"Zinc creates the socket inside ZnNetworkingUtils and loses it when binding fails, leaving its three external semaphores registered. A server retrying on a port another process holds fills the external object table within seconds, after which nothing in the image can open a socket. Owning the socket here means a failed attempt destroys it."
 
 	| socket |
+	self refuseAPortHeldAtEveryAddress.
 	socket := self newServerSocket.
 	[
 		ZnNetworkingUtils default setServerSocketOptions: socket.
+		self refuseToSharePortOf: socket.
 		self bindingAddress
 			ifNil: [ socket listenOn: self port backlogSize: ZnNetworkingUtils listenBacklogSize ]
 			ifNotNil: [ :address | socket listenOn: self port backlogSize: ZnNetworkingUtils listenBacklogSize interface: address ].
@@ -157,11 +159,13 @@ MCPSocketSafeZnServer >> newServerSocket [
 
 { #category : 'private' }
 MCPSocketSafeZnServer >> pollSockets [
-	"The virtual machine reads its sockets only when the image relinquishes the processor, which the idle process does once nothing else runs. Code computing below this process, an evaluation or a process forked below it, would keep every call from being accepted, read or answered until it ended. Woken at this priority, above all of it, this process tells the machine to read them, without waiting."
+	"The virtual machine reads its sockets only when the image relinquishes the processor, which the idle process does once nothing else runs. Code computing below this process, an evaluation or a process forked below it, would keep every call from being accepted, read or answered until it ended. Woken at this priority, above all of it, this process tells the machine to read them."
 
+	| microseconds |
+	microseconds := self socketReadingMicroseconds.
 	[
 		(Delay forMilliseconds: self socketPollingMilliseconds) wait.
-		ProcessorScheduler relinquishProcessorForMicroseconds: 0 ] repeat
+		ProcessorScheduler relinquishProcessorForMicroseconds: microseconds ] repeat
 ]
 
 { #category : 'request handling' }
@@ -185,6 +189,27 @@ MCPSocketSafeZnServer >> readRequest: stream timing: timing [
 MCPSocketSafeZnServer >> readRequestTerminationExceptionSet [
 
 	^ super readRequestTerminationExceptionSet , SocketError
+]
+
+{ #category : 'private' }
+MCPSocketSafeZnServer >> refuseAPortHeldAtEveryAddress [
+	"Windows lets a socket listen at one address of a port while another one listens at every address of it, which Linux refuses. A socket that binds to every address, and does not listen, fails when one of that kind is there. Before Pharo 12 its failure is the primitive's."
+
+	| probe |
+	(OSPlatform current isWindows and: [ self bindingAddress isNotNil and: [ self port > 0 ] ]) ifFalse: [ ^ self ].
+	probe := Socket newTCP.
+	[
+		self refuseToSharePortOf: probe.
+		[ probe bindTo: #[ 0 0 0 0 ] port: self port ]
+			on: PrimitiveFailed
+			do: [ SocketError signal: 'Cannot listen on port ' , self port printString ] ] ensure: [ probe destroy ]
+]
+
+{ #category : 'private' }
+MCPSocketSafeZnServer >> refuseToSharePortOf: aSocket [
+	"The virtual machine sets SO_REUSEADDR on each socket it makes. On Windows that lets the socket listen at an address and port where another one listens, and a call then reaches either of them. On the other systems it only lets a server listen again on a port that a closed connection still holds, which Windows allows without it."
+
+	OSPlatform current isWindows ifTrue: [ aSocket setOption: 'SO_REUSEADDR' value: 0 ]
 ]
 
 { #category : 'private' }
@@ -230,6 +255,15 @@ MCPSocketSafeZnServer >> socketPollingMilliseconds [
 	"How often the sockets are read while code computes below the calls. Accepting, reading and answering a call each take a read."
 
 	^ 20
+]
+
+{ #category : 'private' }
+MCPSocketSafeZnServer >> socketReadingMicroseconds [
+	"How long the virtual machine may wait for its sockets at each read: not at all. The one of Pharo 9 on Windows finds nothing in less than a millisecond, so there code runs slower while the server does."
+
+	^ (OSPlatform current isWindows and: [ SystemVersion current major < 10 ])
+		  ifTrue: [ 1000 ]
+		  ifFalse: [ 0 ]
 ]
 
 { #category : 'private' }

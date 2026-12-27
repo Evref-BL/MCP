@@ -45,7 +45,7 @@ MCPProfileTestTarget >> spin: anInteger [
 
 { #category : 'running' }
 MCPProfileTestTarget >> unit [
-	"Spinning a few milliseconds on a laptop, so that a run spans many samples: a run as short as the time between two samples would be sampled at much the same point of each run."
+	"Spinning some ten milliseconds on a laptop, so that a run spans several samples even on Windows, whose clock ticks every sixteen: a run as short as the time between two samples would be sampled at much the same point of each run."
 
-	^ 1000000
+	^ 4000000
 ]
