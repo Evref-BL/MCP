@@ -79,7 +79,7 @@ MCPToolCompileMethod >> batchSummaryVerb [
 MCPToolCompileMethod >> batchTargetsOf: aRequest [
 	"Each source, and each method of a source that writes several as a Tonel file does, as a page class_get answers does, so that each compiles as its own."
 
-	^ (super batchTargetsOf: aRequest) asArray flatCollect: [ :each |
+	^ ((super batchTargetsOf: aRequest) asArray flatCollect: [ :each | self sourcesHeldBy: each ]) flatCollect: [ :each |
 		  (MCPTonelMethodSource methodTextsIn: each) ifEmpty: [ { each } ] ]
 ]
 
@@ -255,6 +255,19 @@ MCPToolCompileMethod >> headerLineOf: aSource [
 	| source |
 	source := aSource asString.
 	^ self firstLineOf: (source allButFirst: (OCScanner on: source readStream) next start - 1)
+]
+
+{ #category : 'private - batch' }
+MCPToolCompileMethod >> isOneJSONString: aString [
+	"Whether the double quote aString begins with is closed by its last character, and by none before. A method that begins and ends with a comment closes it earlier."
+
+	| escaped |
+	(aString size > 2 and: [ aString first = $" and: [ aString last = $" ] ]) ifFalse: [ ^ false ].
+	escaped := false.
+	aString from: 2 to: aString size - 1 do: [ :each |
+			(each = $" and: [ escaped not ]) ifTrue: [ ^ false ].
+			escaped := each = $\ and: [ escaped not ] ].
+	^ escaped not
 ]
 
 { #category : 'private' }
@@ -498,6 +511,21 @@ MCPToolCompileMethod >> sourceWithoutUnopenedClosingBracket: aSource [
 	(self methodNodeOf: aSource) ifNotNil: [ ^ aSource ].
 	trimmed := aSource trimRight allButLast trimRight.
 	^ (self methodNodeOf: trimmed) ifNil: [ aSource ] ifNotNil: [ trimmed ]
+]
+
+{ #category : 'private - batch' }
+MCPToolCompileMethod >> sourcesHeldBy: aString [
+	"The sources aString holds when it is a JSON string, or a JSON list of strings, written as a string once more, as some callers write it; otherwise aString itself. No method begins with a bracket, and none is a comment alone, so neither form is ever a method."
+
+	| held |
+	((aString beginsWith: '[') or: [ self isOneJSONString: aString ]) ifFalse: [ ^ { aString } ].
+	held := [ STONJSON fromString: aString ]
+		        on: Error
+		        do: [ ^ { aString } ].
+	held isString ifTrue: [ ^ { held } ].
+	^ (held isArray and: [ held isNotEmpty and: [ held allSatisfy: [ :each | each isString ] ] ])
+		  ifTrue: [ held ]
+		  ifFalse: [ { aString } ]
 ]
 
 { #category : 'private' }

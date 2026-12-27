@@ -680,6 +680,16 @@ MCPToolMethodMutationTest >> testARefusedStatementOrBlockIsASyntaxError [
 ]
 
 { #category : 'tests' }
+MCPToolMethodMutationTest >> testASourceBetweenTwoCommentsIsNotReadAsAJSONString [
+
+	| result |
+	[
+		result := self compileProbe: '"Why" tonelProbe ^ 1 "because"'.
+		self deny: (self resultIndicatesError: result) description: [ self textFrom: result ].
+		self assert: (MCPToolMethodMutationTestTarget new perform: #tonelProbe) equals: 1 ] ensure: [ self removeTonelProbes ]
+]
+
+{ #category : 'tests' }
 MCPToolMethodMutationTest >> testASourceEndingWithTheTonelClosingBracketCompilesWithoutIt [
 	"A method copied out of a Tonel file keeps the bracket that closes it there, with or without the header and the bracket that opens it. The bracket closes nothing in the source, which compiles without it and says nothing of it. A second stray bracket is still refused."
 
@@ -721,6 +731,28 @@ MCPToolMethodMutationTestTarget >> tonelProbe
 			((self textFrom: result) beginsWith:
 				 'Unable to compile method on MCPToolMethodMutationTestTarget: Missing opener for closer: ]').
 		self assert: (MCPToolMethodMutationTestTarget new perform: #tonelProbe) equals: 2 ] ensure: [ self removeTonelProbes ]
+]
+
+{ #category : 'tests' }
+MCPToolMethodMutationTest >> testASourceWrittenAsAJSONStringCompilesWhatItHolds [
+	"Some callers quote the source once more, or send a list of sources as one string. Its newlines, quotes and backslashes are those of the source it holds."
+
+	| source |
+	source := 'tonelProbe
+	"A ""quoted"" word."
+
+	^ ''a\n'''.
+	{
+		(STONJSON toString: source).
+		(STONJSON toString: { source }).
+		{ (STONJSON toString: source) } } do: [ :each |
+			[
+				| result |
+				result := self compileProbe: each.
+				self deny: (self resultIndicatesError: result) description: [ self textFrom: result ].
+				self assert: (MCPToolMethodMutationTestTarget new perform: #tonelProbe) equals: 'a\n'.
+				self assert: ((MCPToolMethodMutationTestTarget >> #tonelProbe) sourceCode includesSubstring: '"A ""quoted"" word."') ]
+				ensure: [ self removeTonelProbes ] ]
 ]
 
 { #category : 'tests' }
