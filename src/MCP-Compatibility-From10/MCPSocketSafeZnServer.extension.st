@@ -15,3 +15,10 @@ MCPSocketSafeZnServer >> maximumEntitySize [
 
 	^ ZnCurrentOptions at: #maximumEntitySize
 ]
+
+{ #category : '*MCP-Compatibility-From10' }
+MCPSocketSafeZnServer >> releaseServerSocket [
+	"The options are this server's, whichever process stops it: Zinc reads one here, which its default options may lack."
+
+	self withDynamicVariablesDo: [ super releaseServerSocket ]
+]
