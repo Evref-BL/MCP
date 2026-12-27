@@ -306,8 +306,7 @@ MCPLostClassChange >> restoreClassSide [
 
 	self
 		imageClassIfPresent: [ :class |
-			(self hasTargetClassSide: class) ifFalse: [
-				(self class compiler evaluate: targetState classSide definitionSource) fluidInstall ] ]
+		(self hasTargetClassSide: class) ifFalse: [ self installDefinition: targetState classSide definitionSource ] ]
 		ifAbsent: [ ]
 ]
 
