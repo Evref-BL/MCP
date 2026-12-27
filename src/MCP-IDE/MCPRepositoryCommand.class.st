@@ -7,6 +7,7 @@ Class {
 	#name : 'MCPRepositoryCommand',
 	#superclass : 'MCPCommand',
 	#classVars : [
+		'BaseCommitIds',
 		'CheckoutProperties',
 		'ExportedSnapshots'
 	],
@@ -14,6 +15,13 @@ Class {
 	#package : 'MCP-IDE',
 	#tag : 'Commands'
 }
+
+{ #category : 'private - iceberg state' }
+MCPRepositoryCommand class >> baseCommitIds [
+	"By repository, the id of the commit its packages in the image were built from or last loaded from, where that is known and not the commit the image refers to."
+
+	^ BaseCommitIds ifNil: [ BaseCommitIds := WeakIdentityKeyDictionary new ]
+]
 
 { #category : 'private - source format' }
 MCPRepositoryCommand class >> checkoutProperties [
@@ -46,13 +54,16 @@ MCPRepositoryCommand >> addPackageNamed: aPackageName to: aRepository [
 
 { #category : 'iceberg state' }
 MCPRepositoryCommand >> adoptHeadCommit: headCommit for: aRepository [
-	"Make headCommit the working copy's reference, and mark the loaded packages whose image differs from it, as Iceberg does: Iceberg commits and diffs only what it marks, so a mark clears only where the image holds what the commit holds. What was exported of a package that stays marked may not be committed yet, and is kept."
+	"Make headCommit the working copy's reference, and mark the loaded packages whose image differs from it, as Iceberg does: Iceberg commits and diffs only what it marks, so a mark clears only where the image holds what the commit holds. What was exported of a package that stays marked may not be committed yet, and is kept. So is all that was exported when the image was built from another commit: that is what tells its own changes from the others."
 
 	| exported markedNames workingCopy |
 	workingCopy := aRepository workingCopy.
 	exported := self exportedSnapshotsOf: aRepository.
 	(self commit: workingCopy referenceCommit equals: headCommit) ifFalse: [ self moveReferenceOf: aRepository to: headCommit ].
 	workingCopy forceCalculateDirtyPackages.
+	(self baseCommitIdOf: aRepository) ifNotNil: [
+			self keepExportedSnapshots: exported of: aRepository.
+			^ (MCPExportRepositoryCommand repository: aRepository) acceptFiles ].
 	exported ifEmpty: [ ^ self ].
 	markedNames := aRepository modifiedPackages collect: [ :each | each name asString ].
 	self
@@ -80,6 +91,16 @@ MCPRepositoryCommand >> areFromTheCheckout: someProperties [
 	"Whether they say what they were given from the checkout, and nothing the image was given since."
 
 	^ (self class checkoutProperties at: someProperties ifAbsent: [ ^ false ]) = someProperties properties
+]
+
+{ #category : 'iceberg state' }
+MCPRepositoryCommand >> baseCommitIdOf: aRepository [
+	"The id of the commit its packages in the image were built from, or last loaded from as a whole, or nil when nothing says it. An image is built from a commit of Pharo, and a checkout of Pharo is most often at another."
+
+	^ self class baseCommitIds at: aRepository ifAbsent: [
+			  | commitId |
+			  commitId := SystemVersion current commitHash.
+			  (commitId isEmptyOrNil or: [ (self holdsTheSystem: aRepository) not ]) ifFalse: [ commitId asString ] ]
 ]
 
 { #category : 'testing' }
@@ -192,6 +213,19 @@ MCPRepositoryCommand >> file: aFileReference says: contents [
 ]
 
 { #category : 'iceberg state' }
+MCPRepositoryCommand >> holdsTheSystem: aRepository [
+	"Whether the repository registers the packages the image itself is made of, as a checkout of Pharo does."
+
+	^ (self sortedStringsFrom: aRepository workingCopy packageNames) includes: Object package name asString
+]
+
+{ #category : 'iceberg state' }
+MCPRepositoryCommand >> keepBaseCommitId: aCommitId of: aRepository [
+
+	self class baseCommitIds at: aRepository put: aCommitId
+]
+
+{ #category : 'iceberg state' }
 MCPRepositoryCommand >> keepExportedSnapshots: snapshots of: aRepository [
 
 	self class exportedSnapshots at: aRepository put: (self commitIdFrom: (self referenceCommitFor: aRepository)) -> snapshots
@@ -237,6 +271,7 @@ MCPRepositoryCommand >> loadLoadedPackagesFromSource: sourceRepository in: aRepo
 	missing ifNotEmpty: [ self signalMissingSourceForPackageNames: missing asArray in: aRepository writer: aWriterClass ].
 	removed := self loadVersionsReplacingImageChanges: versionsByName values asArray.
 	self
+		takeAsBase: aRepository headCommit of: aRepository;
 		adoptHeadCommit: aRepository headCommit for: aRepository;
 		keepWhatTheFilesHoldOf: aRepository.
 	^ removed
@@ -372,6 +407,17 @@ MCPRepositoryCommand >> packageNamesOf: aRepository at: headCommit [
 	names removeAllFoundIn: (committedNames reject: [ :each | registeredNames includes: each ]).
 	names addAll: (registeredNames reject: [ :each | committedNames includes: each ]).
 	^ names
+]
+
+{ #category : 'iceberg state' }
+MCPRepositoryCommand >> readBaseCommitOf: aRepository from: registrations [
+	"An image lists the projects it was built with, such as Spec and NewTools, as registrations that have no checkout and refer to the commit it took. The one the clone holds is where the image's packages come from."
+
+	registrations do: [ :each |
+			| commit |
+			commit := each workingCopy referenceCommit.
+			(commit isUnknownCommit and: [ commit id isEmptyOrNil not and: [ (aRepository lookupCommit: commit id) isUnknownCommit not ] ])
+				ifTrue: [ ^ self keepBaseCommitId: commit id asString of: aRepository ] ]
 ]
 
 { #category : 'private - source format' }
@@ -584,6 +630,15 @@ MCPRepositoryCommand >> supportedSourceFormatIds [
 	^ (TIceRepositoryWriter users
 		   select: [ :each | (self sourceRepositoryClassForWriter: each) isNotNil ]
 		   thenCollect: [ :each | each id asString ]) asArray sort
+]
+
+{ #category : 'iceberg state' }
+MCPRepositoryCommand >> takeAsBase: aCommit of: aRepository [
+	"The image now holds the packages as aCommit does: they were all loaded from it. What it exported before no longer counts."
+
+	(self baseCommitIdOf: aRepository) ifNil: [ ^ self ].
+	self keepBaseCommitId: (self commitIdFrom: aCommit) of: aRepository.
+	self keepExportedSnapshots: Dictionary new of: aRepository
 ]
 
 { #category : 'private - source format' }

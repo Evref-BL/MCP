@@ -63,6 +63,26 @@ commits or exports, so the checkout stays clean while the image holds changes.
    the image lacks from the files. To keep only the image's version, call
    `repository_head_adopt`.
 
+### From An Image Older Than Its Checkout
+
+An image of Pharo was built from one commit of Pharo, and a checkout of Pharo
+is most often at a newer one. Do not reload to bring the image up to date: it
+runs on these packages. `repository_export` and `repository_commit` compare the
+image with the commit it was built from, and write only what changed in the
+image since. The files keep what others changed. The same holds for a project
+the image was built with, such as Spec, once its checkout is attached with
+`repository_attach` under the name the image already lists.
+
+- When the image and the files both changed a method or a class, or one
+  changed a class that the other removed, they refuse and name it. Compile in
+  the image what both should hold, then call `repository_head_adopt`, and
+  export again: what the image changed is then written over the files.
+- When the clone lacks the commit the image was built from, as a shallow clone
+  does, they refuse and give the `git fetch` that brings it.
+- A sparse checkout gets the files of the changed classes, also those outside
+  the directories it keeps. Git then also sees the files of removed classes as
+  deleted.
+
 ## Into The Image
 
 A checkout that moves under a running image leaves it running the old code.

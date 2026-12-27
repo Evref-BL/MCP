@@ -50,19 +50,19 @@ MCPToolListRepositoryChanges >> failureSummaryPrefixFor: request [
 
 { #category : 'private - execution' }
 MCPToolListRepositoryChanges >> mutateWith: request [
-	"Compare the packages that may differ with the checkout's files and read the checkout's git status. When git moved HEAD and the image lacks what it changed, say so: an export will refuse. When git fails, answer what the image has changed, and say that the rest is unknown."
+	"Compare the packages that may differ with the checkout's files and read the checkout's git status. When an export would refuse, say so. When git fails, answer what the image has changed, and say that the rest is unknown."
 
 	| gitWarnings headWarnings imageModifiedPackageNames modifiedPaths repository |
 	gitWarnings := #(  ).
 	^ self
 		  executeOperationFor: request
 		  work: [
-				  | steps |
+				  | export |
 				  repository := self repositoryFor: request.
-				  steps := MCPRepositoryWorkingCopyCommand new.
-				  headWarnings := (MCPTakeHeadCommand repository: repository) warnings.
-				  imageModifiedPackageNames := steps imageDifferingPackageNamesFor: repository.
-				  modifiedPaths := steps gitPathsFrom: [ steps modifiedPathsFromGitStatusIn: repository ] ifFailed: [ :warning |
+				  export := MCPExportRepositoryCommand repository: repository.
+				  headWarnings := export headWarnings.
+				  imageModifiedPackageNames := export differingPackageNames.
+				  modifiedPaths := export gitPathsFrom: [ export modifiedPathsFromGitStatusIn: repository ] ifFailed: [ :warning |
 						                   gitWarnings := { warning }.
 						                   nil ] ]
 		  successResult: [ :warnings |

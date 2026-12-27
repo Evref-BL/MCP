@@ -74,7 +74,7 @@ MCPCreateRepositoryCommand >> asksForAnotherDirectoryThanHeadOf: aRepository [
 
 { #category : 'executing' }
 MCPCreateRepositoryCommand >> attach [
-	"Register the existing checkout at the location as it is, without writing to it, and give it its packages; answer the repository. It takes the place of the registrations of its name that have no checkout, once nothing refuses it."
+	"Register the existing checkout at the location as it is, without writing to it, and give it its packages; answer the repository. It takes the place of the registrations of its name that have no checkout, once nothing refuses it. One of these can say the commit the image took its packages from."
 
 	| checkoutLocation repository |
 	verb := 'attach'.
@@ -83,16 +83,9 @@ MCPCreateRepositoryCommand >> attach [
 	self refuseRegisteredNameOrLocation.
 	checkoutLocation := self existingCheckoutLocation.
 	repository := self registerCheckoutAt: checkoutLocation during: [ :each |
-			              | asksForAnotherDirectory |
-			              asksForAnotherDirectory := self asksForAnotherDirectoryThanHeadOf: each.
-			              subdirectory
-				              ifNil: [ self readUncommittedProjectFileOf: each ]
-				              ifNotNil: [ :value | self setSubdirectory: value on: each ].
-			              (subdirectory isNotNil or: [ uncommittedProjectFile = #read ]) ifTrue: [ "A checkout without .project at HEAD had no source directory to read its packages from until now, and its marks were for the packages at its root."
-					              each workingCopy refreshPackages.
-					              (asksForAnotherDirectory or: [ self checkoutHasNoCommit: each location ]) ifTrue: [
-						              self takePackagesOfSourceDirectoryOf: each ].
-					              each workingCopy forceCalculateDirtyPackages ].
+			              self
+				              findSourcesOf: each;
+				              readBaseCommitOf: each from: replacedRepositories.
 			              replacedRepositories do: [ :replaced | replaced forget ] ].
 	self addRequestedPackagesTo: repository.
 	^ repository
@@ -154,6 +147,23 @@ MCPCreateRepositoryCommand >> existingCheckoutLocation [
 							 ' is not the root of a Git checkout. repository_create starts a repository there if it holds no file; otherwise run git init there first.' ])
 				details: self requestedDetails ].
 	^ reference
+]
+
+{ #category : 'private - registering' }
+MCPCreateRepositoryCommand >> findSourcesOf: aRepository [
+	"Take the source directory from the caller, or from a .project not committed yet, and the packages it holds."
+
+	| asksForAnotherDirectory |
+	asksForAnotherDirectory := self asksForAnotherDirectoryThanHeadOf: aRepository.
+	subdirectory
+		ifNil: [ self readUncommittedProjectFileOf: aRepository ]
+		ifNotNil: [ :value | self setSubdirectory: value on: aRepository ].
+	(subdirectory isNotNil or: [ uncommittedProjectFile = #read ]) ifFalse: [ ^ self ].
+	"A checkout without .project at HEAD had no source directory to read its packages from until now, and its marks were for the packages at its root."
+	aRepository workingCopy refreshPackages.
+	(asksForAnotherDirectory or: [ self checkoutHasNoCommit: aRepository location ]) ifTrue: [
+		self takePackagesOfSourceDirectoryOf: aRepository ].
+	aRepository workingCopy forceCalculateDirtyPackages
 ]
 
 { #category : 'private - location' }

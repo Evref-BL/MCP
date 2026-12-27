@@ -242,26 +242,6 @@ MCPToolEvaluate >> frameLineFor: aFrameName count: anInteger atLeast: aBoolean [
 ]
 
 { #category : 'private' }
-MCPToolEvaluate >> frameNameFor: aContext [
-	"A frame on one line, by its receiver's class, its method's class when another, and its selector, after [ ] in for a block. Pharo prints a frame so from 14 on; before, a block's frame prints the block's source, over as many lines as it has."
-
-	^ String streamContents: [ :stream |
-			  | receiverClass methodClass |
-			  aContext isBlockContext ifTrue: [ stream nextPutAll: '[ ] in ' ].
-			  receiverClass := aContext receiver class.
-			  methodClass := aContext methodClass.
-			  stream nextPutAll: receiverClass name.
-			  methodClass == receiverClass ifFalse: [
-					  stream
-						  nextPut: $(;
-						  nextPutAll: methodClass name;
-						  nextPut: $) ].
-			  stream
-				  nextPutAll: '>>';
-				  nextPutAll: aContext selector ]
-]
-
-{ #category : 'private' }
 MCPToolEvaluate >> heldByHintLinesFor: processes [
 	"An earlier call ends at its own limit. Any other process has none, and no tool can stop it, since stopping a process takes an evaluation."
 
@@ -289,7 +269,7 @@ MCPToolEvaluate >> heldByLinesFor: processes [
 					  each suspendedContext ifNotNil: [ :frame |
 							  stream
 								  nextPutAll: ', in ';
-								  nextPutAll: (self frameNameFor: frame) ] ] ]
+								  nextPutAll: frame mcpFrameName ] ] ]
 ]
 
 { #category : 'private - results' }
@@ -482,7 +462,7 @@ MCPToolEvaluate >> stoppedDetailsFor: anEvaluation [
 	frames := anEvaluation stoppedFrames.
 	details := Dictionary new.
 	details at: #stoppedIn put: (self
-			 collapsedFrameLines: ((frames first: (frames size min: limit)) collect: [ :each | self frameNameFor: each ] as: Array)
+			 collapsedFrameLines: ((frames first: (frames size min: limit)) collect: [ :each | each mcpFrameName ] as: Array)
 			 deeper: frames size > limit).
 	details at: #hint put: self longerWorkHintLines.
 	details at: #timeoutSeconds put: anEvaluation timeLimit.

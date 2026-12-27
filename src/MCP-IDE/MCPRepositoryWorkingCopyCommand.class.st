@@ -1,9 +1,9 @@
 "
 The steps that read or write the checkout's files, which repository_change_list, repository_change_discard, repository_export and repository_commit take.
 
-It writes the loaded packages, reads the bytes of the files export may write, answers which registered packages a path belongs to, compares the image's packages with the files, and reads what git sees in the checkout. Every path counts from the checkout root, its segments joined with a slash.
+It writes packages, reads the bytes of the files export may write, answers which registered packages a path belongs to, compares the image's packages with the files, and reads what git sees in the checkout. Every path counts from the checkout root, its segments joined with a slash.
 
-Like MCPRepositoryCommand it is abstract and runs nothing itself: those tools call its steps on an instance, and MCPCommitRepositoryCommand inherits them.
+Like MCPRepositoryCommand it is abstract and runs nothing itself: those tools call its steps on an instance, and MCPCommitRepositoryCommand and MCPExportRepositoryCommand inherit them.
 "
 Class {
 	#name : 'MCPRepositoryWorkingCopyCommand',
@@ -85,6 +85,15 @@ MCPRepositoryWorkingCopyCommand >> bytes: written endingLinesLike: files [
 ]
 
 { #category : 'private - files' }
+MCPRepositoryWorkingCopyCommand >> bytesByPathOf: files in: aRepository [
+
+	| bytes |
+	bytes := Dictionary new.
+	files do: [ :each | bytes at: (self pathFromRoot: each in: aRepository) put: (self bytesOf: each) ].
+	^ bytes
+]
+
+{ #category : 'private - files' }
 MCPRepositoryWorkingCopyCommand >> bytesOf: aFileReference [
 
 	^ aFileReference binaryReadStreamDo: [ :stream | stream upToEnd ]
@@ -103,6 +112,15 @@ MCPRepositoryWorkingCopyCommand >> deletedPathsFrom: before to: after [
 	^ self sortedStringsFrom: (before keys reject: [ :each | after includesKey: each ])
 ]
 
+{ #category : 'private - files' }
+MCPRepositoryWorkingCopyCommand >> directoriesOf: packages in: aRepository [
+	"The directory export writes each package to."
+
+	| writerClass |
+	writerClass := self sourceWriterClassFor: aRepository.
+	^ packages collect: [ :each | self directoryOfPackage: each in: aRepository writer: writerClass ]
+]
+
 { #category : 'private - line endings' }
 MCPRepositoryWorkingCopyCommand >> endsLinesWithCarriageReturns: bytes [
 	"Whether most of the lines end with a carriage return and a line feed."
@@ -114,9 +132,9 @@ MCPRepositoryWorkingCopyCommand >> endsLinesWithCarriageReturns: bytes [
 ]
 
 { #category : 'files' }
-MCPRepositoryWorkingCopyCommand >> existingLoadedPackageDirectoryPathsFor: aRepository [
+MCPRepositoryWorkingCopyCommand >> existingDirectoryPathsOf: packages in: aRepository [
 
-	^ ((self loadedPackageDirectoriesFor: aRepository)
+	^ ((self directoriesOf: packages in: aRepository)
 		   select: [ :each | each isDirectory ]
 		   thenCollect: [ :each | self pathFromRoot: each in: aRepository ]) asSet
 ]
@@ -143,10 +161,20 @@ MCPRepositoryWorkingCopyCommand >> exportPackage: anIcePackage in: aRepository t
 	the format the writer stands for and at the version the checkout pins: a
 	Tonel checkout gets Tonel files, a filetree one a Name.package directory."
 
+	self
+		exportSnapshot: anIcePackage mcPackage snapshot
+		of: anIcePackage
+		in: aRepository
+		through: aWriterClass
+]
+
+{ #category : 'private - export' }
+MCPRepositoryWorkingCopyCommand >> exportSnapshot: aSnapshot of: anIcePackage in: aRepository through: aWriterClass [
+
 	| mcPackage |
 	mcPackage := anIcePackage mcPackage.
 	self
-		fileOut: (MCVersion package: mcPackage info: (IceMCVersionInfo package: mcPackage message: ''))
+		fileOut: (MCVersion package: mcPackage info: (IceMCVersionInfo package: mcPackage message: '') snapshot: aSnapshot)
 		in: aRepository
 		through: aWriterClass
 ]
@@ -201,6 +229,15 @@ MCPRepositoryWorkingCopyCommand >> imageModifiedPackageNamesFor: aRepository [
 	^ self sortedStringsFrom: (aRepository modifiedPackages collect: [ :each | each name ])
 ]
 
+{ #category : 'testing' }
+MCPRepositoryWorkingCopyCommand >> isSparse: aRepository [
+	"Whether the checkout leaves out directories that HEAD holds."
+
+	| gitResult |
+	gitResult := self runGitArguments: #( 'config' '--type=bool' '--get' 'core.sparseCheckout' ) in: aRepository.
+	^ (gitResult at: #status) = 0 and: [ (gitResult at: #output) trimBoth = 'true' ]
+]
+
 { #category : 'private - tonel order' }
 MCPRepositoryWorkingCopyCommand >> isTonelMethodOrderFile: aFileReference [
 
@@ -218,15 +255,6 @@ MCPRepositoryWorkingCopyCommand >> isTonelMethodStartAt: anIndex in: lines [
 	(line beginsWith: '{ #category') ifFalse: [ ^ false ].
 	nextLine := lines at: anIndex + 1.
 	^ nextLine includesSubstring: ' >> '
-]
-
-{ #category : 'private - files' }
-MCPRepositoryWorkingCopyCommand >> loadedPackageDirectoriesFor: aRepository [
-	"The directory export writes each loaded package to."
-
-	| writerClass |
-	writerClass := self sourceWriterClassFor: aRepository.
-	^ aRepository workingCopy loadedPackages collect: [ :each | self directoryOfPackage: each in: aRepository writer: writerClass ]
 ]
 
 { #category : 'diff' }
@@ -363,12 +391,12 @@ MCPRepositoryWorkingCopyCommand >> remainingAfterDiscardMessageFor: aRepository 
 ]
 
 { #category : 'line endings' }
-MCPRepositoryWorkingCopyCommand >> restoreLineEndingsFor: aRepository fromSnapshot: before [
-	"The writers end each line as the system does, not as the checkout does. Give each file the writer changed the line ends it had, or its bytes when nothing else changed. A new file ends its lines as most files of its directory do, or else as most of those export may write, and with line feeds when there is none. What git is configured to do does not count: it compares a file after its own conversion, so the line ends the files already have are always right."
+MCPRepositoryWorkingCopyCommand >> restoreLineEndingsOf: files in: aRepository fromSnapshot: before [
+	"The files are those export may have written, as it left them. The writers end each line as the system does, not as the checkout does. Give each file the writer changed the line ends it had, or its bytes when nothing else changed. A new file ends its lines as most files of its directory do, or else as most of those export may write, and with line feeds when there is none. What git is configured to do does not count: it compares a file after its own conversion, so the line ends the files already have are always right."
 
 	| location |
 	location := aRepository location asFileReference.
-	(self snapshotFilesFor: aRepository) keysAndValuesDo: [ :path :written |
+	files keysAndValuesDo: [ :path :written |
 			| held kept |
 			held := before at: path ifAbsent: [ nil ].
 			written = held ifFalse: [
@@ -397,28 +425,26 @@ MCPRepositoryWorkingCopyCommand >> restoreOrderOnlyTonelChurnFor: aRepository fr
 ]
 
 { #category : 'files' }
-MCPRepositoryWorkingCopyCommand >> restoreWhatExportOnlyRewroteFor: aRepository fromSnapshot: aSnapshot [
-	"Put back what the writers changed though the image did not: how lines end, then the order of methods."
+MCPRepositoryWorkingCopyCommand >> restoreWhatExportOnlyRewrote: files in: aRepository fromSnapshot: aSnapshot [
+	"Put back what the writers changed in the files though the image did not: how lines end, then the order of methods."
 
 	self
-		restoreLineEndingsFor: aRepository fromSnapshot: aSnapshot;
+		restoreLineEndingsOf: files in: aRepository fromSnapshot: aSnapshot;
 		restoreOrderOnlyTonelChurnFor: aRepository fromSnapshot: aSnapshot
 ]
 
 { #category : 'files' }
-MCPRepositoryWorkingCopyCommand >> snapshotFilesFor: aRepository [
-	"The bytes of every file export may write, by path from the checkout root: every file under each loaded package's directory, every file directly in the source directory, and .project. Only export runs between this reading and the next, so what differs between them is what it wrote."
+MCPRepositoryWorkingCopyCommand >> snapshotFilesFor: aRepository packages: packages [
+	"The bytes of every file an export of these packages may write, by path from the checkout root: every file under each package's directory, every file directly in the source directory, and .project. Only export runs between this reading and the next, so what differs between them is what it wrote."
 
-	| files projectFile snapshot sourceDirectory |
+	| files projectFile sourceDirectory |
 	files := OrderedCollection new.
-	(self loadedPackageDirectoriesFor: aRepository) do: [ :each | each isDirectory ifTrue: [ files addAll: each allFiles ] ].
+	(self directoriesOf: packages in: aRepository) do: [ :each | each isDirectory ifTrue: [ files addAll: each allFiles ] ].
 	sourceDirectory := self repositorySourceDirectoryFor: aRepository.
 	sourceDirectory isDirectory ifTrue: [ files addAll: sourceDirectory files ].
 	projectFile := aRepository location asFileReference / '.project'.
 	projectFile isFile ifTrue: [ files add: projectFile ].
-	snapshot := Dictionary new.
-	files do: [ :each | snapshot at: (self pathFromRoot: each in: aRepository) put: (self bytesOf: each) ].
-	^ snapshot
+	^ self bytesByPathOf: files in: aRepository
 ]
 
 { #category : 'private - tonel order' }

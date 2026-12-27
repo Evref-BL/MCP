@@ -1,5 +1,5 @@
 "
-It refuses a repository that registers no package, or none the image holds. Otherwise it reads the files export may write, writes each loaded package and .project, puts back the files the writer only reordered, and reads the same files again: what differs is what it wrote or deleted, and the packages those files belong to are the ones it wrote. What git sees besides is named as left uncommitted, or counted before the first commit of the branch, when it is every other file of the checkout. The registered packages the image lacks, whose files it leaves as they are, get a warning.
+It refuses a repository that registers no package, or none the image holds. Otherwise an MCPExportRepositoryCommand writes the packages and .project, and says what it wrote or deleted: the packages those files belong to are the ones named. What git sees besides is named as left uncommitted, or counted before the first commit of the branch, when it is every other file of the checkout. The registered packages the image lacks, whose files it leaves as they are, get a warning.
 "
 Class {
 	#name : 'MCPToolExportRepository',
@@ -39,23 +39,22 @@ MCPToolExportRepository >> failureSummaryPrefixFor: request [
 ]
 
 { #category : 'private - export' }
-MCPToolExportRepository >> filesExportChangedIn: aRepository since: before directories: directoriesBefore with: steps [
-	"Read the files again. What differs from before is what export wrote or deleted, and the packages they belong to are those it wrote; what git sees besides is left uncommitted. Before the first commit of the branch, git sees every other file of the checkout, so they are counted rather than named. When git fails, the files are written all the same, and a warning says that the rest is unknown."
+MCPToolExportRepository >> filesChangedBy: export in: aRepository [
+	"What the export wrote or deleted, and the packages these files belong to; what git sees besides is left uncommitted. Before the first commit of the branch, git sees every other file of the checkout, so they are counted rather than named. When git fails, the files are written all the same, and a warning says that the rest is unknown."
 
-	| after alsoUncommitted deleted gitWarnings newDirectories uncommitted written |
-	newDirectories := (steps existingLoadedPackageDirectoryPathsFor: aRepository) reject: [ :each | directoriesBefore includes: each ].
-	after := steps snapshotFilesFor: aRepository.
-	written := steps writtenPathsFrom: before to: after newDirectories: newDirectories.
-	deleted := steps deletedPathsFrom: before to: after.
+	| alsoUncommitted deleted gitWarnings uncommitted written |
+	written := export writtenPaths.
+	deleted := export deletedPaths.
 	gitWarnings := #(  ).
-	uncommitted := steps gitPathsFrom: [ steps uncommittedPathsIn: aRepository ] ifFailed: [ :warning |
+	uncommitted := export gitPathsFrom: [ export uncommittedPathsIn: aRepository ] ifFailed: [ :warning |
 			               gitWarnings := { warning }.
 			               #(  ) ].
-	alsoUncommitted := steps alsoUncommittedFrom: uncommitted written: written deleted: deleted.
+	alsoUncommitted := export alsoUncommittedFrom: uncommitted written: written deleted: deleted.
 	^ {
-		  (#packages -> (steps packageNamesForPaths: written , deleted in: aRepository)).
+		  (#packages -> (export packageNamesForPaths: written , deleted in: aRepository)).
 		  (#written -> written).
 		  (#deleted -> deleted).
+		  (#note -> export note).
 		  (#warnings -> gitWarnings).
 		  ((alsoUncommitted isNotEmpty and: [ MCPIcebergCommitInfo isNoCommit: aRepository headCommit ])
 			   ifTrue: [ #alsoUncommittedCount -> alsoUncommitted size ]
@@ -76,27 +75,19 @@ MCPToolExportRepository >> keysStatedInSummary [
 
 { #category : 'private - execution' }
 MCPToolExportRepository >> mutateWith: request [
-	"Write the packages the image holds and .project to the checkout, put back what the writer only rewrote, and name what was written, staging and committing nothing. When git moved HEAD, the image takes it first, which refuses before anything is written when the files hold changes the image lacks. Iceberg's marks stay as they are: they compare the image with the commit it refers to."
+	"Write the packages the image holds and .project to the checkout, put back what the writer only rewrote, and name what was written, staging and committing nothing. An export that would undo what the files hold refuses before anything is written. Iceberg's marks stay as they are: they compare the image with the commit it refers to."
 
 	| files repository unloadedPackageNames |
 	^ self
 		  executeOperationFor: request
 		  work: [
-				  | before directoriesBefore steps |
+				  | export |
 				  repository := self repositoryFor: request.
-				  steps := MCPRepositoryWorkingCopyCommand new.
 				  self refuseExportWithNothingToWriteFor: repository.
-				  (MCPTakeHeadCommand repository: repository) execute.
-				  directoriesBefore := steps existingLoadedPackageDirectoryPathsFor: repository.
-				  before := steps snapshotFilesFor: repository.
-				  steps exportLoadedPackagesFrom: repository.
-				  unloadedPackageNames := steps unloadedPackageNamesOf: repository.
-				  steps restoreWhatExportOnlyRewroteFor: repository fromSnapshot: before.
-				  files := self
-					           filesExportChangedIn: repository
-					           since: before
-					           directories: directoriesBefore
-					           with: steps ]
+				  export := MCPExportRepositoryCommand repository: repository.
+				  export execute.
+				  unloadedPackageNames := export unloadedPackageNames.
+				  files := self filesChangedBy: export in: repository ]
 		  successResult: [ :warnings |
 				  self
 					  successResultText: (self summaryForExportOf: repository files: files)
@@ -131,7 +122,7 @@ MCPToolExportRepository >> refuseExportWithNothingToWriteFor: aRepository [
 
 { #category : 'private - results' }
 MCPToolExportRepository >> summaryForExportOf: aRepository files: files [
-	"Name the packages export wrote; when it wrote no package file, the files it wrote outside every package, such as .project; and otherwise that there was nothing to write. Before the first commit of the branch, say how many other files git counts as uncommitted: all of them are. The branch, not the repository: an orphan branch has no commit either."
+	"Name the packages export wrote; when it wrote no package file, the files it wrote outside every package, such as .project; and otherwise that there was nothing to write. Add what the export says of how it wrote them. Before the first commit of the branch, say how many other files git counts as uncommitted: all of them are. The branch, not the repository: an orphan branch has no commit either."
 
 	| changedPaths |
 	changedPaths := (files at: #written) , (files at: #deleted).
@@ -141,6 +132,7 @@ MCPToolExportRepository >> summaryForExportOf: aRepository files: files [
 					  changedPaths
 						  ifNotEmpty: [ stream << 'wrote ' << (', ' join: changedPaths asArray sort) << ', not committed yet.' ]
 						  ifEmpty: [ stream << 'nothing to write, its files already hold what the image has.' ] ].
+			  (files at: #note) ifNotEmpty: [ :note | stream << ' ' << note ].
 			  files at: #alsoUncommittedCount ifPresent: [ :count |
 					  stream << ' The branch has no commit yet, so git counts ' << (changedPaths
 						   ifEmpty: [ 'its ' , (self textForCount: count noun: 'file') ]

@@ -527,7 +527,7 @@ MCPTool >> errorDetailsFor: anError [
 	(descriptionText ~= errorClassName and: [ descriptionText ~= message ]) ifTrue: [ details at: #description put: descriptionText ].
 	context := anError mcpSignalerContext.
 	context ifNotNil: [
-			details at: #signalerContext put: context printString.
+			details at: #signalerContext put: context mcpFrameName.
 			stackTrace := self errorStackTraceForContext: context.
 			stackTrace ifNotEmpty: [ details at: #stackTrace put: stackTrace ] ].
 	^ details
@@ -593,9 +593,9 @@ MCPTool >> errorStackTraceForContext: aContext [
 			   variableTexts := index <= self errorStackTraceVariableFrameLimit
 				                    ifTrue: [ self frameVariableTextsFor: each ]
 				                    ifFalse: [ #(  ) ].
-			   variableTexts ifEmpty: [ each printString ] ifNotEmpty: [
+			   variableTexts ifEmpty: [ each mcpFrameName ] ifNotEmpty: [
 					   String streamContents: [ :stream |
-							   stream print: each.
+							   stream nextPutAll: each mcpFrameName.
 							   variableTexts do: [ :text |
 									   stream
 										   nextPut: Character lf;

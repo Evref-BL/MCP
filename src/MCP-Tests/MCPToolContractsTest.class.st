@@ -1295,11 +1295,13 @@ MCPToolContractsTest >> testOptionalToolArgumentsAdvertiseDefaultsWhenAvailable 
 
 { #category : 'tests' }
 MCPToolContractsTest >> testProjectMethodsDoNotHandleMessageNotUnderstoodAsControlFlow [
+	"MCPRunningCode catches it for what it says: the call sent a message whose method the call itself has replaced."
 
 	| offendingMethods rule |
 	rule := MCPMessageNotUnderstoodHandlerRule new.
 	offendingMethods := (self mcpMethodsReferringTo: #on:do:) select: [ :method |
-		                    method sendNodes anySatisfy: [ :sendNode | rule isMessageNotUnderstoodHandlerSend: sendNode ] ].
+			                    method ~~ (MCPRunningCode >> #evaluator) and: [
+				                    method sendNodes anySatisfy: [ :sendNode | rule isMessageNotUnderstoodHandlerSend: sendNode ] ] ].
 	self assert: offendingMethods isEmpty description: ('Methods handling MessageNotUnderstood: {1}' format:
 			 { (offendingMethods collect: [ :method | method printString ] as: Array) printString })
 ]

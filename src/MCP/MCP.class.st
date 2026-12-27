@@ -583,6 +583,14 @@ MCP >> errorResultFor: error tool: aTool record: aRecord [
 ]
 
 { #category : 'private - tools' }
+MCP >> evaluatorFor: aTool [
+	"What evaluates the call's block. A call that changes code may load another version of MCP, and then ends in the code it began in."
+
+	aTool changesCode ifFalse: [ ^ [ :aBlock | aBlock value ] ].
+	^ MCPRunningCode new evaluator
+]
+
+{ #category : 'private - tools' }
 MCP >> execute: aTool with: aRequest [
 	"A tool that changes code waits for any other call doing so: see MCP class>>codeChanges."
 
@@ -1019,19 +1027,21 @@ MCP >> resultOf: callTool dispatching: aToolName answered: aResponse [
 MCP >> resultOfTool: aTool withParams: arguments dispatchPath: dispatchPath parentRecord: aRecord answering: aBlock [
 	"Runs the tool and answers what aBlock makes of its result, recorded within the call aRecord records when one dispatched it. aBlock runs within the call, so that a result it cannot make anything of is the tool's error. The code the call runs calls tools as part of it, through the MCPToolCaller that serves it."
 
-	| record result answer |
+	| record result answer evaluator |
 	record := self
 		          recordStartOf: aTool
 		          input: arguments
 		          dispatchPath: dispatchPath
 		          parentRecord: aRecord.
+	evaluator := self evaluatorFor: aTool.
 	^ [
 		  [
-			  result := ((MCPToolCaller server: self record: record) serve: [
-				             self execute: aTool with: (aTool requestFromToolCallArguments: arguments) ]) asMCPStructureCallToolResult.
-			  answer := aBlock value: result.
-			  self observability recordToolCallFinish: record result: result error: nil.
-			  answer ]
+			  evaluator value: [
+					  result := ((MCPToolCaller server: self record: record) serve: [
+						             self execute: aTool with: (aTool requestFromToolCallArguments: arguments) ]) asMCPStructureCallToolResult.
+					  answer := aBlock value: result.
+					  self observability recordToolCallFinish: record result: result error: nil.
+					  answer ] ]
 			  on: Exception
 			  do: [ :error | aBlock value: (self errorResultFor: error tool: aTool record: record) ] ] ensure: [
 		  self endRecordOfACallCutShort: record ]

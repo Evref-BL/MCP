@@ -59,7 +59,7 @@ Exception >> mcpJRPCJSON [
 	rawTag := self mcpTextFrom: [ self tag ].
 	rawDefaultDescription := self mcpTextFrom: [ self defaultDescription ].
 	signalerDescription := self signaler ifNotNil: [ :signalerObject | self mcpTextFrom: [ signalerObject ] ].
-	signalerContextDescription := self signalerContext ifNotNil: [ :context | context asString ].
+	signalerContextDescription := self signalerContext ifNotNil: [ :context | context mcpFrameName ].
 	title := {
 		         rawTag.
 		         rawMessage.
