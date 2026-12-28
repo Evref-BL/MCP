@@ -1182,6 +1182,23 @@ MCPToolRepositoryOperationTest >> testAttachRegistersACheckoutAndSaysWhereItsHea
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAttachRegistersEveryPackageOfTheCheckoutWhateverItIsAsked [
+	"Iceberg reads a package that a repository does not register as removed from it, and its commit deletes the files. So packages names what to add, never all that the repository is to manage, and its description says so."
+
+	self assert: ((self inputPropertyNamed: 'packages' inTool: MCPToolAttachRepository new) description includesSubstring:
+			 'besides those the checkout holds').
+	self withCommittedCheckoutEndingLinesWith: String lf do: [ :repositoryName :location |
+			| repository result |
+			(IceRepository repositories detect: [ :each | each name asString = repositoryName ]) forget.
+			result := self attachRepositoryNamed: repositoryName location: location pathString packages: #( 'MCPLineEnds-A' ).
+			self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+			repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+			self
+				assertCollection: (repository workingCopy packageNames collect: [ :each | each asString ])
+				hasSameElements: #( 'MCPLineEnds-A' 'MCPLineEnds-B' ) ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testAttachReportsDuplicateRepository [
 	"A registration of that name with a checkout keeps the name."
 
