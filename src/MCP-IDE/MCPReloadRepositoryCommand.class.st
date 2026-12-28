@@ -126,7 +126,9 @@ MCPReloadRepositoryCommand >> takeHeadBesideLeftOutPackages [
 	self leftOutPackageNames do: [ :each | exported at: each ifPresent: [ :snapshot | known at: each put: snapshot ] ].
 	(self baseCommitIdOf: repository) ifNil: [
 		self keepBaseCommitId: (self commitIdFrom: (self referenceCommitFor: repository)) of: repository ].
-	self adoptHeadCommit: repository headCommit for: repository.
+	self
+		tellOtherRepositoriesOf: repository thatPackages: packages cameFrom: repository headCommit;
+		adoptHeadCommit: repository headCommit for: repository.
 	packages do: [ :each | known at: each name asString put: (MCPackage named: each name) snapshot ].
 	self keepExportedSnapshots: known of: repository
 ]

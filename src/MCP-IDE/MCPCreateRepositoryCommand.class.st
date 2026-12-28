@@ -250,9 +250,15 @@ MCPCreateRepositoryCommand >> matchingRegisteredRepositories [
 
 { #category : 'private - registering' }
 MCPCreateRepositoryCommand >> readBaseOf: aRepository [
-	"A registration it replaces can say the commit the image took its packages from, and else a repository of another name that lists the same packages: a checkout is often named after its folder, and another worktree may be attached already. A commit of another project says nothing of these packages, even where the clone holds it."
+	"A registration it replaces can say the commit the image took its packages from, and else a repository of another name: a checkout is often named after its folder, and another worktree may be attached already. First come those that list every package of it that the image has. A registration that lists some still says what the image was built from. A checkout that lists some does not: a reload may have loaded these alone. A commit of another project says nothing of these packages, even where the clone holds it."
 
-	self readBaseCommitOf: aRepository from: replacedRepositories , (self repositoriesSharingPackagesWith: aRepository).
+	| names others whole |
+	names := self loadedPackageNamesOf: aRepository.
+	others := self repositoriesSharingPackagesWith: aRepository.
+	whole := others select: [ :each | (self sortedStringsFrom: each workingCopy packageNames) includesAll: names ].
+	self
+		readBaseCommitOf: aRepository
+		from: replacedRepositories , whole , (others reject: [ :each | each mcpHasCheckout or: [ whole includes: each ] ]).
 	(self class baseCommitIds includesKey: aRepository) ifTrue: [
 		(MCPExportSinceBaseCommand repository: aRepository) acceptWhatHeadBrought ]
 ]

@@ -323,6 +323,12 @@ MCPRepositoryCommand >> loadVersionsReplacingImageChanges: versions [
 	^ absent
 ]
 
+{ #category : 'private - iceberg state' }
+MCPRepositoryCommand >> loadedPackageNamesOf: aRepository [
+
+	^ self sortedStringsFrom: (aRepository workingCopy loadedPackages collect: [ :each | each name ])
+]
+
 { #category : 'iceberg state' }
 MCPRepositoryCommand >> loadedPackagesAtHeadOf: aRepository [
 	"The packages the image has of those the repository registers, and of those it will register once it takes HEAD. What reads or loads the files as HEAD left them takes all of these: an older version of a package HEAD brings would otherwise be written over it."
@@ -745,15 +751,38 @@ MCPRepositoryCommand >> supportedSourceFormatIds [
 
 { #category : 'iceberg state' }
 MCPRepositoryCommand >> takeAsBase: aCommit of: aRepository [
-	"The image now holds the packages as aCommit does: they were all loaded from it. What it exported before no longer counts. That is so for every repository that has these packages, such as another worktree, and for the registration that a later attach reads the base from."
+	"The image now holds the packages as aCommit does: they were all loaded from it. What it exported before no longer counts."
 
-	| commitId |
+	self tellOtherRepositoriesOf: aRepository thatPackages: (self loadedPackagesAtHeadOf: aRepository) cameFrom: aCommit.
+	self replaceBaseCommitIdOf: aRepository with: (self commitIdFrom: aCommit)
+]
+
+{ #category : 'private - iceberg state' }
+MCPRepositoryCommand >> tellOtherRepositoriesOf: aRepository thatPackages: loadedPackages cameFrom: aCommit [
+	"One that cannot be read, such as a clone that left files on its remote, keeps the base it has: aRepository is loaded all the same."
+
+	| commitId names |
 	commitId := self commitIdFrom: aCommit.
+	names := loadedPackages collect: [ :each | each name asString ].
 	(self repositoriesSharingPackagesWith: aRepository) do: [ :each |
-			each mcpHasCheckout
-				ifTrue: [ (each lookupCommit: commitId) isUnknownCommit ifFalse: [ self replaceBaseCommitIdOf: each with: commitId ] ]
-				ifFalse: [ self keepBaseCommitId: commitId of: each ] ].
-	self replaceBaseCommitIdOf: aRepository with: commitId
+			[ self tellRepository: each thatPackagesNamed: names cameFrom: commitId ]
+				on: Error
+				do: [ :error | error return: nil ] ]
+]
+
+{ #category : 'private - iceberg state' }
+MCPRepositoryCommand >> tellRepository: aRepository thatPackagesNamed: names cameFrom: aCommitId [
+	"The commit becomes the base of another worktree, and of a registration that a later attach reads the base from, when the image loaded all it has of their packages. One that has a package more keeps its base: the image still holds that package as the base does, and the newer commit would make its older code look like a change. Such a checkout only learns which changes of HEAD the image has."
+
+	| isWhole |
+	isWhole := names includesAll: (self loadedPackageNamesOf: aRepository).
+	aRepository mcpHasCheckout ifFalse: [
+			isWhole ifTrue: [ self keepBaseCommitId: aCommitId of: aRepository ].
+			^ self ].
+	(self baseCommitIdOf: aRepository) ifNil: [ ^ self ].
+	(isWhole and: [ (aRepository lookupCommit: aCommitId) isUnknownCommit not ])
+		ifTrue: [ self replaceBaseCommitIdOf: aRepository with: aCommitId ]
+		ifFalse: [ (MCPExportSinceBaseCommand repository: aRepository) acceptWhatHeadBrought ]
 ]
 
 { #category : 'private - source format' }

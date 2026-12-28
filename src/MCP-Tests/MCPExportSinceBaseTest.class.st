@@ -66,6 +66,18 @@ MCPExportSinceBaseTest >> registrationAt: aCommitId [
 ]
 
 { #category : 'helpers' }
+MCPExportSinceBaseTest >> reloadOnlyAlphaThrough: aRepositoryName [
+	"The image has the other package too, and leaves it as it was."
+
+	| result |
+	self callToolNamed: 'repository_update' withArguments: {
+			(#repository -> aRepositoryName).
+			(#removePackages -> #( 'MCPLineEnds-B' )) } asDictionary.
+	result := self callToolNamed: 'repository_reload' withArguments: { (#repository -> aRepositoryName) } asDictionary.
+	self deny: (self resultIndicatesError: result) description: (self textFrom: result)
+]
+
+{ #category : 'helpers' }
 MCPExportSinceBaseTest >> repositoryNamed: aRepositoryName [
 
 	^ IceRepository repositories detect: [ :each | each name asString = aRepositoryName ]
@@ -78,6 +90,20 @@ MCPExportSinceBaseTest >> testAReloadGivesTheCommitToTheOtherWorktree [
 			self attachRepositoryNamed: repositoryName location: location pathString packages: #(  ).
 			self attachWorktreeOf: location named: secondName at: second.
 			self callToolNamed: 'repository_reload' withArguments: { (#repository -> repositoryName) } asDictionary.
+			self assertAChangeOf: 'two' isExportedAloneTo: secondName at: second ]
+]
+
+{ #category : 'tests' }
+MCPExportSinceBaseTest >> testAReloadOfOnePackageLeavesTheOtherWorktreeItsBase [
+	"The image still has the other package as the first commit does, so an export must not write that over the files."
+
+	self withOlderRegisteredImageDo: [ :repositoryName :location :secondName :second |
+			| base |
+			self attachRepositoryNamed: repositoryName location: location pathString packages: #(  ).
+			self attachWorktreeOf: location named: secondName at: second.
+			base := MCPRepositoryCommand new baseCommitIdOf: (self repositoryNamed: secondName).
+			self reloadOnlyAlphaThrough: repositoryName.
+			self assert: (MCPRepositoryCommand new baseCommitIdOf: (self repositoryNamed: secondName)) equals: base.
 			self assertAChangeOf: 'two' isExportedAloneTo: secondName at: second ]
 ]
 
@@ -147,6 +173,20 @@ MCPExportSinceBaseTest >> testAttachAfterACommitKnowsWhatTheImageCommitted [
 ]
 
 { #category : 'tests' }
+MCPExportSinceBaseTest >> testAttachAfterAReloadOfOnePackageKeepsTheOlderBase [
+	"Neither the registration nor the checkout that was reloaded says that the image has all the packages of the newer commit."
+
+	self withOlderRegisteredImageDo: [ :repositoryName :location :secondName :second |
+			| base |
+			self attachRepositoryNamed: repositoryName location: location pathString packages: #(  ).
+			base := MCPRepositoryCommand new baseCommitIdOf: (self repositoryNamed: repositoryName).
+			self reloadOnlyAlphaThrough: repositoryName.
+			self attachWorktreeOf: location named: secondName at: second.
+			self assert: (MCPRepositoryCommand new baseCommitIdOf: (self repositoryNamed: secondName)) equals: base.
+			self assertAChangeOf: 'two' isExportedAloneTo: secondName at: second ]
+]
+
+{ #category : 'tests' }
 MCPExportSinceBaseTest >> testAttachAfterAReloadTakesTheCommitReloaded [
 	"The registration still refers to the commit the image was built from, and the image holds a newer one."
 
@@ -196,6 +236,19 @@ MCPExportSinceBaseTest >> testAttachReadsTheBaseFromTheRegistrationItReplaces [
 			commitId := self git: 'rev-parse HEAD' in: location.
 			command readBaseCommitOf: repository from: { (self registrationAt: commitId) }.
 			self assert: (command baseCommitIdOf: repository) equals: commitId ]
+]
+
+{ #category : 'tests' }
+MCPExportSinceBaseTest >> testAttachTakesNoBaseFromACheckoutOfFewerPackages [
+	"The only repository with a base was reloaded, and does not list the other package any more."
+
+	self withOlderImageDo: [ :repositoryName :location |
+			| second |
+			second := self temporaryRepositoryLocationNamed: 'mcp-second'.
+			self reloadOnlyAlphaThrough: repositoryName.
+			self withCleanRepositoryNamed: 'mcp-second' location: second do: [
+					self attachWorktreeOf: location named: 'mcp-second' at: second.
+					self assert: (MCPRepositoryCommand new baseCommitIdOf: (self repositoryNamed: 'mcp-second')) isNil ] ]
 ]
 
 { #category : 'tests' }

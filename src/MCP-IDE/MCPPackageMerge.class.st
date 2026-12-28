@@ -46,12 +46,12 @@ MCPPackageMerge >> acceptedDefinitions [
 
 { #category : 'accessing' }
 MCPPackageMerge >> agreedDefinitions [
-	"What the base holds, with what the image and the files hold alike instead: the image took that from the files, or the files from the image."
+	"What the image knew the files to hold, with what the two hold alike instead: the image took that from the files, or the files from the image."
 
 	| agreed |
-	agreed := inBase copy.
+	agreed := known copy.
 	(self allKeys
-		 addAll: inBase keys;
+		 addAll: known keys;
 		 yourself) do: [ :key |
 			(self is: key in: inImage asIn: inFiles) ifTrue: [
 				inImage at: key ifPresent: [ :definition | agreed at: key put: definition ] ifAbsent: [ agreed removeKey: key ifAbsent: [ ] ] ] ].
