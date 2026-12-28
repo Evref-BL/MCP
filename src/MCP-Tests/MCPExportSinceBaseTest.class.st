@@ -77,6 +77,29 @@ MCPExportSinceBaseTest >> testAnImageLikeItsBaseWritesNothing [
 ]
 
 { #category : 'tests' }
+MCPExportSinceBaseTest >> testAttachReadsTheBaseFromARegistrationOfAnotherName [
+	"The name of a checkout is often the one of its folder, not the one the image lists the project under."
+
+	self withNewerImageDo: [ :repositoryName :location |
+			| commitId registration repository |
+			repository := self repositoryNamed: repositoryName.
+			commitId := MCPRepositoryCommand new baseCommitIdOf: repository.
+			repository forget.
+			registration := self registrationAt: commitId.
+			registration register.
+			[
+				self attachRepositoryNamed: repositoryName location: location pathString packages: #(  ).
+				self assert: (MCPRepositoryCommand new baseCommitIdOf: (self repositoryNamed: repositoryName)) isNil.
+				(self repositoryNamed: repositoryName) forget.
+
+				registration workingCopy addPackageNamed: 'MCPLineEnds-A'.
+				self attachRepositoryNamed: repositoryName location: location pathString packages: #(  ).
+				self assert: (MCPRepositoryCommand new baseCommitIdOf: (self repositoryNamed: repositoryName)) equals: commitId.
+				self assertSilentExportOf: repositoryName.
+				self assertEmpty: (self uncommittedPathsIn: location) ] ensure: [ registration forget ] ]
+]
+
+{ #category : 'tests' }
 MCPExportSinceBaseTest >> testAttachReadsTheBaseFromTheRegistrationItReplaces [
 	"An image lists Spec and NewTools without a location, at the commit it took. Only a commit the clone holds says where the packages come from."
 
@@ -121,6 +144,21 @@ MCPExportSinceBaseTest >> testDiscardMakesHeadTheBase [
 				equals: (self git: 'rev-parse HEAD' in: location).
 			self assertSilentExportOf: repositoryName.
 			self assertEmpty: (self uncommittedPathsIn: location) ]
+]
+
+{ #category : 'tests' }
+MCPExportSinceBaseTest >> testExportFromANewerImageWritesOnlyWhatTheImageChanged [
+
+	self withNewerImageDo: [ :repositoryName :location |
+			self assertEmpty: (self changeListWarningsOf: repositoryName).
+			self assertSilentExportOf: repositoryName.
+			self assertEmpty: (self uncommittedPathsIn: location).
+
+			self compile: 'one' answering: '11' in: 'MCPLineEndsAlpha'.
+			self deny: (self resultIndicatesError: (self exportRepositoryNamed: repositoryName)).
+			self assert: (self uncommittedPathsIn: location) equals: { self alphaPath }.
+			self assert: ((self alphaFileIn: location) contents includesSubstring: '11').
+			#( '22' 'probe' ) do: [ :each | self deny: ((self alphaFileIn: location) contents includesSubstring: each) description: each ] ]
 ]
 
 { #category : 'tests' }
@@ -303,6 +341,24 @@ MCPExportSinceBaseTest >> testReloadMakesHeadTheBase [
 			self compile: 'two' answering: '3' in: 'MCPLineEndsAlpha'.
 			self assertSilentExportOf: repositoryName.
 			self assert: (self uncommittedPathsIn: location) equals: { self alphaPath } ]
+]
+
+{ #category : 'helpers' }
+MCPExportSinceBaseTest >> withNewerImageDo: aBlock [
+	"The image was built from a commit that comes after HEAD: it changes a method of each class, adds one to the first, and adds a class."
+
+	self withCheckoutDo: [ :repositoryName :location |
+			[
+				self createClassNamed: 'MCPLineEndsGamma' inPackageNamed: 'MCPLineEnds-B'.
+				#( 'MCPLineEndsAlpha' 'MCPLineEndsBeta' ) do: [ :each | self compile: 'two' answering: '22' in: each ].
+				self compile: 'probe' answering: '1' in: 'MCPLineEndsAlpha'.
+				self deny: (self resultIndicatesError: (self commitRepositoryNamed: repositoryName message: 'Newer')).
+				MCPRepositoryCommand new
+					keepBaseCommitId: (self git: 'rev-parse HEAD' in: location)
+					of: (self repositoryNamed: repositoryName).
+				self git: 'checkout --quiet HEAD~1' in: location.
+				self adoptHeadOf: repositoryName.
+				aBlock value: repositoryName value: location ] ensure: [ self removeClassNamed: 'MCPLineEndsGamma' ] ]
 ]
 
 { #category : 'helpers' }

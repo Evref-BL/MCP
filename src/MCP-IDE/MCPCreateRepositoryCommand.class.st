@@ -76,7 +76,7 @@ MCPCreateRepositoryCommand >> asksForAnotherDirectoryThanHeadOf: aRepository [
 
 { #category : 'executing' }
 MCPCreateRepositoryCommand >> attach [
-	"Register the existing checkout at the location as it is, without writing to it, and give it its packages; answer the repository. It takes the place of the registrations of its name that have no checkout, once nothing refuses it. One of these can say the commit the image took its packages from."
+	"Register the existing checkout at the location as it is, without writing to it, and give it its packages; answer the repository. It takes the place of the registrations of its name that have no checkout, once nothing refuses it. One of these can say the commit the image took its packages from, and else one of another name that lists the same packages: a checkout is often named after its folder."
 
 	| checkoutLocation repository |
 	verb := 'attach'.
@@ -87,7 +87,7 @@ MCPCreateRepositoryCommand >> attach [
 	repository := self registerCheckoutAt: checkoutLocation during: [ :each |
 			              self
 				              findSourcesOf: each;
-				              readBaseCommitOf: each from: replacedRepositories.
+				              readBaseCommitOf: each from: replacedRepositories , (self registrationsSharingPackagesWith: each).
 			              replacedRepositories do: [ :replaced | replaced forget ] ].
 	self addRequestedPackagesTo: repository.
 	^ repository
@@ -344,6 +344,19 @@ MCPCreateRepositoryCommand >> registerEmptyCheckoutAt: aLocation [
 	^ self registerCheckoutAt: aLocation during: [ :repository |
 			  self setSubdirectory: (subdirectory ifNil: [ '' ]) on: repository.
 			  (self repositorySourceDirectoryFor: repository) ensureCreateDirectory ]
+]
+
+{ #category : 'private - creating' }
+MCPCreateRepositoryCommand >> registrationsSharingPackagesWith: aRepository [
+	"The registrations with no checkout that list a package of aRepository. A commit of another project says nothing of these packages, even where the clone holds it, and a registration that cannot be read says nothing either."
+
+	| managedNames |
+	managedNames := self sortedStringsFrom: aRepository workingCopy packageNames.
+	^ IceRepository repositories select: [ :each |
+			  each mcpHasCheckout not and: [
+					  [ each workingCopy packageNames anySatisfy: [ :packageName | managedNames includes: packageName asString ] ]
+						  on: Error
+						  do: [ false ] ] ]
 ]
 
 { #category : 'accessing' }
