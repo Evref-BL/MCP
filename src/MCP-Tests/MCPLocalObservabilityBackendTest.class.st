@@ -45,20 +45,26 @@ MCPLocalObservabilityBackendTest >> testABackendMadeBeforeSessionsRecordedTheirI
 
 { #category : 'tests' }
 MCPLocalObservabilityBackendTest >> testABackendThatKeptThePathOfTheDefaultDirectoryFollowsTheImage [
-	"As the backends saved by a version that kept the path."
+	"As the backends saved by a version that kept the path: that of this image or, in a copy of a saved image, that of the image it was copied from. A directory configured elsewhere stays, and so does a backend that exports nowhere."
 
-	| default elsewhere kept other |
+	| copied default elsewhere kept none other |
 	default := MCPLocalObservabilityBackend defaultExportDirectory.
-	elsewhere := FileLocator temp asFileReference / 'elsewhere'.
+	elsewhere := FileLocator temp asFileReference / 'elsewhere' / 'observability'.
 	kept := MCPLocalObservabilityBackend new
 		        exportDirectory: default asFileReference;
 		        yourself.
+	copied := MCPLocalObservabilityBackend new
+		          exportDirectory: FileLocator temp asFileReference / 'original' / 'pharo-local' / 'mcp' / 'observability';
+		          yourself.
 	other := MCPLocalObservabilityBackend new
 		         exportDirectory: elsewhere;
 		         yourself.
+	none := MCPLocalObservabilityBackend new.
 	MCPLocalObservabilityBackend initialize.
 	self assert: (kept instVarNamed: 'exportDirectory') equals: default.
-	self assert: other exportDirectory equals: elsewhere
+	self assert: (copied instVarNamed: 'exportDirectory') equals: default.
+	self assert: other exportDirectory equals: elsewhere.
+	self deny: none exportEnabled
 ]
 
 { #category : 'tests' }

@@ -30,13 +30,18 @@ MCPLocalObservabilityBackend class >> defaultExportDirectory [
 
 { #category : 'class initialization' }
 MCPLocalObservabilityBackend class >> initialize [
-	"The backends made before their sessions recorded the image session they started in take this one, which is the one their running servers started in or a later one: a save carries them into later starts, which end them silently. Those that export to the default directory of this image, kept as an absolute path before, take the one that follows the image."
+	"The backends made before their sessions recorded the image session they started in take this one, which is the one their running servers started in or a later one: a save carries them into later starts, which end them silently. Those that kept the default directory as an absolute path take the one that follows the image."
 
-	| directory |
-	directory := self defaultExportDirectory.
 	self allSubInstancesDo: [ :each |
 			each sessionImageSession ifNil: [ each sessionImageSession: Smalltalk session ].
-			each exportDirectory = directory asFileReference ifTrue: [ each exportDirectory: directory ] ]
+			(self isKeptDefaultDirectory: each exportDirectory) ifTrue: [ each exportDirectory: self defaultExportDirectory ] ]
+]
+
+{ #category : 'private' }
+MCPLocalObservabilityBackend class >> isKeptDefaultDirectory: aDirectory [
+	"Whether aDirectory, nil when nothing is exported, is the default one of this image or of another. In a copy of a saved image, the path kept is that of the image it was copied from, so only its end tells."
+
+	^ aDirectory isNotNil and: [ aDirectory path segments endsWith: self defaultExportDirectory path segments ]
 ]
 
 { #category : 'private' }
