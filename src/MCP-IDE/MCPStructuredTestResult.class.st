@@ -1,7 +1,7 @@
 "
 The result of one test case run by test_run, so that SUnit's own bookkeeping counts that test once, however many exceptions it raised.
 
-It records each issue while the stack that raised it is still live: its kind, as SUnit sorts the exception, its error class and message, the first frame past the helpers that only pass an error on (the location), and, for a failure in the test method, the statement that failed. A location in Pharo's kernel or SUnit says where the error was noticed, so it also names the code under test that called it, at the line it was running. An issue raised again with the same kind, error class and message, as a broken fixture raises it in setUp and again in tearDown, adds its location to the first.
+It records each issue while the stack that raised it is still live: its kind, as SUnit sorts the exception, its error class and message, the first frame past the helpers that only pass an error on (the location), and, for a failure in the test method, the statement that failed. A location in Pharo's kernel or SUnit says where the error was noticed, so it also names the code under test that called it, at the line it was running. An exception that SUnit passes on, as it does a deprecation, is no issue. An issue raised again with the same kind, error class and message, as a broken fixture raises it in setUp and again in tearDown, adds its location to the first.
 
 A class removed since is named by its own name, not by the one Pharo gives its obsolete copy, with the article before it to match, and the issue lists it among the classes it names that were removed. A name right after a quote or #, or after a quote and its article as in a quoted printString, is the text of a string or a symbol, and is left as it is.
 "
@@ -261,28 +261,15 @@ MCPStructuredTestResult class >> textNamingRemovedClassesIn: aString into: someN
 ]
 
 { #category : 'private' }
-MCPStructuredTestResult >> addIssueOfKind: aKind errorClass: anErrorClassName message: aMessage location: aLocationOrNil statement: aStatementOrNil [
-	"An issue of the kind, error class and message of one the test already raised is the same issue, raised again somewhere else, such as in setUp and again in tearDown: its place joins the others once. A class removed since is named by its own name, and listed among the removed classes the issue names. Answer the issue."
+MCPStructuredTestResult >> addIssue: anIssue [
+	"An issue of the kind, error class and message of one the test already raised is the same issue, raised again somewhere else, such as in setUp and again in tearDown: its place joins the others once."
 
-	| issue location message removedClassNames |
-	removedClassNames := OrderedCollection new.
-	message := self class textNamingRemovedClassesIn: aMessage into: removedClassNames.
-	location := aLocationOrNil ifNotNil: [ :text | self class textNamingRemovedClassesIn: text into: removedClassNames ].
-	issue := issues
-		         detect: [ :each |
-		         (each at: #kind) = aKind and: [ (each at: #errorClass) = anErrorClassName and: [ (each at: #message) = message ] ] ]
-		         ifNone: [
-				         issues add: (Dictionary new
-						          at: #kind put: aKind;
-						          at: #errorClass put: anErrorClassName;
-						          at: #message put: message;
-						          at: #locations put: OrderedCollection new;
-						          at: #removedClasses put: OrderedCollection new;
-						          yourself) ].
-	(location isNil or: [ (issue at: #locations) includes: location ]) ifFalse: [ (issue at: #locations) add: location ].
-	removedClassNames do: [ :each | (issue at: #removedClasses) addIfNotPresent: each ].
-	(aStatementOrNil isNil or: [ issue includesKey: #statement ]) ifFalse: [ issue at: #statement put: aStatementOrNil ].
-	^ issue
+	| known |
+	known := issues
+		         detect: [ :each | #( #kind #errorClass #message ) allSatisfy: [ :key | (each at: key) = (anIssue at: key) ] ]
+		         ifNone: [ ^ issues add: anIssue ].
+	#( #locations #removedClasses ) do: [ :key | (anIssue at: key) do: [ :each | (known at: key) addIfNotPresent: each ] ].
+	#( #statement #note ) do: [ :key | anIssue at: key ifPresent: [ :value | known at: key ifAbsentPut: [ value ] ] ]
 ]
 
 { #category : 'initialization' }
@@ -293,12 +280,52 @@ MCPStructuredTestResult >> initialize [
 ]
 
 { #category : 'private' }
+MCPStructuredTestResult >> issueFrom: anException forTestCase: aTestCase [
+	"Read while the stack that signalled is still live, so that the issue says where it came from: a place outside the test method, with the code under test that called it when that place is in Pharo's kernel or SUnit, or, for a failure in the test method, the statement that failed; and, for a message not understood, what it was most likely meant to be, naming a removed class by its own name as the message does."
+
+	| context issue kind location statement |
+	kind := self issueKindOf: anException.
+	context := self class locationContextFrom: anException signalerContext in: aTestCase.
+	context ifNotNil: [
+			(self class isTestMethodContext: context of: aTestCase)
+				ifTrue: [ kind = 'failure' ifTrue: [ statement := self class statementOf: context ] ]
+				ifFalse: [ location := self class issueLocationTextOf: context in: aTestCase ] ].
+	issue := self
+		         issueOfKind: kind
+		         errorClass: anException class name
+		         message: (self messageOf: anException forTestCase: aTestCase)
+		         location: location.
+	statement ifNotNil: [ issue at: #statement put: statement ].
+	anException mcpTestIssueNote ifNotNil: [ :note |
+		issue at: #note put: (self class textNamingRemovedClassesIn: note into: (issue at: #removedClasses)) ].
+	^ issue
+]
+
+{ #category : 'private' }
 MCPStructuredTestResult >> issueKindOf: anException [
 	"As SUnit sorts what it caught: a skip, a failure or a warning, or else an error. The test's own membership would label an assertion failing in tearDown after a setUp error an error."
 
 	(self class skip handles: anException) ifTrue: [ ^ 'skipped' ].
 	((self class failure handles: anException) or: [ self class warning handles: anException ]) ifTrue: [ ^ 'failure' ].
 	^ 'error'
+]
+
+{ #category : 'private' }
+MCPStructuredTestResult >> issueOfKind: aKind errorClass: anErrorClassName message: aMessage location: aLocationOrNil [
+	"A class removed since is named by its own name, and listed among the removed classes the issue names."
+
+	| locations message removedClassNames |
+	removedClassNames := OrderedCollection new.
+	message := self class textNamingRemovedClassesIn: aMessage into: removedClassNames.
+	locations := OrderedCollection new.
+	aLocationOrNil ifNotNil: [ :text | locations add: (self class textNamingRemovedClassesIn: text into: removedClassNames) ].
+	^ Dictionary new
+		  at: #kind put: aKind;
+		  at: #errorClass put: anErrorClassName;
+		  at: #message put: message;
+		  at: #locations put: locations;
+		  at: #removedClasses put: removedClassNames;
+		  yourself
 ]
 
 { #category : 'accessing' }
@@ -321,31 +348,12 @@ MCPStructuredTestResult >> messageOf: anException forTestCase: aTestCase [
 
 { #category : 'running' }
 MCPStructuredTestResult >> record: anException forTestCase: aTestCase [
-	"The issue is recorded before SUnit counts it, while the stack that signalled is live, since counting may pass it on."
+	"The issue is read first, while the stack that signalled is live, and kept once SUnit counted it. An exception that SUnit passes on, as it does a deprecation, resumes the test there and is no issue of it."
 
-	self recordIssueFrom: anException forTestCase: aTestCase.
-	anException sunitAnnounce: aTestCase toResult: self
-]
-
-{ #category : 'private' }
-MCPStructuredTestResult >> recordIssueFrom: anException forTestCase: aTestCase [
-	"Recorded while the stack that signalled is still live, so that the issue says where it came from: a place outside the test method, with the code under test that called it when that place is in Pharo's kernel or SUnit, or, for a failure in the test method, the statement that failed; and, for a message not understood, what it was most likely meant to be, naming a removed class by its own name as the message does."
-
-	| context issue kind location statement |
-	kind := self issueKindOf: anException.
-	context := self class locationContextFrom: anException signalerContext in: aTestCase.
-	context ifNotNil: [
-			(self class isTestMethodContext: context of: aTestCase)
-				ifTrue: [ kind = 'failure' ifTrue: [ statement := self class statementOf: context ] ]
-				ifFalse: [ location := self class issueLocationTextOf: context in: aTestCase ] ].
-	issue := self
-		         addIssueOfKind: kind
-		         errorClass: anException class name
-		         message: (self messageOf: anException forTestCase: aTestCase)
-		         location: location
-		         statement: statement.
-	anException mcpTestIssueNote ifNotNil: [ :note |
-		issue at: #note ifAbsentPut: [ self class textNamingRemovedClassesIn: note into: (issue at: #removedClasses) ] ]
+	| issue |
+	issue := self issueFrom: anException forTestCase: aTestCase.
+	anException sunitAnnounce: aTestCase toResult: self.
+	self addIssue: issue
 ]
 
 { #category : 'running' }

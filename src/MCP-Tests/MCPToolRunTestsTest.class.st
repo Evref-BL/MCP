@@ -119,6 +119,26 @@ MCPToolRunTestsTest >> testAClassWithoutTestsSaysSo [
 		equals: 'Ran 0 tests (0 passed). MCPToolRunTestsEmptyTarget has no tests.'
 ]
 
+{ #category : 'tests - outcomes' }
+MCPToolRunTestsTest >> testADeprecationIsNoIssueOfTheTestThatMetIt [
+	"SUnit passes a deprecation on, which resumes the test, so the test ends as it would without it."
+
+	[
+		| result testClass |
+		testClass := self createTestClassNamed: 'MCPToolRunTestsDeprecatedTarget' traits: nil.
+		self ensureMethodSource: 'setUp super setUp. self deprecated: ''old probe''' protocol: 'running' on: testClass.
+		#( 'testErrors Error signal: ''error probe''' 'testFails self assert: false' 'testPasses self assert: true'
+		   'testSkips self skip: ''skip probe''' ) do: [ :each | self ensureMethodSource: each protocol: 'tests' on: testClass ].
+		result := self runTests: { (#classes -> #( 'MCPToolRunTestsDeprecatedTarget' )) }.
+		self assert: (self summaryFrom: result) equals: 'Ran 3 tests (1 passed). 1 failure, 1 error. 1 skipped.'.
+		self
+			assert: (self issueLinesFrom: result)
+			equals: #( 'failed MCPToolRunTestsDeprecatedTarget>>#testFails: Assertion failed, at self assert: false'
+				   'error MCPToolRunTestsDeprecatedTarget>>#testErrors (Error): error probe'
+				   'skipped MCPToolRunTestsDeprecatedTarget>>#testSkips: skip probe' ) ] ensure: [
+		self removeClassesNamed: #( 'MCPToolRunTestsDeprecatedTarget' ) ]
+]
+
 { #category : 'tests - answers' }
 MCPToolRunTestsTest >> testAFailureFollowedByATearDownErrorIsOneErroredTest [
 
@@ -130,7 +150,7 @@ MCPToolRunTestsTest >> testAFailureFollowedByATearDownErrorIsOneErroredTest [
 	self deny: (data includesKey: #failureCount).
 	self
 		assert: (self issueLinesFrom: result)
-		equals: #( 'failed MCPToolRunTestsFailThenTearDownTarget>>#testFails: Assertion failed, at self assert: false'
+		equals: #( 'error MCPToolRunTestsFailThenTearDownTarget>>#testFails (TestFailure): Assertion failed, at self assert: false'
 			   'error MCPToolRunTestsFailThenTearDownTarget>>#testFails (Error): tearDown broken, in MCPToolRunTestsFailThenTearDownTarget>>tearDown' )
 ]
 
@@ -442,6 +462,22 @@ MCPToolRunTestsTest >> testARefusalRunsNoSelection [
 ]
 
 { #category : 'tests - outcomes' }
+MCPToolRunTestsTest >> testASkipFollowedByATearDownErrorIsListedAsAnError [
+
+	[
+		| testClass |
+		testClass := self createTestClassNamed: 'MCPToolRunTestsSkippingTarget' traits: nil.
+		self
+			ensureMethodSource: 'tearDown Error signal: ''tearDown broken''' protocol: 'running' on: testClass;
+			ensureMethodSource: 'testSkips self skip: ''skip probe''' protocol: 'tests' on: testClass.
+		self
+			assert: (self issueLinesFrom: (self runTests: { (#classes -> #( 'MCPToolRunTestsSkippingTarget' )) }))
+			equals:
+			#( 'error MCPToolRunTestsSkippingTarget>>#testSkips (Error): tearDown broken, in MCPToolRunTestsSkippingTarget>>tearDown' ) ]
+		ensure: [ self removeClassesNamed: #( 'MCPToolRunTestsSkippingTarget' ) ]
+]
+
+{ #category : 'tests - outcomes' }
 MCPToolRunTestsTest >> testASkipIsItsOwnOutcome [
 
 	| result |
@@ -499,6 +535,7 @@ MCPToolRunTestsTest >> testAStatementIsSaidOnlyForAGroupOfOneTest [
 		         yourself.
 	self assert: (result entryForIssueGroup: { (outcomes first -> issue) }) equals: {
 			(#tests -> { outcomes first name }).
+			(#errorClass -> 'TestFailure').
 			(#message -> 'Assertion failed').
 			(#statement -> 'self assert: false') } asDictionary.
 	self
@@ -507,17 +544,18 @@ MCPToolRunTestsTest >> testAStatementIsSaidOnlyForAGroupOfOneTest [
 					 (outcomes second -> issue) })
 		equals: {
 				(#tests -> ((outcomes first: 2) collect: [ :each | each name ])).
+				(#errorClass -> 'TestFailure').
 				(#message -> 'Assertion failed') } asDictionary
 ]
 
 { #category : 'tests - answers' }
-MCPToolRunTestsTest >> testATearDownFailureAfterASetUpErrorIsLabelledAFailure [
-	"The answer says failures first, then errors, whatever order the test raised them in."
+MCPToolRunTestsTest >> testATearDownFailureAfterASetUpErrorIsListedWithTheError [
+	"The test is in error, and its failure says so by its class."
 
 	self
 		assert: (self issueLinesFrom: (self runTests: { (#classes -> #( 'MCPToolRunTestsSetUpErrorTarget' )) }))
-		equals: #( 'failed MCPToolRunTestsSetUpErrorTarget>>#testOne: Assertion failed, in MCPToolRunTestsSetUpErrorTarget>>tearDown'
-			   'error MCPToolRunTestsSetUpErrorTarget>>#testOne (Error): fixture broken, in MCPToolRunTestsRaiser>>fail' )
+		equals: #( 'error MCPToolRunTestsSetUpErrorTarget>>#testOne (Error): fixture broken, in MCPToolRunTestsRaiser>>fail'
+			   'error MCPToolRunTestsSetUpErrorTarget>>#testOne (TestFailure): Assertion failed, in MCPToolRunTestsSetUpErrorTarget>>tearDown' )
 ]
 
 { #category : 'tests - answers' }
