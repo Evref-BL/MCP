@@ -415,6 +415,31 @@ MCPServerLifecycleTest >> testBindSuccessKeepsTheSocketItCreated [
 ]
 
 { #category : 'tests' }
+MCPServerLifecycleTest >> testLoadingKeepsTheSocketsOfRunningServersInTheImage [
+	"As those of a server that a version which did not mark them started. Loading the class initializes it."
+
+	| closed connected listening server |
+	OSPlatform current isWindows ifTrue: [ ^ self skip ].
+	server := MCPSocketSafeZnServer new.
+	listening := Socket newTCP.
+	connected := Socket newTCP.
+	closed := Socket newTCP.
+	[
+		closed destroy.
+		server instVarNamed: 'serverSocket' put: listening.
+		server connections
+			add: (SocketStream on: closed);
+			add: (SocketStream on: connected).
+		self deny: (MCPSocketDescriptor of: listening) isClosedOnExec.
+		self deny: (MCPSocketDescriptor of: connected) isClosedOnExec.
+		MCPSocketSafeZnServer initialize.
+		self assert: (MCPSocketDescriptor of: listening) isClosedOnExec.
+		self assert: (MCPSocketDescriptor of: connected) isClosedOnExec ] ensure: [
+			listening destroy.
+			connected destroy ]
+]
+
+{ #category : 'tests' }
 MCPServerLifecycleTest >> testMultipleServersCanListenOnDifferentPorts [
 
 	| first second |

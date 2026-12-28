@@ -23,6 +23,13 @@ Class {
 	#tag : 'Transport'
 }
 
+{ #category : 'class initialization' }
+MCPSocketSafeZnServer class >> initialize [
+	"A version that did not keep its sockets in the image may have started the servers that run while this one is loaded."
+
+	self allSubInstancesDo: [ :each | each keepSocketsInTheImage ]
+]
+
 { #category : 'request handling' }
 MCPSocketSafeZnServer >> executeOneRequestResponseOn: stream [
 
@@ -124,6 +131,14 @@ MCPSocketSafeZnServer >> keepInTheImage: aSocket [
 	[ (MCPSocketDescriptor of: aSocket) closeOnExec ]
 		on: Error
 		do: [ :error | self logServerHandlerError: error ]
+]
+
+{ #category : 'private' }
+MCPSocketSafeZnServer >> keepSocketsInTheImage [
+	"The one it listens on and those of its connections."
+
+	serverSocket ifNotNil: [ :socket | self keepInTheImage: socket ].
+	self connections copy do: [ :each | each socket ifNotNil: [ :socket | self keepInTheImage: socket ] ]
 ]
 
 { #category : 'accessing' }
