@@ -1019,6 +1019,24 @@ MCPToolEvaluateTest >> testEvaluateSaysWhenPrintingTheValueFailed [
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateSaysWhereADefaultActionFailed [
+	"The evaluated code can handle the error, and when it does not, the stack begins where the error was signalled."
+
+	| error result |
+	result := self
+		          callToolNamed: 'evaluate'
+		          withArguments:
+		          { (#code -> '[ MCPToolFailingNotification signal ] on: ZeroDivide do: [ :error | error return: 5 ]') } asDictionary.
+	self deny: (self resultIndicatesError: result) description: (self textFrom: result).
+	self assert: (self textFrom: result) equals: '5'.
+
+	error := self errorFrom:
+		         (self callToolNamed: 'evaluate' withArguments: { (#code -> 'MCPToolFailingNotification signal') } asDictionary).
+	self assert: (error at: #errorClass) equals: 'ZeroDivide'.
+	self assert: (error at: #stackTrace) first lines first equals: 'MCPToolFailingNotification>>defaultAction'
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateSaysWhichClassAMethodIsInheritedFrom [
 
 	| text |

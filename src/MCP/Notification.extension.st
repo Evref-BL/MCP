@@ -13,22 +13,17 @@ Notification >> mcpResume [
 
 	A warning is where that value is an error rather than a value. Warning>>defaultAction treats the absence of a handler as one and raises, and a deprecation reaches the same line in an image set to raise them, so code that only warned would fail. The default action still runs, for the log a deprecation writes, and what it raises instead of answering is dropped.
 
-	An error that the default action signals itself, as Metacello's does for two versions of a project, is signalled where I was: the code that signalled me may handle it, and a handler sees only what is signalled further in."
+	An error that the default action signals itself, as Metacello's does for two versions of a project, goes to the handlers of the code that signalled me first, as it would have without a tool call. It is handed to them as it is, with nothing unwound, so that its stack still says where it was signalled."
 
-	| error value |
-	value := [
-		         [
-			         [ self mcpDefaultAction ]
-				         on: Notification
-				         do: [ :nested | nested mcpResume ] ]
-			         on: UnhandledError
-			         do: [ :unhandled | unhandled return: nil ] ]
-		         on: Error
-		         do: [ :signalled |
-				         error := signalled.
-				         signalled return: nil ].
-	error ifNotNil: [ ^ self resignalAs: error ].
-	^ self resume: value
+	^ self resume: ([
+			   [
+				   [ self mcpDefaultAction ]
+					   on: Notification
+					   do: [ :nested | nested mcpResume ] ]
+				   on: UnhandledError
+				   do: [ :unhandled | unhandled return: nil ] ]
+			   on: Error
+			   do: [ :error | signalContext nextHandlerContext handleSignal: error ])
 ]
 
 { #category : '*MCP' }
