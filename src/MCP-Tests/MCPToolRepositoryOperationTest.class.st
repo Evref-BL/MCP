@@ -78,13 +78,19 @@ MCPToolRepositoryOperationTest >> attachRepositoryNamed: aRepositoryName locatio
 			  (#packages -> packageNames) } asDictionary
 ]
 
-{ #category : 'private - line endings' }
-MCPToolRepositoryOperationTest >> changeListPathsOf: aRepositoryName [
+{ #category : 'private' }
+MCPToolRepositoryOperationTest >> changeListNamesUnder: aKey of: aRepositoryName [
 
 	| result |
 	result := self callToolNamed: 'repository_change_list' withArguments: { (#repository -> aRepositoryName) } asDictionary.
 	self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
-	^ ((self dataFrom: result) at: #modifiedPaths ifAbsent: [ #(  ) ]) asArray
+	^ ((self dataFrom: result) at: aKey ifAbsent: [ #(  ) ]) asArray
+]
+
+{ #category : 'private - line endings' }
+MCPToolRepositoryOperationTest >> changeListPathsOf: aRepositoryName [
+
+	^ self changeListNamesUnder: #modifiedPaths of: aRepositoryName
 ]
 
 { #category : 'private' }
@@ -1405,6 +1411,21 @@ MCPToolRepositoryOperationTest >> testAttachedCheckoutAtTheLoadedVersionStaysOnI
 						do: [ :warning | self fail: warning messageText ].
 					self assert: notes contents equals: 'uncommitted'.
 					self assert: (self git: 'symbolic-ref --short HEAD' in: location) equals: branch ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testChangeListComparesAPackageWhoseFilesWereEdited [
+	"The image holds what the last commit does, so Iceberg marks nothing, while the files hold an edit that nobody committed."
+
+	self withCommittedCheckoutEndingLinesWith: String lf do: [ :repositoryName :location |
+			| committed file |
+			file := location / 'src' / 'MCPLineEnds-A' / 'MCPLineEndsAlpha.class.st'.
+			committed := file contents.
+			self write: (committed copyReplaceAll: '^ 1' with: '^ 100') to: file.
+			self assert: (self changeListNamesUnder: #imageModifiedPackages of: repositoryName) equals: #( 'MCPLineEnds-A' ).
+			self write: committed , String lf to: file.
+			self assertEmpty: (self changeListNamesUnder: #imageModifiedPackages of: repositoryName).
+			self assert: (self changeListPathsOf: repositoryName) equals: #( 'src/MCPLineEnds-A/MCPLineEndsAlpha.class.st' ) ]
 ]
 
 { #category : 'tests' }

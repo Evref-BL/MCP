@@ -267,7 +267,9 @@ MCPStructuredTestResult >> addIssue: anIssue [
 	| known |
 	known := issues
 		         detect: [ :each | #( #kind #errorClass #message ) allSatisfy: [ :key | (each at: key) = (anIssue at: key) ] ]
-		         ifNone: [ ^ issues add: anIssue ].
+		         ifNone: [
+				         issues add: anIssue.
+				         ^ self ].
 	#( #locations #removedClasses ) do: [ :key | (anIssue at: key) do: [ :each | (known at: key) addIfNotPresent: each ] ].
 	#( #statement #note ) do: [ :key | anIssue at: key ifPresent: [ :value | known at: key ifAbsentPut: [ value ] ] ]
 ]

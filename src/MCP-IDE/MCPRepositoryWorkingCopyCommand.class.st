@@ -213,12 +213,10 @@ MCPRepositoryWorkingCopyCommand >> gitStatusLinesFor: aRepository [
 
 { #category : 'diff' }
 MCPRepositoryWorkingCopyCommand >> imageDifferingPackageNamesFor: aRepository [
-	"The packages whose contents in the image differ from the checkout's files. Iceberg marks what differs from the commit the image refers to, a mark staying over an edit undone, so the marked packages are the ones to compare; all of them are when git moved HEAD away from that commit, since the files then hold another. When the files cannot be read at all, the marks are all there is to answer with."
+	"The packages whose contents in the image differ from the checkout's files. When the files cannot be read at all, Iceberg's marks are all there is to answer with."
 
 	| candidates directory writerClass |
-	candidates := (self referenceCommitLagsHeadIn: aRepository)
-		              ifTrue: [ self loadedPackagesAtHeadOf: aRepository ]
-		              ifFalse: [ aRepository modifiedPackages ].
+	candidates := self packagesThatMayDifferFromFilesOf: aRepository.
 	candidates ifEmpty: [ ^ #(  ) ].
 	directory := self sourceDirectoryAtHeadOf: aRepository.
 	^ self withoutLeavingFiletreeMarkerIn: directory do: [
@@ -346,6 +344,21 @@ MCPRepositoryWorkingCopyCommand >> packageNamesForPaths: paths in: aRepository [
 	paths ifEmpty: [ ^ #(  ) ].
 	directories := self packageDirectoryPathsFor: aRepository.
 	^ self sortedStringsFrom: (paths flatCollect: [ :each | self packageNamesForPath: each among: directories in: aRepository ])
+]
+
+{ #category : 'private - diff' }
+MCPRepositoryWorkingCopyCommand >> packagesThatMayDifferFromFilesOf: aRepository [
+	"Iceberg marks what differs from the commit the image refers to, a mark staying over an edit undone. The files hold that commit, but for what git sees changed in them: the image may lack such an edit, and nothing marks its package. All the packages may differ when git moved HEAD away from that commit, since the files then hold another. When git fails, the marks are all there is."
+
+	| editedNames marked |
+	(self referenceCommitLagsHeadIn: aRepository) ifTrue: [ ^ self loadedPackagesAtHeadOf: aRepository ].
+	marked := aRepository modifiedPackages.
+	editedNames := self
+		               packageNamesForPaths:
+		               (self gitPathsFrom: [ self modifiedPathsFromGitStatusIn: aRepository ] ifFailed: [ :warning | #(  ) ])
+		               in: aRepository.
+	^ aRepository workingCopy loadedPackages select: [ :each |
+		  (marked includes: each) or: [ editedNames includes: each name asString ] ]
 ]
 
 { #category : 'private - paths' }
