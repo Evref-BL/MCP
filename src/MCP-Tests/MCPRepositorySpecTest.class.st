@@ -20,6 +20,50 @@ MCPRepositorySpecTest >> refusalFor: aReference [
 ]
 
 { #category : 'tests' }
+MCPRepositorySpecTest >> testACheckoutComesBeforeARegistrationWithoutOne [
+	"Pharo registers its own projects with no location. That name still reaches the worktree of such a project, and the registration when there is no worktree, or one of another project only."
+
+	| directory first other reference registered second |
+	directory := FileLocator temp asFileReference / ('mcp-worktrees-' , UUID new asString).
+	registered := self newRepositoryNamed: 'Zoo' location: nil packageNames: #(  ).
+	reference := MCPRepositoryReferenceSpec name: 'Zoo' location: nil.
+	[
+		first := self
+			         worktreeNamed: 'card-9'
+			         in: directory
+			         remote: 'https://example.com/group/Zoo.git'
+			         packageNames: #( 'BaselineOfZoo' ).
+		second := self
+			          worktreeNamed: 'card-10'
+			          in: directory
+			          remote: 'https://example.com/group/Zoo.git'
+			          packageNames: #( 'BaselineOfZoo' ).
+		other := self
+			         worktreeNamed: 'card-11'
+			         in: directory
+			         remote: 'https://example.com/group/Aquarium.git'
+			         packageNames: #( 'BaselineOfAquarium' ).
+		self
+			withRepositories: {
+					registered.
+					first.
+					other }
+			do: [ self assert: reference repository identicalTo: first ].
+		self
+			withRepositories: {
+					registered.
+					other }
+			do: [ self assert: reference repository identicalTo: registered ].
+		self
+			withRepositories: {
+					registered.
+					first.
+					second }
+			do: [ self assert: ((self refusalFor: reference) beginsWith: 'More than one registered repository matches: card-10 at ') ] ]
+		ensure: [ directory exists ifTrue: [ directory deleteAll ] ]
+]
+
+{ #category : 'tests' }
 MCPRepositorySpecTest >> testAMissingRepositoryAmongManySuggestsTheClosestNames [
 	"Past a few registered repositories, the refusal names those closest to the name asked for, or how many there are when none is close, then how to register a checkout."
 
@@ -68,6 +112,39 @@ MCPRepositorySpecTest >> testAMissingRepositoryNamesTheRegisteredOnes [
 					assert: (self refusalFor: (MCPRepositoryReferenceSpec name: nil location: '/nowhere'))
 					equals:
 					'No repository is registered at /nowhere. Registered: Alpha, Beta. If it is a checkout not registered yet, repository_attach registers it.' ]
+]
+
+{ #category : 'tests' }
+MCPRepositorySpecTest >> testAWorktreeAnswersToTheNameOfItsProject [
+	"A caller knows the project's name, which its baseline and its remote give, and not that of the folder the worktree is in. The name a repository is registered under comes first."
+
+	| directory worktree other |
+	directory := FileLocator temp asFileReference / ('mcp-worktrees-' , UUID new asString).
+	[
+		worktree := self
+			            worktreeNamed: 'card-7-5d1393'
+			            in: directory
+			            remote: 'https://example.com/group/pharo-zoo.git'
+			            packageNames: #( 'Zoo-Core' 'BaselineOfZoo' ).
+		other := self
+			         worktreeNamed: 'Aquarium'
+			         in: directory
+			         remote: 'https://example.com/group/pharo-aquarium.git'
+			         packageNames: #( 'BaselineOfAquarium' 'BaselineOfPump' ).
+		self
+			withRepositories: {
+					worktree.
+					other }
+			do: [
+					#( 'card-7-5d1393' 'Zoo' 'zoo' 'pharo-zoo' ) do: [ :each |
+						self assert: (MCPRepositoryReferenceSpec name: each location: nil) repository identicalTo: worktree ].
+					self assert: (MCPRepositoryReferenceSpec name: 'Zoo' location: worktree location pathString) repository identicalTo: worktree.
+					self assert: (MCPRepositoryReferenceSpec name: 'pharo-aquarium' location: nil) repository identicalTo: other.
+					self assert:
+						((self refusalFor: (MCPRepositoryReferenceSpec name: 'Pump' location: nil)) beginsWith:
+							 'No repository named Pump is registered.').
+					self assert: ((self refusalFor: (MCPRepositoryReferenceSpec name: 'Zoo' location: other location pathString)) beginsWith:
+							 'No repository named Zoo is registered at ') ] ] ensure: [ directory exists ifTrue: [ directory deleteAll ] ]
 ]
 
 { #category : 'tests' }
@@ -291,6 +368,49 @@ MCPRepositorySpecTest >> testRepositoryReferenceResolvesByNameAndLocation [
 ]
 
 { #category : 'tests' }
+MCPRepositorySpecTest >> testTwoWorktreesOfAProjectAreToldApart [
+	"The name of a project fits each of its checkouts, unless one is registered under it."
+
+	| directory first second registered |
+	directory := FileLocator temp asFileReference / ('mcp-worktrees-' , UUID new asString).
+	[
+		first := self
+			         worktreeNamed: 'card-7'
+			         in: directory
+			         remote: 'https://example.com/group/pharo-zoo.git'
+			         packageNames: #( 'BaselineOfZoo' ).
+		second := self
+			          worktreeNamed: 'card-8'
+			          in: directory
+			          remote: 'https://example.com/group/pharo-zoo.git'
+			          packageNames: #( 'BaselineOfZoo' ).
+		registered := self
+			              worktreeNamed: 'Zoo'
+			              in: directory
+			              remote: 'https://example.com/group/pharo-zoo.git'
+			              packageNames: #( 'BaselineOfZoo' ).
+		self
+			withRepositories: {
+					first.
+					second }
+			do: [
+					self
+						assert: (self refusalFor: (MCPRepositoryReferenceSpec name: 'Zoo' location: nil))
+						equals:
+							('More than one registered repository matches: card-7 at {1}, card-8 at {2}. Pass location to choose one.' format: {
+									 first location pathString.
+									 second location pathString }).
+					self assert: (MCPRepositoryReferenceSpec name: 'Zoo' location: second location pathString) repository identicalTo: second ].
+		self
+			withRepositories: {
+					first.
+					second.
+					registered }
+			do: [ self assert: (MCPRepositoryReferenceSpec name: 'Zoo' location: nil) repository identicalTo: registered ] ] ensure: [
+		directory exists ifTrue: [ directory deleteAll ] ]
+]
+
+{ #category : 'tests' }
 MCPRepositorySpecTest >> testVerifyIdentityReadsItsRequest [
 
 	| context reference request tool |
@@ -335,4 +455,15 @@ MCPRepositorySpecTest >> testVerifyIdentitySuccessAnswersNoData [
 	self
 		assert: (result structuredContent at: #summary)
 		equals: 'Verified repository MCP VerifyIdentity Repository: branch, packages, isModified as expected.'
+]
+
+{ #category : 'private' }
+MCPRepositorySpecTest >> worktreeNamed: aName in: aDirectory remote: anURL packageNames: packageNames [
+	"A repository registered under the name of its folder, as a worktree is, whose origin is anURL."
+
+	| folder |
+	folder := aDirectory / aName.
+	(folder / '.git') ensureCreateDirectory.
+	folder / '.git' / 'config' writeStreamDo: [ :stream | stream << '[remote "origin"]' << String lf << 'url = ' << anURL ].
+	^ self newRepositoryNamed: aName location: folder packageNames: packageNames
 ]

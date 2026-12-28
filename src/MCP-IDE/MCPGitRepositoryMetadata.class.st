@@ -217,6 +217,17 @@ MCPGitRepositoryMetadata >> remoteDictionaries [
 ]
 
 { #category : 'accessing' }
+MCPGitRepositoryMetadata >> remoteRepositoryNames [
+	"The name each remote gives the repository: the end of its URL, which may also be a path, one of a Windows disk included."
+
+	| names |
+	names := Set new.
+	self remoteDictionaries do: [ :each |
+		((each at: #url) findTokens: '/:\') ifNotEmpty: [ :parts | names add: (parts last withoutSuffix: '.git') ] ].
+	^ names
+]
+
+{ #category : 'accessing' }
 MCPGitRepositoryMetadata >> remoteUrlNamed: aRemoteName [
 
 	| remoteEntries |

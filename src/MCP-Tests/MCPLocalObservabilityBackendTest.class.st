@@ -44,6 +44,30 @@ MCPLocalObservabilityBackendTest >> testABackendMadeBeforeSessionsRecordedTheirI
 ]
 
 { #category : 'tests' }
+MCPLocalObservabilityBackendTest >> testABackendThatKeptThePathOfTheDefaultDirectoryFollowsTheImage [
+	"As the backends saved by a version that kept the path: that of this image or, in a copy of a saved image, that of the image it was copied from. A directory configured elsewhere stays, and so does a backend that exports nowhere."
+
+	| copied default elsewhere kept none other |
+	default := MCPLocalObservabilityBackend defaultExportDirectory.
+	elsewhere := FileLocator temp asFileReference / 'elsewhere' / 'observability'.
+	kept := MCPLocalObservabilityBackend new
+		        exportDirectory: default asFileReference;
+		        yourself.
+	copied := MCPLocalObservabilityBackend new
+		          exportDirectory: FileLocator temp asFileReference / 'original' / 'pharo-local' / 'mcp' / 'observability';
+		          yourself.
+	other := MCPLocalObservabilityBackend new
+		         exportDirectory: elsewhere;
+		         yourself.
+	none := MCPLocalObservabilityBackend new.
+	MCPLocalObservabilityBackend initialize.
+	self assert: (kept instVarNamed: 'exportDirectory') equals: default.
+	self assert: (copied instVarNamed: 'exportDirectory') equals: default.
+	self assert: other exportDirectory equals: elsewhere.
+	self deny: none exportEnabled
+]
+
+{ #category : 'tests' }
 MCPLocalObservabilityBackendTest >> testACallStartedInAnEarlierImageSessionIsNotRecorded [
 	"A save carries the calls running into every start of the saved image, which ends them there: none is counted, logged or traced, since the time it took is the time the image was not running. The call is simulated as started in another image session."
 
@@ -59,6 +83,29 @@ MCPLocalObservabilityBackendTest >> testACallStartedInAnEarlierImageSessionIsNot
 	self assertEmpty: state recentCallRecords.
 	self assertEmpty: state traceRecords.
 	self assertEmpty: state logs
+]
+
+{ #category : 'tests' }
+MCPLocalObservabilityBackendTest >> testACopyOfTheImageLeavesTheDirectoryOfItsOriginalAlone [
+	"A copy starts with what the original held when it was saved: here, the directory it wrote in."
+
+	| copy original state |
+	original := FileLocator temp asFileReference / ('mcp-observability-' , UUID new asString).
+	copy := FileLocator temp asFileReference / ('mcp-observability-' , UUID new asString).
+	[
+		state := MCPLocalObservabilityBackend new.
+		state exportDirectory: original.
+		state recordSessionStart.
+		self assert: state resourceFileReference exists.
+		original deleteAll.
+		state instVarNamed: 'exportDirectory' put: copy.
+		state shutdown.
+		self deny: original exists.
+		self assert: (copy / state exportInstanceDirectoryName / 'metrics.json') exists.
+		self assert: (copy / state exportInstanceDirectoryName / 'resource.json') exists ] ensure: [
+			{
+				original.
+				copy } do: [ :each | each exists ifTrue: [ each deleteAll ] ] ]
 ]
 
 { #category : 'tests' }
@@ -111,10 +158,14 @@ MCPLocalObservabilityBackendTest >> testASessionStartedInAnEarlierImageSessionEn
 
 { #category : 'tests' }
 MCPLocalObservabilityBackendTest >> testDefaultExportDirectoryIsImageLocal [
+	"It names the image's directory rather than its path, which a copy of the image would keep."
 
+	| directory |
+	directory := MCPLocalObservabilityBackend defaultExportDirectory.
 	self
-		assert: MCPLocalObservabilityBackend defaultExportDirectory
-		equals: Smalltalk imageFile asFileReference parent / 'pharo-local' / 'mcp' / 'observability'
+		assert: directory asFileReference
+		equals: Smalltalk imageFile asFileReference parent / 'pharo-local' / 'mcp' / 'observability'.
+	self assert: directory origin equals: #imageDirectory
 ]
 
 { #category : 'tests' }
@@ -226,7 +277,7 @@ MCPLocalObservabilityBackendTest >> testMCPConfiguresObservabilityExportDirector
 	directory := FileLocator temp asFileReference / ('mcp-observability-' , UUID new asString).
 	[
 		mcp := MCP new.
-		defaultDirectory := MCPLocalObservabilityBackend defaultExportDirectory.
+		defaultDirectory := MCPLocalObservabilityBackend defaultExportDirectory asFileReference.
 		self assert: mcp observabilityEnabled.
 		self assert: (mcp observability isKindOf: MCPLocalObservabilityBackend).
 		self assert: mcp observabilityExportDirectory equals: defaultDirectory.

@@ -45,6 +45,14 @@ So does the answer of a tool that acts on a repository, `repository_attach` for
 example, when the packages are too many to name: `data` then carries
 `packageCount` instead of `packages`.
 
+A tool that acts on a repository takes the name it is registered under. A
+worktree is registered under the name of its folder, so the name of its project
+is accepted too: the name its remote gives it, or its baseline's when the
+checkout has only one, in any case. A repository registered under exactly that
+name comes first when it has a checkout; Pharo registers its own projects
+without one. When several checkouts are of that project, the call is refused
+and names each with its location; `location` chooses one.
+
 ## Several Targets At Once
 
 A tool that acts on one target also takes a list where it names it, runs once
@@ -162,6 +170,17 @@ of a baseline stay as they are, because older Pharo versions read them too. Code
 that ends on the Transcript itself answers only what it wrote. As in a
 Playground, a lowercase name the code assigns without declaring is a variable of
 that one call; a name it only reads stays undeclared.
+
+Code can bring a class and use it in the same call. A class name that nothing
+has yet is looked up when the code reaches it, in two cases: the code wrote the
+name as a symbol before, as in `Object << #Foo`, or the code loads something
+before, as in `Metacello new baseline: 'Foo'; load. Foo new`. Every other
+unknown name stops the call before anything runs. So does a name that looks
+like a misspelling of one the image has, even after a load; the answer then
+names the one it resembles. When a load did not bring the name, the call fails
+where the code reads it, and the answer says that the code before it ran.
+Before Pharo 12, an unknown class name does not stop a call: it reads as `nil`
+until something defines the class.
 
 A line written to the Transcript many times in a row is shown once, with its
 count. A Transcript too long for an answer shows each different line once, with

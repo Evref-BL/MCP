@@ -20,3 +20,14 @@ IceRepository >> mcpLocationString [
 
 	^ self location ifNil: [ '' ] ifNotNil: [ :aReference | aReference pathString ]
 ]
+
+{ #category : '*MCP-IDE' }
+IceRepository >> mcpProjectNames [
+	"What the project in my checkout is called, besides the name I am registered under, which for a worktree is that of its folder: what its remotes call it, and its baseline when it has only one. Several baselines are parts of a project, or projects it holds copies of."
+
+	| baselines names |
+	names := (MCPGitRepositoryMetadata forRepository: self) remoteRepositoryNames.
+	baselines := self workingCopy packageNames select: [ :each | each beginsWith: 'BaselineOf' ].
+	baselines size = 1 ifTrue: [ names add: (baselines anyOne asString withoutPrefix: 'BaselineOf') ].
+	^ names
+]

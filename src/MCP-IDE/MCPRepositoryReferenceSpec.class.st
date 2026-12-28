@@ -1,7 +1,6 @@
 "
 Repository reference read by the repository tools.
-
-A repository is identified by its name, and narrowed by its location when several registrations share that name. The repository tools use this spec to resolve a registered Iceberg repository before reading or changing it.
+A repository is identified by its name, and narrowed by its location when several registrations share that name. A name nothing is registered under may be the project's instead, what its baseline or its remote calls it, when only one checkout is of that project. The repository tools use this spec to resolve a registered Iceberg repository before reading or changing it.
 "
 Class {
 	#name : 'MCPRepositoryReferenceSpec',
@@ -61,11 +60,24 @@ MCPRepositoryReferenceSpec >> location [
 ]
 
 { #category : 'private - resolving' }
+MCPRepositoryReferenceSpec >> matchesLocationOf: aRepository [
+
+	^ self hasLocation not or: [ aRepository mcpLocationString = self location ]
+]
+
+{ #category : 'private - resolving' }
+MCPRepositoryReferenceSpec >> matchesProjectOf: aRepository [
+	"Whether aRepository has a checkout, at the location the call gave if it gave one, of the project the call named."
+
+	(self hasName and: [ aRepository mcpHasCheckout ]) ifFalse: [ ^ false ].
+	(self matchesLocationOf: aRepository) ifFalse: [ ^ false ].
+	^ aRepository mcpProjectNames anySatisfy: [ :each | each sameAs: self name ]
+]
+
+{ #category : 'private - resolving' }
 MCPRepositoryReferenceSpec >> matchesRepository: aRepository [
 
-	self hasName ifTrue: [ (self nameOf: aRepository) = self name ifFalse: [ ^ false ] ].
-	self hasLocation ifTrue: [ aRepository mcpLocationString = self location ifFalse: [ ^ false ] ].
-	^ true
+	^ (self hasName not or: [ (self nameOf: aRepository) = self name ]) and: [ self matchesLocationOf: aRepository ]
 ]
 
 { #category : 'accessing' }
@@ -130,11 +142,15 @@ MCPRepositoryReferenceSpec >> printRegisteredNames: names on: aStream [
 
 { #category : 'resolving' }
 MCPRepositoryReferenceSpec >> repository [
+	"The repository registered under the name the call gave, or else the only checkout of the project of that name: a worktree is registered under the name of its folder, and a caller knows the project's. An image registers projects it has no checkout of, such as those of Pharo: a checkout comes before them."
 
-	| matches |
+	| matches registered |
 	self isEmpty ifTrue: [ self signalMissingRepositoryReference ].
-	matches := IceRepository repositories select: [ :each | self matchesRepository: each ].
-	matches isEmpty ifTrue: [ self signalRepositoryNotFound ].
+	registered := IceRepository repositories.
+	matches := registered select: [ :each | self matchesRepository: each ].
+	(matches anySatisfy: [ :each | each mcpHasCheckout ]) ifFalse: [
+		(registered select: [ :each | self matchesProjectOf: each ]) ifNotEmpty: [ :checkouts | matches := checkouts ] ].
+	matches ifEmpty: [ self signalRepositoryNotFound ].
 	matches size > 1 ifTrue: [ self signalAmbiguousRepository: matches ].
 	^ matches anyOne
 ]

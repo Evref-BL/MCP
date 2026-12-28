@@ -1,5 +1,5 @@
 "
-I answer the compiler for an evaluation much as a Playground page does: a name the code assigns without declaring it, and that does not start with a capital, becomes a variable of the evaluation. Unlike a Playground, a name the code only reads stays undeclared: that is a typo or a missing selector far more often than a variable meant to be nil, and the compile error says which name. A capitalized name stays undeclared too, so a missing class still fails to compile.
+I answer the compiler for an evaluation much as a Playground page does: a name the code assigns without declaring it, and that does not start with a capital, becomes a variable of the evaluation. Unlike a Playground, a name the code only reads stays undeclared: that is a typo or a missing selector far more often than a variable meant to be nil, and the compile error says which name. A capitalized name stays undeclared too, so a missing class still fails to compile, unless the code itself brings that class before: MCPNamesToCome tells which names it brings, and MCPNameToCome looks each up when the code reads it.
 
 Each evaluation gets a new requestor, so its variables end with it.
 
@@ -21,11 +21,13 @@ Class {
 MCPPlaygroundRequestor class >> forCode: aString [
 	"A faulty parse never raises: code that does not parse fails at compile time with its own message."
 
-	| names |
-	names := Set new.
-	(OCParser parseFaultyExpression: aString) allChildren do: [ :node |
-		node isAssignment ifTrue: [ names add: node variable name asString ] ].
-	^ self new assignedNames: names
+	| assignments node |
+	node := OCParser parseFaultyExpression: aString.
+	assignments := node allChildren select: [ :each | each isAssignment ].
+	^ self new
+		  assignedNames: (assignments collect: [ :each | each variable name asString ] as: Set);
+		  namesToCome: (MCPNamesToCome inNode: node) names;
+		  yourself
 ]
 
 { #category : 'initialization' }
@@ -63,6 +65,13 @@ MCPPlaygroundRequestor >> initialize [
 MCPPlaygroundRequestor >> interactive [
 
 	^ false
+]
+
+{ #category : 'initialization' }
+MCPPlaygroundRequestor >> namesToCome: someNames [
+	"What the code brings before it reads it is looked up when it is read."
+
+	someNames do: [ :each | bindings at: each put: (MCPNameToCome named: each) ]
 ]
 
 { #category : 'testing' }

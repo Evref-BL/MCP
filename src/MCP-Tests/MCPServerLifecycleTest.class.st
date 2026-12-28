@@ -165,6 +165,22 @@ MCPServerLifecycleTest >> testAPortHeldByAnotherServerIsNamedInTheError [
 ]
 
 { #category : 'tests' }
+MCPServerLifecycleTest >> testAProgramStartedFromTheImageLeavesThePortFree [
+	"The program runs longer than the server is stopped, as one started from an evaluation does through a save. With the socket of the server it would keep the port, and the server could not listen again."
+
+	| server |
+	OSPlatform current isWindows ifTrue: [ ^ self skip ].
+	server := self aServerOnAFreePort.
+	[
+		server start.
+		self assert: (self waitUntil: [ server isListening ] forMilliseconds: 3000).
+		LibC uniqueInstance system: 'sleep 3 > /dev/null 2>&1 &'.
+		server stop: false.
+		server initializeServerSocket.
+		self assert: server isListening ] ensure: [ server stop ]
+]
+
+{ #category : 'tests' }
 MCPServerLifecycleTest >> testARunningServerTellsTheMachineToReadItsSockets [
 	"The virtual machine reads its sockets only when told to, so a running server keeps one process telling it, at the priority calls are served at, above every evaluation. Zinc's restart around a save replaces it, and a stop ends it."
 
@@ -337,6 +353,15 @@ MCPServerLifecycleTest >> testAnImageStartingAgainTakesItsUsersConfigurationAgai
 ]
 
 { #category : 'tests' }
+MCPServerLifecycleTest >> testAnInvalidSocketHasNoDescriptor [
+
+	| socket |
+	socket := Socket newTCP.
+	socket destroy.
+	self should: [ MCPSocketDescriptor of: socket ] raise: SocketError
+]
+
+{ #category : 'tests' }
 MCPServerLifecycleTest >> testBindFailureDestroysTheSocketItCreated [
 
 	| occupiedSocket server |
@@ -387,6 +412,31 @@ MCPServerLifecycleTest >> testBindSuccessKeepsTheSocketItCreated [
 		self assert: server createdSockets size equals: 1.
 		self assert: server createdSockets first isValid.
 		self deny: server port isZero ] ensure: [ server stop: false ]
+]
+
+{ #category : 'tests' }
+MCPServerLifecycleTest >> testLoadingKeepsTheSocketsOfRunningServersInTheImage [
+	"As those of a server that a version which did not mark them started. Loading the class initializes it."
+
+	| closed connected listening server |
+	OSPlatform current isWindows ifTrue: [ ^ self skip ].
+	server := MCPSocketSafeZnServer new.
+	listening := Socket newTCP.
+	connected := Socket newTCP.
+	closed := Socket newTCP.
+	[
+		closed destroy.
+		server instVarNamed: 'serverSocket' put: listening.
+		server connections
+			add: (SocketStream on: closed);
+			add: (SocketStream on: connected).
+		self deny: (MCPSocketDescriptor of: listening) isClosedOnExec.
+		self deny: (MCPSocketDescriptor of: connected) isClosedOnExec.
+		MCPSocketSafeZnServer initialize.
+		self assert: (MCPSocketDescriptor of: listening) isClosedOnExec.
+		self assert: (MCPSocketDescriptor of: connected) isClosedOnExec ] ensure: [
+			listening destroy.
+			connected destroy ]
 ]
 
 { #category : 'tests' }
@@ -765,6 +815,24 @@ MCPServerLifecycleTest >> testStoppingServerStopsBindRetryLoop [
 		self deny: server isListening ] ensure: [
 			server stop: false.
 			occupiedSocket ifNotNil: [ occupiedSocket destroy ] ]
+]
+
+{ #category : 'tests' }
+MCPServerLifecycleTest >> testTheSocketsOfAServerStayInTheImage [
+	"The one it listens on and those of its connections."
+
+	| client server |
+	OSPlatform current isWindows ifTrue: [ ^ self skip ].
+	server := self aServerOnAFreePort.
+	[
+		server start.
+		self assert: (self waitUntil: [ server isListening ] forMilliseconds: 3000).
+		self assert: (MCPSocketDescriptor of: server serverSocket) isClosedOnExec.
+		client := SocketStream openConnectionToHost: #[ 127 0 0 1 ] port: server port.
+		self assert: (self waitUntil: [ server connections isNotEmpty ] forMilliseconds: 3000).
+		self assert: (MCPSocketDescriptor of: server connections anyOne socket) isClosedOnExec ] ensure: [
+			client ifNotNil: [ client close ].
+			server stop ]
 ]
 
 { #category : 'tests' }
