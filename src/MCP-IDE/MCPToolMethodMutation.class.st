@@ -223,7 +223,7 @@ MCPToolMethodMutation >> commandErrorForCompileFailure: anError methodSource: me
 
 { #category : 'private' }
 MCPToolMethodMutation >> creatingPackageOf: aProtocolNameOrNil extending: aBehavior during: aBlock [
-	"Evaluate aBlock, which files a method of aBehavior under the protocol, with the package the protocol names there to hold it. Where no package has that name, Pharo takes the loaded package the name begins with. When that is the package of the class itself, the method is no extension, and Pharo 12 and later drop the protocol without a word. So the package is created first, as class_create creates a missing one, and removed again when aBlock fails. Any other package keeps the protocol, which may name a subcategory of it."
+	"Evaluate aBlock, which files a method of aBehavior under the protocol, with the package the protocol names there to hold it. Where no package has that name, Pharo takes the loaded package the name begins with. When that is the package of the class itself, the method is no extension: Pharo 12 and 13 signal that they drop the protocol, and later versions drop it without a word. So the package is created first, as class_create creates a missing one, and removed again when aBlock fails. Any other package keeps the protocol, which may name a subcategory of it."
 
 	| created |
 	(self isExtensionProtocol: aProtocolNameOrNil lostIn: aBehavior) ifFalse: [ ^ aBlock value ].

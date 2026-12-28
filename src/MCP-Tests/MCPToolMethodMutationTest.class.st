@@ -1763,7 +1763,7 @@ MCPToolMethodMutationTest >> testCompileIntoAnExtensionOfAnUnloadedPackageSaysWh
 
 { #category : 'tests' }
 MCPToolMethodMutationTest >> testCompileIntoAnExtensionOfTheClassPackageSaysSo [
-	"Pharo 12 and later drop such a protocol; the versions before keep it, and there is nothing to say."
+	"Versions before Pharo 12 keep such a protocol, and there is nothing to say. Pharo 12 and 13 refuse it. Later versions drop it."
 
 	| protocol result selector |
 	selector := #ownPackageProbe.
@@ -1773,12 +1773,19 @@ MCPToolMethodMutationTest >> testCompileIntoAnExtensionOfTheClassPackageSaysSo [
 				          (#class -> MCPToolMethodMutationTestTarget name).
 				          (#protocol -> protocol).
 				          (#source -> 'ownPackageProbe ^ 3') } asDictionary.
-		self
-			assert: (self warningsFrom: result) asArray
-			equals: ((MCPToolMethodMutationTestTarget >> selector) protocolName asString = protocol
-					 ifTrue: [ #(  ) ]
-					 ifFalse: [
-						 #( 'The class is in the package *MCP-Tests-Resources names, and a method cannot extend its own package, so it is filed under ''as yet unclassified''. Name one with protocol, or for one source with a line { #category : ''name'' } above it.' ) ]) ]
+		(SystemVersion current major between: 12 and: 13)
+			ifTrue: [
+					self
+						assert: ((self summaryFrom: result) includesSubstring: 'is already in this package')
+						description: [ self summaryFrom: result ].
+					self deny: (MCPToolMethodMutationTestTarget includesSelector: selector) ]
+			ifFalse: [
+					self
+						assert: (self warningsFrom: result) asArray
+						equals: ((MCPToolMethodMutationTestTarget >> selector) protocolName asString = protocol
+								 ifTrue: [ #(  ) ]
+								 ifFalse: [
+									 #( 'The class is in the package *MCP-Tests-Resources names, and a method cannot extend its own package, so it is filed under ''as yet unclassified''. Name one with protocol, or for one source with a line { #category : ''name'' } above it.' ) ]) ] ]
 		ensure: [ self removeSelector: selector from: MCPToolMethodMutationTestTarget ]
 ]
 
