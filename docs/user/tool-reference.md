@@ -163,6 +163,15 @@ that ends on the Transcript itself answers only what it wrote. As in a
 Playground, a lowercase name the code assigns without declaring is a variable of
 that one call; a name it only reads stays undeclared.
 
+Code can bring a class and use it in the same call. A class name that nothing
+has yet is looked up when the code reaches it, in two cases: the code wrote the
+name as a symbol before, as in `Object << #Foo`, or the code loads something
+before, as in `Metacello new baseline: 'Foo'; load. Foo new`. Every other
+unknown name stops the call before anything runs. So does a name that looks
+like a misspelling of one the image has, even after a load; the answer then
+names the one it resembles. When a load did not bring the name, the call fails
+where the code reads it, and the answer says that the code before it ran.
+
 A line written to the Transcript many times in a row is shown once, with its
 count. A Transcript too long for an answer shows each different line once, with
 its count, and cuts the longest lines. If that is still too long, it shows the

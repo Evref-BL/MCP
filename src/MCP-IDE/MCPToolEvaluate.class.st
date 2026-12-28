@@ -537,6 +537,8 @@ MCPToolEvaluate >> syntaxFailureResultFor: anEvaluation [
 	line ifNotNil: [
 			details at: #line put: line.
 			details at: #sourceLine put: (code lineCorrespondingToIndex: index) ].
+	anEvaluation failure mcpNoticeNode ifNotNil: [ :variable |
+		((MCPNamesToCome in: code) noteFor: variable name) ifNotNil: [ :note | details at: #note put: note ] ].
 	^ self
 		  errorResultText: (self syntaxFailureMessageFor: anEvaluation failure line: line)
 		  code: 'Compile' , (self failureErrorCodeSuffixFor: anEvaluation failure)
