@@ -146,6 +146,16 @@ MCPRepositoryCommand >> commitIdFrom: aCommit [
 	^ MCPIcebergCommitInfo idStringFrom: aCommit
 ]
 
+{ #category : 'private - iceberg state' }
+MCPRepositoryCommand >> commitIdRegisteredBy: aRepository [
+	"The id of the commit the image took the packages of a repository from: the one noted for it, or the one a registration with no checkout refers to. It is nil when neither says any."
+
+	| commit |
+	^ self class baseCommitIds at: aRepository ifAbsent: [
+			  commit := aRepository workingCopy referenceCommit.
+			  (commit isUnknownCommit and: [ commit id isEmptyOrNil not ]) ifTrue: [ commit id asString ] ]
+]
+
 { #category : 'private - source format' }
 MCPRepositoryCommand >> declaredSourceFormatFor: aRepository [
 	"The format id the checkout writes in its .properties, or nil when it names
@@ -441,13 +451,11 @@ MCPRepositoryCommand >> packageNamesOf: aRepository at: headCommit [
 
 { #category : 'iceberg state' }
 MCPRepositoryCommand >> readBaseCommitOf: aRepository from: registrations [
-	"An image lists the projects it was built with, such as Spec and NewTools, as registrations that have no checkout and refer to the commit it took. The one the clone holds is where the image's packages come from."
+	"An image lists the projects it was built with, such as Spec and NewTools, as registrations that have no checkout and refer to the commit it took. The one the clone holds is where the image's packages come from, unless the image loaded them from another commit since, which takeAsBase:of: noted."
 
 	registrations do: [ :each |
-			| commit |
-			commit := each workingCopy referenceCommit.
-			(commit isUnknownCommit and: [ commit id isEmptyOrNil not and: [ (aRepository lookupCommit: commit id) isUnknownCommit not ] ])
-				ifTrue: [ ^ self keepBaseCommitId: commit id asString of: aRepository ] ]
+			(self commitIdRegisteredBy: each) ifNotNil: [ :id |
+				(aRepository lookupCommit: id) isUnknownCommit ifFalse: [ ^ self keepBaseCommitId: id of: aRepository ] ] ]
 ]
 
 { #category : 'private - source format' }
@@ -509,6 +517,28 @@ MCPRepositoryCommand >> removePackageNamed: aPackageName from: aRepository [
 
 	(aRepository workingCopy packageNamed: aPackageName ifAbsent: [ ^ false ]) remove.
 	^ true
+]
+
+{ #category : 'private - iceberg state' }
+MCPRepositoryCommand >> replaceBaseCommitIdOf: aRepository with: aCommitId [
+	"Without a base, the commit the image refers to says enough."
+
+	(self baseCommitIdOf: aRepository) ifNil: [ ^ self ].
+	self keepBaseCommitId: aCommitId of: aRepository.
+	self keepExportedSnapshots: Dictionary new of: aRepository
+]
+
+{ #category : 'private - iceberg state' }
+MCPRepositoryCommand >> repositoriesSharingPackagesWith: aRepository [
+	"The other registered repositories that list a package of aRepository, with a checkout or without. One that cannot be read is left out."
+
+	| managedNames |
+	managedNames := self sortedStringsFrom: aRepository workingCopy packageNames.
+	^ IceRepository repositories select: [ :each |
+			  each ~~ aRepository and: [
+					  [ each workingCopy packageNames anySatisfy: [ :packageName | managedNames includes: packageName asString ] ]
+						  on: Error
+						  do: [ false ] ] ]
 ]
 
 { #category : 'private - export' }
@@ -715,11 +745,15 @@ MCPRepositoryCommand >> supportedSourceFormatIds [
 
 { #category : 'iceberg state' }
 MCPRepositoryCommand >> takeAsBase: aCommit of: aRepository [
-	"The image now holds the packages as aCommit does: they were all loaded from it. What it exported before no longer counts."
+	"The image now holds the packages as aCommit does: they were all loaded from it. What it exported before no longer counts. That is so for every repository that has these packages, such as another worktree, and for the registration that a later attach reads the base from."
 
-	(self baseCommitIdOf: aRepository) ifNil: [ ^ self ].
-	self keepBaseCommitId: (self commitIdFrom: aCommit) of: aRepository.
-	self keepExportedSnapshots: Dictionary new of: aRepository
+	| commitId |
+	commitId := self commitIdFrom: aCommit.
+	(self repositoriesSharingPackagesWith: aRepository) do: [ :each |
+			each mcpHasCheckout
+				ifTrue: [ (each lookupCommit: commitId) isUnknownCommit ifFalse: [ self replaceBaseCommitIdOf: each with: commitId ] ]
+				ifFalse: [ self keepBaseCommitId: commitId of: each ] ].
+	self replaceBaseCommitIdOf: aRepository with: commitId
 ]
 
 { #category : 'private - source format' }

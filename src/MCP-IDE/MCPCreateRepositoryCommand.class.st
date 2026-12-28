@@ -76,7 +76,7 @@ MCPCreateRepositoryCommand >> asksForAnotherDirectoryThanHeadOf: aRepository [
 
 { #category : 'executing' }
 MCPCreateRepositoryCommand >> attach [
-	"Register the existing checkout at the location as it is, without writing to it, and give it its packages; answer the repository. It takes the place of the registrations of its name that have no checkout, once nothing refuses it. One of these can say the commit the image took its packages from, and else one of another name that lists the same packages: a checkout is often named after its folder."
+	"Register the existing checkout at the location as it is, without writing to it, and give it its packages; answer the repository. It takes the place of the registrations of its name that have no checkout, once nothing refuses it."
 
 	| checkoutLocation repository |
 	verb := 'attach'.
@@ -87,7 +87,7 @@ MCPCreateRepositoryCommand >> attach [
 	repository := self registerCheckoutAt: checkoutLocation during: [ :each |
 			              self
 				              findSourcesOf: each;
-				              readBaseCommitOf: each from: replacedRepositories , (self registrationsSharingPackagesWith: each).
+				              readBaseOf: each.
 			              replacedRepositories do: [ :replaced | replaced forget ] ].
 	self addRequestedPackagesTo: repository.
 	^ repository
@@ -248,6 +248,15 @@ MCPCreateRepositoryCommand >> matchingRegisteredRepositories [
 	^ IceRepository repositories select: [ :each | each name asString = name or: [ each mcpLocationString = locationPath ] ]
 ]
 
+{ #category : 'private - registering' }
+MCPCreateRepositoryCommand >> readBaseOf: aRepository [
+	"A registration it replaces can say the commit the image took its packages from, and else a repository of another name that lists the same packages: a checkout is often named after its folder, and another worktree may be attached already. A commit of another project says nothing of these packages, even where the clone holds it."
+
+	self readBaseCommitOf: aRepository from: replacedRepositories , (self repositoriesSharingPackagesWith: aRepository).
+	(self class baseCommitIds includesKey: aRepository) ifTrue: [
+		(MCPExportSinceBaseCommand repository: aRepository) acceptWhatHeadBrought ]
+]
+
 { #category : 'private - creating' }
 MCPCreateRepositoryCommand >> readUncommittedProjectFileOf: aRepository [
 	"Iceberg reads the project from HEAD, so a .project not committed yet leaves the project unborn, with its sources at the root. Read the file from the checkout as Iceberg reads it from a commit, keeping every property, so that an export finds it saying what the project says. A file that does not parse to a dictionary is left unread, and uncommittedProjectFile says so."
@@ -344,19 +353,6 @@ MCPCreateRepositoryCommand >> registerEmptyCheckoutAt: aLocation [
 	^ self registerCheckoutAt: aLocation during: [ :repository |
 			  self setSubdirectory: (subdirectory ifNil: [ '' ]) on: repository.
 			  (self repositorySourceDirectoryFor: repository) ensureCreateDirectory ]
-]
-
-{ #category : 'private - creating' }
-MCPCreateRepositoryCommand >> registrationsSharingPackagesWith: aRepository [
-	"The registrations with no checkout that list a package of aRepository. A commit of another project says nothing of these packages, even where the clone holds it, and a registration that cannot be read says nothing either."
-
-	| managedNames |
-	managedNames := self sortedStringsFrom: aRepository workingCopy packageNames.
-	^ IceRepository repositories select: [ :each |
-			  each mcpHasCheckout not and: [
-					  [ each workingCopy packageNames anySatisfy: [ :packageName | managedNames includes: packageName asString ] ]
-						  on: Error
-						  do: [ false ] ] ]
 ]
 
 { #category : 'accessing' }

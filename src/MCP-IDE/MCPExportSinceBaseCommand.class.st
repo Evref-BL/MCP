@@ -40,6 +40,24 @@ MCPExportSinceBaseCommand >> acceptFiles [
 	self keepExportedSnapshots: accepted of: repository
 ]
 
+{ #category : 'executing' }
+MCPExportSinceBaseCommand >> acceptWhatHeadBrought [
+	"The image can hold what HEAD changed since the base, when it loaded or committed that through another checkout. It then knows the files to hold it, and a change of it undoes nothing."
+
+	| known |
+	self lacksBase ifTrue: [ ^ self ].
+	known := Dictionary new.
+	(head packagesHeadChangedSince: (self baseCommitIdOf: repository)) do: [ :each |
+			| merge |
+			merge := MCPPackageMerge
+				         image: (head definitionsOf: (MCPackage named: each name) snapshot)
+				         base: (head definitionsOf: (head snapshotOf: each at: self baseCommit))
+				         files: (head definitionsOf: (head snapshotOf: each at: repository headCommit))
+				         known: nil.
+			known at: each name asString put: (MCSnapshot fromDefinitions: merge agreedDefinitions) ].
+	self keepExportedSnapshots: known of: repository
+]
+
 { #category : 'accessing' }
 MCPExportSinceBaseCommand >> baseCommit [
 

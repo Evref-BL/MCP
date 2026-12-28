@@ -14,6 +14,31 @@ MCPExportSinceBaseTest >> alphaPath [
 	^ 'src/MCPLineEnds-A/MCPLineEndsAlpha.class.st'
 ]
 
+{ #category : 'asserting' }
+MCPExportSinceBaseTest >> assertAChangeOf: aSelector isExportedAloneTo: aRepositoryName at: aLocation [
+	"The files keep what HEAD holds of the class."
+
+	self assertSilentExportOf: aRepositoryName.
+	self assertEmpty: (self uncommittedPathsIn: aLocation).
+	self compile: aSelector answering: '3' in: 'MCPLineEndsAlpha'.
+	self assertSilentExportOf: aRepositoryName.
+	self assert: (self uncommittedPathsIn: aLocation) equals: { self alphaPath }.
+	self assert: (self git: 'diff --numstat' in: aLocation) equals: (String streamContents: [ :stream |
+				 stream
+					 << '1';
+					 tab;
+					 << '1';
+					 tab;
+					 << self alphaPath ])
+]
+
+{ #category : 'helpers' }
+MCPExportSinceBaseTest >> attachWorktreeOf: aLocation named: aRepositoryName at: aWorktreeLocation [
+
+	self git: 'worktree add --quiet --detach ' , (self shellQuote: aWorktreeLocation pathString) in: aLocation.
+	self attachRepositoryNamed: aRepositoryName location: aWorktreeLocation pathString packages: #(  )
+]
+
 { #category : 'helpers' }
 MCPExportSinceBaseTest >> betaPath [
 
@@ -47,6 +72,16 @@ MCPExportSinceBaseTest >> repositoryNamed: aRepositoryName [
 ]
 
 { #category : 'tests' }
+MCPExportSinceBaseTest >> testAReloadGivesTheCommitToTheOtherWorktree [
+
+	self withOlderRegisteredImageDo: [ :repositoryName :location :secondName :second |
+			self attachRepositoryNamed: repositoryName location: location pathString packages: #(  ).
+			self attachWorktreeOf: location named: secondName at: second.
+			self callToolNamed: 'repository_reload' withArguments: { (#repository -> repositoryName) } asDictionary.
+			self assertAChangeOf: 'two' isExportedAloneTo: secondName at: second ]
+]
+
+{ #category : 'tests' }
 MCPExportSinceBaseTest >> testARemovedClassLeavesASparseCheckout [
 	"Its file is not on disk, and git does not look for one it left out. The export names it, and a commit takes the removal."
 
@@ -68,12 +103,61 @@ MCPExportSinceBaseTest >> testARemovedClassLeavesASparseCheckout [
 ]
 
 { #category : 'tests' }
+MCPExportSinceBaseTest >> testASecondWorktreeTakesTheBaseOfTheFirst [
+	"The first checkout took the place of the registration, so it alone knows the commit the image was built from."
+
+	self withOlderImageDo: [ :repositoryName :location |
+			| second |
+			second := self temporaryRepositoryLocationNamed: 'mcp-second'.
+			self withCleanRepositoryNamed: 'mcp-second' location: second do: [
+					self attachWorktreeOf: location named: 'mcp-second' at: second.
+					self
+						assert: (MCPRepositoryCommand new baseCommitIdOf: (self repositoryNamed: 'mcp-second'))
+						equals: (MCPRepositoryCommand new baseCommitIdOf: (self repositoryNamed: repositoryName)).
+					self assertAChangeOf: 'one' isExportedAloneTo: 'mcp-second' at: second ] ]
+]
+
+{ #category : 'tests' }
 MCPExportSinceBaseTest >> testAnImageLikeItsBaseWritesNothing [
 
 	self withOlderImageDo: [ :repositoryName :location |
 			self assertEmpty: (self changeListWarningsOf: repositoryName).
 			self assertSilentExportOf: repositoryName.
 			self assertEmpty: (self uncommittedPathsIn: location) ]
+]
+
+{ #category : 'tests' }
+MCPExportSinceBaseTest >> testAttachAfterACommitKnowsWhatTheImageCommitted [
+	"The image was built from an older commit still, and it holds one change that HEAD has too. Changing that again undoes nothing."
+
+	self withOlderRegisteredImageDo: [ :repositoryName :location :secondName :second |
+			| commitId |
+			self attachRepositoryNamed: repositoryName location: location pathString packages: #(  ).
+			commitId := MCPRepositoryCommand new baseCommitIdOf: (self repositoryNamed: repositoryName).
+			self compile: 'one' answering: '11' in: 'MCPLineEndsAlpha'.
+			self deny: (self resultIndicatesError: (self commitRepositoryNamed: repositoryName message: 'Eleven')).
+			self attachWorktreeOf: location named: secondName at: second.
+			self assert: (MCPRepositoryCommand new baseCommitIdOf: (self repositoryNamed: secondName)) equals: commitId.
+			self assertAChangeOf: 'one' isExportedAloneTo: secondName at: second.
+
+			self compile: 'two' answering: '4' in: 'MCPLineEndsAlpha'.
+			self
+				assert: ((self errorFrom: (self exportRepositoryNamed: secondName)) at: #names) asArray
+				equals: #( 'MCPLineEndsAlpha>>two' ) ]
+]
+
+{ #category : 'tests' }
+MCPExportSinceBaseTest >> testAttachAfterAReloadTakesTheCommitReloaded [
+	"The registration still refers to the commit the image was built from, and the image holds a newer one."
+
+	self withOlderRegisteredImageDo: [ :repositoryName :location :secondName :second |
+			self attachRepositoryNamed: repositoryName location: location pathString packages: #(  ).
+			self callToolNamed: 'repository_reload' withArguments: { (#repository -> repositoryName) } asDictionary.
+			self attachWorktreeOf: location named: secondName at: second.
+			self
+				assert: (MCPRepositoryCommand new baseCommitIdOf: (self repositoryNamed: secondName))
+				equals: (self git: 'rev-parse HEAD' in: location).
+			self assertAChangeOf: 'two' isExportedAloneTo: secondName at: second ]
 ]
 
 { #category : 'tests' }
@@ -396,6 +480,26 @@ MCPExportSinceBaseTest >> withOlderImageDo: aBlock [
 			self commitProbeOutsideTheImageTo: (self alphaFileIn: location).
 			self adoptHeadOf: repositoryName.
 			aBlock value: repositoryName value: location ]
+]
+
+{ #category : 'helpers' }
+MCPExportSinceBaseTest >> withOlderRegisteredImageDo: aBlock [
+	"The image is older than HEAD, and only a registration of another name says the commit it was built from. The checkout is not attached yet. aBlock takes its name and location, and the name and location to give a second worktree of it."
+
+	self withOlderImageDo: [ :repositoryName :location |
+			| registration second |
+			second := self temporaryRepositoryLocationNamed: 'mcp-second'.
+			registration := self registrationAt: (MCPRepositoryCommand new baseCommitIdOf: (self repositoryNamed: repositoryName)).
+			#( 'MCPLineEnds-A' 'MCPLineEnds-B' ) do: [ :each | registration workingCopy addPackageNamed: each ].
+			(self repositoryNamed: repositoryName) forget.
+			registration register.
+			[
+				self withCleanRepositoryNamed: 'mcp-second' location: second do: [
+						aBlock valueWithArguments: {
+								repositoryName.
+								location.
+								'mcp-second'.
+								second } ] ] ensure: [ registration forget ] ]
 ]
 
 { #category : 'helpers' }

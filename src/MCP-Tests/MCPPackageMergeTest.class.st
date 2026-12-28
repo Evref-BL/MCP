@@ -235,3 +235,23 @@ MCPPackageMergeTest >> testWhatBothSidesChangedIsOverwritten [
 						 known: #base) overwrittenKeys
 				hasSameElements: #( #key ) ]
 ]
+
+{ #category : 'tests' }
+MCPPackageMergeTest >> testWhatTheImageAndTheFilesHoldAlikeIsAgreed [
+	"Each row has what the image, the base and the files hold of a definition, then what is agreed. The base stands for the rest."
+
+	{
+		#( #new #old #new #new ).
+		#( #new nil #new #new ).
+		{ nil. #old. nil. nil }.
+		#( #old #old #new #old ).
+		#( #new #old #other #old ).
+		{ #new. nil. nil. nil } } do: [ :row |
+			| merge |
+			merge := self
+				         mergeOf: row first
+				         base: row second
+				         files: row third
+				         known: nil.
+			self assert: merge agreedDefinitions asArray equals: (row fourth ifNil: [ #(  ) ] ifNotNil: [ :definition | { definition } ]) ]
+]
