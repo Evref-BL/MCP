@@ -58,6 +58,14 @@ Foo >> x [
 ]
 
 { #category : 'tests' }
+MCPTonelFileTest >> testItSaysTheNameItDefines [
+
+	#( 'Class { #name : ''Foo'' }' 'Extension { #name : #Foo }' '"A comment" Trait { #name : ''Foo'' }' ) do: [ :each |
+		self assert: (MCPTonelFile fromString: each) definedName equals: 'Foo' ].
+	self assert: (MCPTonelFile fromString: 'Class { #superclass : ''Object'' }') definedName isNil
+]
+
+{ #category : 'tests' }
 MCPTonelFileTest >> testMethodsKeepTheOrderTheyHad [
 
 	self
