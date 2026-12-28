@@ -96,6 +96,34 @@ MCPCloneTest >> testACloneOfARelativePathAttaches [
 ]
 
 { #category : 'tests' }
+MCPCloneTest >> testACloneOfAURLThatEndsInASlashAttaches [
+	"Git ignores the slash."
+
+	self withTwoCommitsDo: [ :source |
+			self withCloneOf: source pathString options: '' do: [ :location |
+					self git: 'remote set-url origin https://example.invalid/owner/project.git/' in: location.
+					self assertAttached: (self attach: location).
+					{
+						self cloneRepository origin.
+						self cloneRepository remotes first } do: [ :remote |
+							self assert: remote owner equals: 'owner'.
+							self assert: remote projectName equals: 'project' ].
+					self assert: (self cloneRepository isCloneOfUrl: 'https://example.invalid/owner/project.git').
+					self assertAChangeLeavesOneFileIn: location ] ]
+]
+
+{ #category : 'tests' }
+MCPCloneTest >> testACloneOfAURLWithoutPathAttachesWithoutThatRemote [
+
+	self withTwoCommitsDo: [ :source |
+			self withCloneOf: source pathString options: '' do: [ :location |
+					self git: 'remote set-url origin https://example.invalid/' in: location.
+					self assertAttached: (self attach: location).
+					self assertEmpty: self cloneRepository remotes.
+					self assert: self cloneRepository origin url equals: 'https://example.invalid/' ] ]
+]
+
+{ #category : 'tests' }
 MCPCloneTest >> testACloneOfAnUnknownURLAttachesWithoutThatRemote [
 	"Git reads an alias of ssh, which Iceberg does not. The remote is no repository to fetch from, but its name is taken."
 
