@@ -125,7 +125,10 @@ MCPToolCompileMethod >> compile: methodSource into: aBehavior classified: protoc
 			              ifFalse: [ 'created' ].
 		previousProtocolName := changeKind = 'replaced' ifTrue: [ self protocolNameOf: aBehavior >> selector ].
 		self signalTraitOriginBeforeCompiling: selector in: aBehavior unlessForced: (request booleanArgumentOrDefaultNamed: 'force').
-		selector := aBehavior mcpCompile: methodSource classified: (protocol ifNil: [ previousProtocolName ]) ]
+		selector := self
+			            creatingPackageOf: protocol
+			            extending: aBehavior
+			            during: [ aBehavior mcpCompile: methodSource classified: (protocol ifNil: [ previousProtocolName ]) ] ]
 		on: self compileFailures
 		do: [ :error |
 				self
@@ -303,7 +306,7 @@ MCPToolCompileMethod >> methodNodeOf: aString [
 MCPToolCompileMethod >> mutateWith: request [
 	"Compile the source into the class the call names, and answer whether the method was created or replaced, and what its critiques find in it as stored once the call has compiled every source."
 
-	| behavior changeKind compiledMethod data headerWarnings previousProtocolName |
+	| behavior changeKind compiledMethod data headerWarnings namedProtocol previousProtocolName |
 	^ self
 		  executeMutationAction: 'compile'
 		  force: (request booleanArgumentOrDefaultNamed: 'force')
@@ -312,6 +315,7 @@ MCPToolCompileMethod >> mutateWith: request [
 				  self targetAndSourceOf: request do: [ :targetBehavior :methodSource :protocol :warnings |
 						  behavior := targetBehavior.
 						  headerWarnings := warnings.
+						  namedProtocol := protocol.
 						  self
 							  compile: methodSource
 							  into: behavior
@@ -331,7 +335,9 @@ MCPToolCompileMethod >> mutateWith: request [
 							   named: (self methodReferenceForBehavior: behavior selector: compiledMethod selector)
 							   from: previousProtocolName)
 					  data: data
-					  warnings: warningMessages , headerWarnings , (self protocolWarningsFor: compiledMethod from: previousProtocolName) ]
+					  warnings:
+					  warningMessages , headerWarnings
+					  , (self protocolWarningsFor: compiledMethod named: namedProtocol from: previousProtocolName) ]
 		  failureSummary: [ :error | self failureSummaryFor: error in: behavior of: request ]
 ]
 
@@ -384,10 +390,10 @@ MCPToolCompileMethod >> protocolNameOf: aCompiledMethod [
 ]
 
 { #category : 'private' }
-MCPToolCompileMethod >> protocolWarningsFor: aCompiledMethod from: previousProtocolName [
+MCPToolCompileMethod >> protocolWarningsFor: aCompiledMethod named: aProtocolNameOrNil from: previousProtocolName [
 	"What filing the method did that nobody asked for: no protocol, or a package other than the one its extension protocol names."
 
-	^ (self unclassifiedWarningsFor: aCompiledMethod from: previousProtocolName)
+	^ (self unclassifiedWarningsFor: aCompiledMethod named: aProtocolNameOrNil from: previousProtocolName)
 	  , (self extensionPackageWarningsFor: aCompiledMethod)
 ]
 
@@ -713,11 +719,18 @@ MCPToolCompileMethod >> toolSpec [
 ]
 
 { #category : 'private' }
-MCPToolCompileMethod >> unclassifiedWarningsFor: aCompiledMethod from: previousProtocolName [
-	"Nobody chose to file a method as unclassified: it is what is left when no protocol was named for it. The compile that files it there says so, and how to name one, for the call or for that source alone; a replace that leaves it there does not say it again. The summary above the warning names the method, and a batch says a warning its methods share once, so the warning does not name it again."
+MCPToolCompileMethod >> unclassifiedWarningsFor: aCompiledMethod named: aProtocolNameOrNil from: previousProtocolName [
+	"Nobody chose to file a method as unclassified: it is what is left when no protocol was named for it, or when the protocol named the method's own package, which a method cannot extend. The compile that files it there says so, and how to name one, for the call or for that source alone; a replace that names none and leaves it there does not say it again. The summary above the warning names the method, and a batch says a warning its methods share once, so the warning does not name it again."
 
-	((self isUnclassified: aCompiledMethod) and: [ previousProtocolName ~= Protocol unclassified asString ]) ifFalse: [ ^ #(  ) ].
+	| namesItsPackage |
+	namesItsPackage := aProtocolNameOrNil isNotNil and: [ aProtocolNameOrNil beginsWith: '*' ].
+	((self isUnclassified: aCompiledMethod) and: [ namesItsPackage or: [ previousProtocolName ~= Protocol unclassified asString ] ])
+		ifFalse: [ ^ #(  ) ].
 	^ { (String streamContents: [ :stream |
-			   stream << 'No protocol was named, so it is filed under ''' << Protocol unclassified asString
+			   namesItsPackage
+				   ifTrue: [
+				   stream << 'The class is in the package ' << aProtocolNameOrNil << ' names, and a method cannot extend its own package' ]
+				   ifFalse: [ stream << 'No protocol was named' ].
+			   stream << ', so it is filed under ''' << Protocol unclassified asString
 			   << '''. Name one with protocol, or for one source with a line { #category : ''name'' } above it.' ]) }
 ]

@@ -222,6 +222,16 @@ MCPToolMethodMutation >> commandErrorForCompileFailure: anError methodSource: me
 ]
 
 { #category : 'private' }
+MCPToolMethodMutation >> creatingPackageOf: aProtocolNameOrNil extending: aBehavior during: aBlock [
+	"Evaluate aBlock, which files a method of aBehavior under the protocol, with the package the protocol names there to hold it. Where no package has that name, Pharo takes the loaded package the name begins with. When that is the package of the class itself, the method is no extension: Pharo 12 and 13 signal that they drop the protocol, and later versions drop it without a word. So the package is created first, as class_create creates a missing one, and removed again when aBlock fails. Any other package keeps the protocol, which may name a subcategory of it."
+
+	| created |
+	(self isExtensionProtocol: aProtocolNameOrNil lostIn: aBehavior) ifFalse: [ ^ aBlock value ].
+	created := self packageOrganizer ensurePackage: aProtocolNameOrNil allButFirst.
+	^ aBlock ifCurtailed: [ self packageOrganizer removePackage: created ]
+]
+
+{ #category : 'private' }
 MCPToolMethodMutation >> critiqueData: aCritique isTheSameAs: anotherCritique [
 	"Two hits of one rule, with one title, on one interval."
 
@@ -401,6 +411,17 @@ MCPToolMethodMutation >> instanceSideNoteFor: aSend of: aClass [
 				  stream << 'This method is on the class side, where self is ' << aClass name << '. ' ].
 			  stream << aClass name << ' itself does not understand ' << selector << ', its instances do: it is on the instance side. '
 			  << (MCPNotUnderstoodNote instanceSideAdviceFor: method of: aClass) ]
+]
+
+{ #category : 'private' }
+MCPToolMethodMutation >> isExtensionProtocol: aProtocolNameOrNil lostIn: aBehavior [
+	"Whether the protocol names a package the image lacks, and Pharo would take the package of aBehavior for it."
+
+	| name package |
+	(aProtocolNameOrNil isEmptyOrNil or: [ aProtocolNameOrNil first ~= $* ]) ifTrue: [ ^ false ].
+	name := aProtocolNameOrNil allButFirst.
+	package := (self packageOrganizer packageMatchingExtensionName: name) ifNil: [ ^ false ].
+	^ package == aBehavior package and: [ (package name sameAs: name) not ]
 ]
 
 { #category : 'private' }

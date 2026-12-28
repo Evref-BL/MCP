@@ -1,7 +1,7 @@
 "
 Calculates the method rewrite changes some rules make in a method scope, and applies them when asked.
 
-It delegates pattern matching to the NewTools rewrite backend through an MCPSettlingRewriter, so each method is rewritten until nothing more matches. execute answers the changes, sorted, and applyChanges: performs them, so a caller can describe them first, while the methods still hold the sources they replace. A method a class got from a trait is left out, since a changed copy would shadow the trait in that class alone; skippedTraitChanges says what the rules would change in the trait instead.
+It delegates pattern matching to the NewTools rewrite backend through an MCPSettlingRewriter, so each method is rewritten until nothing more matches. execute answers the changes, sorted, and applyChanges: performs them, so a caller can describe them first, while the methods still hold the sources they replace. A method a class got from a trait is left out, since a changed copy would shadow the trait in that class alone; skippedTraitChanges says what the rules would change in the trait instead. methodsWithCascades names the methods in which a rule left a message of a cascade as it is.
 "
 Class {
 	#name : 'MCPRewriteMethodsCommand',
@@ -9,7 +9,8 @@ Class {
 	#instVars : [
 		'rules',
 		'scopeQuery',
-		'methods'
+		'methods',
+		'methodsWithCascades'
 	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
@@ -32,8 +33,12 @@ MCPRewriteMethodsCommand >> classNameForChange: aChange [
 MCPRewriteMethodsCommand >> execute [
 	"Answer the changes the rules make to the methods in scope, sorted by class, side and selector. Nothing changes until they are given to applyChanges:, so a caller can describe them first, while the methods still hold the sources they replace."
 
+	| changes rewriter |
 	methods := scopeQuery methods.
-	^ self sortedChanges: (self rewriteChangesFor: self rewritableMethods)
+	rewriter := self rewriteRule.
+	changes := self rewriteChangesFor: self rewritableMethods by: rewriter.
+	methodsWithCascades := rewriter methodsWithCascades.
+	^ self sortedChanges: changes
 ]
 
 { #category : 'initialization' }
@@ -43,14 +48,11 @@ MCPRewriteMethodsCommand >> initializeRules: someRuleSpecs scopeQuery: aScopeQue
 	scopeQuery := aScopeQuery
 ]
 
-{ #category : 'private - rewriting' }
-MCPRewriteMethodsCommand >> parseTreeRewriter [
-	"Every rule adds itself: a pattern pair the caller wrote, or the matchers a named rule already holds."
+{ #category : 'accessing' }
+MCPRewriteMethodsCommand >> methodsWithCascades [
+	"Once executed, the class and the selector of each method in which a rule left a message of a cascade as it is, because the cascade could not hold its replacement."
 
-	| rewriter |
-	rewriter := OCParseTreeRewriter new.
-	rules do: [ :each | each addToRewriter: rewriter ].
-	^ rewriter
+	^ methodsWithCascades
 ]
 
 { #category : 'private - rewriting' }
@@ -61,12 +63,12 @@ MCPRewriteMethodsCommand >> rewritableMethods [
 ]
 
 { #category : 'private - rewriting' }
-MCPRewriteMethodsCommand >> rewriteChangesFor: someMethods [
+MCPRewriteMethodsCommand >> rewriteChangesFor: someMethods by: aRewriter [
 
 	| transformationRule |
 	someMethods ifEmpty: [ ^ #(  ) ].
 	transformationRule := RBTransformationRule new
-		                      rewriteRule: self rewriteRule;
+		                      rewriteRule: aRewriter;
 		                      yourself.
 	someMethods do: [ :eachMethod | transformationRule checkMethod: eachMethod ].
 	^ transformationRule changes asArray
@@ -76,14 +78,14 @@ MCPRewriteMethodsCommand >> rewriteChangesFor: someMethods [
 MCPRewriteMethodsCommand >> rewriteRule [
 
 	self validateRewriteRules.
-	^ MCPSettlingRewriter on: self parseTreeRewriter
+	^ MCPSettlingRewriter rules: rules
 ]
 
 { #category : 'executing' }
 MCPRewriteMethodsCommand >> skippedTraitChanges [
 	"Once executed, what the rules would change in the trait methods behind the copies in scope, which were left out: a changed copy would shadow the trait in that class alone. A scope naming the users of a trait and not the trait itself reports no change at all otherwise, and nothing would say where the method lives. Only the methods the rules actually match count, since every traited class carries copies of Pharo's own trait methods and they are nobody's business here."
 
-	^ self rewriteChangesFor: self traitOriginMethods
+	^ self rewriteChangesFor: self traitOriginMethods by: self rewriteRule
 ]
 
 { #category : 'private - rewriting' }

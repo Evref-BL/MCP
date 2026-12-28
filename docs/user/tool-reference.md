@@ -118,8 +118,20 @@ apply counts every change it made and names the first page of them.
 
 The rules are applied again to what they produced until nothing more matches,
 so a rule that takes one step at a time, such as flattening a chain of
-concatenations, previews where it ends. A rewrite that keeps matching its own
-output is refused.
+concatenations, previews where it ends.
+
+A replacement may contain its own match, as when a rule wraps an expression in
+a block. Such a rule rewrites each place of the original source once, and the
+other rules then settle on the result. In a cascade, it rewrites a message when
+the replacement is also a message to the same receiver. It leaves the message
+as it is otherwise, and `skippedCascadeMethods` names the methods concerned.
+Rules that keep matching what the others produce are refused. So is a
+replacement that holds its match more than once, when the places of a method
+are nested so deep that the result would be too large.
+
+When a replacement has another shape than its match, Pharo formats the whole
+method again. The other lines stay as they are when only a selector, a
+variable or a literal changes.
 
 ```json
 {
@@ -235,6 +247,11 @@ every one of them there. To file each where it belongs, as when the call adds
 methods and replaces others, leave `protocol` out and begin each source with the
 line Tonel writes above a method, `{ #category : 'accessing' }`; a replaced
 method without one keeps its protocol.
+
+An extension protocol such as `*My-Package` files the method in that package.
+When no package has that name yet, the package is created, as `class_create`
+creates one. When the name begins with the name of another loaded package,
+Pharo files the method there instead, and the answer says so.
 
 A debugger somebody opened is theirs. Read it, act on what it shows with the
 ordinary class and method tools, and leave stepping, resuming and terminating

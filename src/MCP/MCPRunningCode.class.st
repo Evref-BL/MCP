@@ -4,7 +4,7 @@ MCP's own methods as they are when a call begins, for a call that may load anoth
 Such a call goes on in the methods it began in, and they send messages that the version loaded may have renamed or removed. The evaluator then runs the method that was there, so the call ends and answers what it did, rather than fail once everything is loaded.
 
 	evaluator := MCPRunningCode new evaluator.
-	evaluator value: [ steps loadLoadedPackagesFromDiskIn: aRepository ]
+	evaluator value: [ (MCPReloadRepositoryCommand repository: aRepository) execute ]
 
 A handler of every exception hides the evaluator around it, so each has its own evaluator inside it: MCP one for the calls that change code, and a tool that loads code one for that work.
 

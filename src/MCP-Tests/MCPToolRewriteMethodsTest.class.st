@@ -102,6 +102,22 @@ MCPToolRewriteMethodsTest >> sourceForSelector: aSelector [
 ]
 
 { #category : 'private' }
+MCPToolRewriteMethodsTest >> sourceOf: aSource rewrittenWith: rules [
+	"The source the rules make of the method wrapTarget:, without its layout. They can rewrite the other methods of the class too."
+
+	| changed data result |
+	self ensureMethodSource: aSource protocol: 'tests' on: self targetClass.
+	result := self callToolWith: {
+			          (#rules -> rules).
+			          (#scope -> { (#classes -> { self targetClassName }) } asDictionary).
+			          (#confirm -> true) } asDictionary.
+	data := self dataFrom: result.
+	changed := (data at: #changes) collect: [ :each | each at: #selector ] as: Array.
+	self assertCollection: changed includesAll: #( 'wrapTarget:' ).
+	^ (self sourceForSelector: #wrapTarget:) substrings joinUsing: ' '
+]
+
+{ #category : 'private' }
 MCPToolRewriteMethodsTest >> targetClass [
 
 	^ self classNamed: self targetClassName
@@ -182,6 +198,47 @@ MCPToolRewriteMethodsTest >> testARewriteCanStallAfterMakingProgress [
 ]
 
 { #category : 'tests' }
+MCPToolRewriteMethodsTest >> testARuleAnotherOneAbsorbsSettlesInNestedPlaces [
+	"Each place inside another one waits for the passes of the places around it. The rule that holds its match then matches in many passes, and still leaves nothing in the end."
+
+	{
+		{ 'foo'. '`@a foo'. '`@a bar'. '`@a bar'. '`@a bar baz'. '`@a bar baz'. '`@a qux'. 'qux' }.
+		{ 'start'. '`@a foo'. '`@a foo tmp'. '`@a start'. '`@a foo'. '`@a foo tmp'. '`@a done'. 'done' } } do: [ :each |
+			| nested |
+			nested := [ :selector | 'wrapTarget: aValue ^ aValue' , (String new: 12 withAll: $.) copyReplaceAll: '.' with: ' ' , selector ].
+			self
+				assert: (self sourceOf: (nested value: each first) rewrittenWith: {
+							 (self rewriteRuleFrom: (each at: 2) to: (each at: 3)).
+							 (self rewriteRuleFrom: (each at: 4) to: (each at: 5)).
+							 (self rewriteRuleFrom: (each at: 6) to: (each at: 7)) })
+				equals: (nested value: each last) ]
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testARuleAnotherOneAbsorbsStillSettles [
+	"The first rule holds its match, but the last one takes what it leaves, so the call settles by passes as it did."
+
+	self
+		assert: (self sourceOf: 'wrapTarget: aValue ^ aValue foo' rewrittenWith: {
+					 (self rewriteRuleFrom: '`@a bar' to: '`@a bar baz').
+					 (self rewriteRuleFrom: '`@a foo' to: '`@a bar').
+					 (self rewriteRuleFrom: '`@a bar baz' to: '`@a qux') })
+		equals: 'wrapTarget: aValue ^ aValue qux'
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testARuleAnotherOneDropsStillSettles [
+	"The last rule matches nothing of what the first one leaves, but drops the code that holds it one pass later."
+
+	self
+		assert: (self sourceOf: 'wrapTarget: aValue ^ aValue start + aValue foo' rewrittenWith: {
+					 (self rewriteRuleFrom: '`@a foo' to: '`@a foo bar').
+					 (self rewriteRuleFrom: '`@a start' to: '`@a stop').
+					 (self rewriteRuleFrom: '`@a stop + `@b' to: '`@a') })
+		equals: 'wrapTarget: aValue ^ aValue'
+]
+
+{ #category : 'tests' }
 MCPToolRewriteMethodsTest >> testARuleClassThatNamesNoRuleIsSaidByTheLookup [
 	"A misspelt rule suggests rewrite rules, under a code of its own rather than a missing class's."
 
@@ -218,6 +275,21 @@ MCPToolRewriteMethodsTest >> testAnApplyNamesTheFirstPageAndCountsTheRest [
 		assert: (self summaryFrom: result)
 		equals: ('Applied 21 method rewrite changes in {1}, naming the first 20.' format: { self targetClassName }).
 	self assert: ((self sourceForSelector: #pageProbe21) includesSubstring: 'pageNewValue')
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testAnotherRuleDoesNotRefuseACascadeLeftAlone [
+	"The rule that wraps matches the cascade and changes nothing in it, which is no reason to refuse the rest."
+
+	| before |
+	self ensureMethodSource: 'cascadeTarget: aValue aValue foo; bar' protocol: 'tests' on: self targetClass.
+	before := self sourceForSelector: #cascadeTarget:.
+	self
+		assert: (self sourceOf: 'wrapTarget: aValue ^ aValue foo' rewrittenWith: {
+					 (self rewriteRuleFrom: '`@a foo' to: '[ `@a foo ] value').
+					 (self rewriteRuleFrom: '`@a zork' to: '`@a zork2') })
+		equals: 'wrapTarget: aValue ^ [ aValue foo ] value'.
+	self assert: (self sourceForSelector: #cascadeTarget:) equals: before
 ]
 
 { #category : 'tests' }
@@ -686,6 +758,56 @@ MCPToolRewriteMethodsTest >> testRewriteMethodsIsMethodScopedCommandTool [
 ]
 
 { #category : 'tests' }
+MCPToolRewriteMethodsTest >> testRewriteOfAMethodThatKeepsItsMatchHappensOnce [
+
+	| rule |
+	rule := self
+		        rewriteRuleFrom: 'wrapTarget: `arg | `@temps | `@.statements'
+		        to: 'wrapTarget: `arg | `@temps | self before. `@.statements'.
+	rule at: #isForMethod put: true.
+	self
+		assert: (self sourceOf: 'wrapTarget: aValue ^ aValue foo' rewrittenWith: { rule })
+		equals: 'wrapTarget: aValue self before. ^ aValue foo'
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testRewriteOfAPlaceInsideAnotherRewritesBoth [
+
+	self
+		assert: (self
+				 sourceOf: 'wrapTarget: aValue ^ aValue foo foo + (self bar: aValue foo)'
+				 rewrittenWith: { (self rewriteRuleFrom: '`@a foo' to: '[ `@a foo ] value') })
+		equals: 'wrapTarget: aValue ^ [ [ aValue foo ] value foo ] value + (self bar: [ aValue foo ] value)'
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testRewriteOfOneVariableLeavesNamesAlone [
+	"A name that is declared or assigned cannot become an expression."
+
+	self
+		assert: (self
+				 sourceOf: 'wrapTarget: aValue | x | x := aValue. ^ x bar: [ :y | y ]'
+				 rewrittenWith: { (self rewriteRuleFrom: '`x' to: '`x value') })
+		equals: 'wrapTarget: aValue | x | x := aValue value. ^ x value bar: [ :y | y value ]'
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testRewriteOfOneVariableThatKeepsItsMatchEnds [
+	"The variable stands for the whole match, so what it stands for holds the same match again."
+
+	{
+		{ '`#l'. '`#l value'. '^ 3 value + #( 4 5 ) value + aValue' }.
+		{ '`x'. '`x value'. '^ 3 + #( 4 5 ) + aValue value' }.
+		{ '`@a'. '[ `@a ] value'. '^ [ [ [ 3 ] value + [ #( 4 5 ) ] value ] value + [ aValue ] value ] value' } } do: [ :each |
+			self
+				assert:
+				(self
+					 sourceOf: 'wrapTarget: aValue ^ 3 + #( 4 5 ) + aValue'
+					 rewrittenWith: { (self rewriteRuleFrom: each first to: each second) })
+				equals: 'wrapTarget: aValue ' , each third ]
+]
+
+{ #category : 'tests' }
 MCPToolRewriteMethodsTest >> testRewriteSkipsNothingWhenTheTraitItselfIsInScope [
 
 	| data result |
@@ -700,21 +822,94 @@ MCPToolRewriteMethodsTest >> testRewriteSkipsNothingWhenTheTraitItselfIsInScope 
 ]
 
 { #category : 'tests' }
-MCPToolRewriteMethodsTest >> testRewriteThatKeepsMatchingIsRefused [
-	"A replacement holding its own match would grow forever, so nothing is applied."
+MCPToolRewriteMethodsTest >> testRewriteThatDoublesItsMatchEnds [
+	"The source would double at each pass, and the pass limit would never be reached."
+
+	| rule |
+	rule := self rewriteRuleFrom: '`@a foo' to: '`@a foo ifNil: [ `@a foo ]'.
+	self
+		assert: (self sourceOf: 'wrapTarget: aValue ^ aValue foo' rewrittenWith: { rule })
+		equals: 'wrapTarget: aValue ^ aValue foo ifNil: [ aValue foo ]'.
+	self
+		assert: (self sourceOf: 'wrapTarget: aValue ^ aValue foo + aValue old' rewrittenWith: {
+					 rule.
+					 (self rewriteRuleFrom: '`@a old' to: '`@a new') })
+		equals: 'wrapTarget: aValue ^ (aValue foo ifNil: [ aValue foo ]) + aValue new'
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testRewriteThatDoublesNestedPlacesIsRefused [
+	"Each place holds the one before, so each doubles what the one before produced."
 
 	| error result |
+	self
+		ensureMethodSource: (String streamContents: [ :stream |
+					 stream nextPutAll: 'wrapTarget: aValue ^ aValue'.
+					 40 timesRepeat: [ stream nextPutAll: ' foo' ] ])
+		protocol: 'tests'
+		on: self targetClass.
 	result := self callToolWith: {
-			          (#rules -> { (self rewriteRuleFrom: 'self oldValue' to: '(self oldValue) yourself') }).
+			          (#rules -> { (self rewriteRuleFrom: '`@a foo' to: '`@a foo ifNil: [ `@a foo ]') }).
+			          (#scope -> { (#classes -> { self targetClassName }) } asDictionary) } asDictionary.
+	error := self errorFrom: result.
+	self assert: (error at: #errorCode) equals: 'RewriteDoesNotSettle'.
+	self assert: (error at: #reason) equals: 'size'
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testRewriteThatKeepsItsMatchLeavesACascadeAndSaysSo [
+	"[ self foo ] value; bar would send bar to the block."
+
+	| before data result |
+	self ensureMethodSource: 'cascadeTarget: aValue aValue foo; bar' protocol: 'tests' on: self targetClass.
+	self ensureMethodSource: 'wrapTarget: aValue ^ aValue foo' protocol: 'tests' on: self targetClass.
+	before := self sourceForSelector: #cascadeTarget:.
+	result := self callToolWith: {
+			          (#rules -> { (self rewriteRuleFrom: '`@a foo' to: '[ `@a foo ] value') }).
 			          (#scope -> { (#classes -> { self targetClassName }) } asDictionary).
 			          (#confirm -> true) } asDictionary.
-	error := self errorFrom: result.
-	self assert: (result at: #isError).
-	self assert: (error at: #errorCode) equals: 'RewriteDoesNotSettle'.
-	self assert: (error at: #method) equals: self targetClassName , '>>previewTarget'.
-	self assert: (error at: #passes) equals: MCPSettlingRewriter new passLimit.
-	self assert: (error at: #reason) equals: 'passLimit'.
-	self deny: ((self sourceForSelector: #previewTarget) includesSubstring: 'yourself')
+	data := self dataFrom: result.
+	self assert: ((data at: #changes) collect: [ :each | each at: #selector ] as: Array) equals: #( 'wrapTarget:' ).
+	self assert: (data at: #skippedCascadeMethods) asArray equals: { (self targetClassName , '>>cascadeTarget:') }.
+	self assert: ((self summaryFrom: result) includesSubstring: 'Left cascades as they are in 1 method').
+	self assert: (self sourceForSelector: #cascadeTarget:) equals: before
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testRewriteThatKeepsItsMatchRewritesEachPlaceOnce [
+	"A replacement holding its own match would grow forever, so each place of the source is rewritten once."
+
+	self
+		assert: (self
+				 sourceOf: 'wrapTarget: aValue ^ aValue foo'
+				 rewrittenWith: { (self rewriteRuleFrom: '`@a foo' to: '[ `@a foo ] onErrorDo: [ nil ]') })
+		equals: 'wrapTarget: aValue ^ [ aValue foo ] onErrorDo: [ nil ]'
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testRewriteThatKeepsItsMatchRewritesTheMessagesOfACascade [
+	"The replacement is a message to the same receiver, so the cascade can hold it. The messages share the receiver, which is rewritten once."
+
+	| rule |
+	rule := self rewriteRuleFrom: '`@r show: `@a' to: '`@r show: `@a asString'.
+	self
+		assert: (self sourceOf: 'wrapTarget: aValue aValue show: 1; cr; show: (aValue show: 2)' rewrittenWith: { rule })
+		equals: 'wrapTarget: aValue aValue show: 1 asString; cr; show: (aValue show: 2 asString) asString'.
+	self
+		assert: (self sourceOf: 'wrapTarget: aValue (aValue show: 1) bar; show: 2; show: 3' rewrittenWith: { rule })
+		equals: 'wrapTarget: aValue (aValue show: 1 asString) bar; show: 2 asString; show: 3 asString'
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testRewritesThatFeedEachOtherAreRefused [
+	"Neither replacement holds its own match, but each holds the other's."
+
+	self
+		assertRefuses: {
+				(self rewriteRuleFrom: 'self oldValue' to: 'self newValue + 1').
+				(self rewriteRuleFrom: 'self newValue' to: 'self oldValue + 1') }
+		after: MCPSettlingRewriter new passLimit
+		because: 'passLimit'
 ]
 
 { #category : 'tests' }
@@ -867,6 +1062,40 @@ MCPToolRewriteMethodsTest >> testRulesApplyUntilNothingMatches [
 	self
 		assertCollection: ((source substrings: '<<') collect: [ :each | each trimBoth ])
 		includesAll: #( '''one ''' 'a' ''' two ''' 'b' ''' three ''' 'c' )
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testRulesBesideOneThatKeepsItsMatchStillSettle [
+	"The second rule takes three passes: what it produces matches it again."
+
+	self
+		assert: (self sourceOf: 'wrapTarget: aValue ^ aValue foo + (aValue , (aValue , (aValue , aValue)))' rewrittenWith: {
+					 (self rewriteRuleFrom: '`@a foo' to: '[ `@a foo ] value').
+					 (self rewriteRuleFrom: '`@a , (`@b , `@c)' to: '`@a , `@b , `@c') })
+		equals: 'wrapTarget: aValue ^ [ aValue foo ] value + (aValue , aValue , aValue , aValue)'
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testRulesBesideOneThatKeepsItsMatchTakeFewPasses [
+	"The rule that wraps matches at every pass, so waiting for the pass limit would parse and rewrite a growing method each time. The other rules cannot absorb what it leaves: they match nothing there, only the block it adds, or its match in another place than that block."
+
+	| tool |
+	tool := MCPToolRewriteMethods new.
+	self ensureMethodSource: 'wrapTarget: aValue ^ aValue foo old + aValue old' protocol: 'tests' on: self targetClass.
+	{
+		(self rewriteRuleFrom: '`@a old' to: '[ `@a old ] value').
+		(self rewriteRuleFrom: '`@a zork' to: '`@a zork2').
+		(self rewriteRuleFrom: '`@a value' to: '`@a evaluate').
+		(self rewriteRuleFrom: '`@a foo not' to: '`@a notFoo') } do: [ :other |
+			| rewriter rules |
+			rules := tool rewriteRulesFrom: (MCPToolRequest tool: tool arguments: {
+						          (#rules -> {
+							           (self rewriteRuleFrom: '`@a foo' to: '[ `@a foo ] value').
+							           other }).
+						          (#scope -> { (#classes -> { self targetClassName }) } asDictionary) } asDictionary).
+			rewriter := MCPCountingRewriter rules: rules.
+			self assert: (rewriter executeTree: (self targetClass >> #wrapTarget:) ast).
+			self assert: rewriter parseCount < 20 description: [ other printString ] ]
 ]
 
 { #category : 'tests' }

@@ -1641,6 +1641,20 @@ MCPToolMethodMutationTest >> testCompileDefaultsToInstanceSideWhenClassSideIsOmi
 ]
 
 { #category : 'tests' }
+MCPToolMethodMutationTest >> testCompileFailingIntoANewPackageLeavesNoPackage [
+
+	| packageName result |
+	packageName := MCPToolMethodMutationTestTarget package name , '-Unloaded'.
+	[
+		result := self callToolNamed: 'method_compile' withArguments: {
+				          (#class -> MCPToolMethodMutationTestTarget name).
+				          (#protocol -> ('*' , packageName)).
+				          (#source -> 'ownPackagePrefixProbe ^ undeclaredProbeName') } asDictionary.
+		self assert: (self resultIndicatesError: result).
+		self deny: (self packageOrganizer hasPackage: packageName) ] ensure: [ self removePackageNamed: packageName ]
+]
+
+{ #category : 'tests' }
 MCPToolMethodMutationTest >> testCompileIntoAClassWrittenWithItsSideCompilesOnTheClassSide [
 	"Foo class names the class side, as Pharo prints it, whether side is left out or says the same."
 
@@ -1710,6 +1724,25 @@ MCPToolMethodMutationTest >> testCompileIntoAMisspeltClassSuggestsItAndClassCrea
 ]
 
 { #category : 'tests' }
+MCPToolMethodMutationTest >> testCompileIntoANewPackageNamedAfterTheClassPackage [
+	"Pharo would take the class's own package for the one the protocol names, and Pharo 12 and later then drop the protocol. The package is created, as class_create creates one."
+
+	| packageName result selector |
+	packageName := MCPToolMethodMutationTestTarget package name , '-Unloaded'.
+	selector := #ownPackagePrefixProbe.
+	[
+		result := self callToolNamed: 'method_compile' withArguments: {
+				          (#class -> MCPToolMethodMutationTestTarget name).
+				          (#protocol -> ('*' , packageName)).
+				          (#source -> 'ownPackagePrefixProbe ^ 3') } asDictionary.
+		self assert: (MCPToolMethodMutationTestTarget >> selector) protocolName asString equals: '*' , packageName.
+		self assert: (MCPToolMethodMutationTestTarget >> selector) package name asString equals: packageName.
+		self assert: (self warningsFrom: result) asArray equals: { (self newPackageWarningFor: packageName) } ] ensure: [
+			self removeSelector: selector from: MCPToolMethodMutationTestTarget.
+			self removePackageNamed: packageName ]
+]
+
+{ #category : 'tests' }
 MCPToolMethodMutationTest >> testCompileIntoAnExtensionOfAnUnloadedPackageSaysWhereItWent [
 	"No package MCP-Tests-Unloaded is loaded, so Pharo files the method in MCP-Tests, whose name the protocol begins with, as Monticello read an extension's subcategory. The answer says so, or the method would be exported with MCP-Tests without a word, and leaves it to the caller whether a subcategory was meant."
 
@@ -1725,6 +1758,34 @@ MCPToolMethodMutationTest >> testCompileIntoAnExtensionOfAnUnloadedPackageSaysWh
 			assert: (self warningsFrom: result)
 			equals:
 			#( 'No package MCP-Tests-Unloaded is loaded, so Pharo filed it in MCP-Tests, the package that protocol''s name begins with, and an export writes it there. If it belongs to a package MCP-Tests-Unloaded, compile it in an image that has that package loaded.' ) ]
+		ensure: [ self removeSelector: selector from: MCPToolMethodMutationTestTarget ]
+]
+
+{ #category : 'tests' }
+MCPToolMethodMutationTest >> testCompileIntoAnExtensionOfTheClassPackageSaysSo [
+	"Versions before Pharo 12 keep such a protocol, and there is nothing to say. Pharo 12 and 13 refuse it. Later versions drop it."
+
+	| protocol result selector |
+	selector := #ownPackageProbe.
+	protocol := '*' , MCPToolMethodMutationTestTarget package name.
+	[
+		result := self callToolNamed: 'method_compile' withArguments: {
+				          (#class -> MCPToolMethodMutationTestTarget name).
+				          (#protocol -> protocol).
+				          (#source -> 'ownPackageProbe ^ 3') } asDictionary.
+		(SystemVersion current major between: 12 and: 13)
+			ifTrue: [
+					self
+						assert: ((self summaryFrom: result) includesSubstring: 'is already in this package')
+						description: [ self summaryFrom: result ].
+					self deny: (MCPToolMethodMutationTestTarget includesSelector: selector) ]
+			ifFalse: [
+					self
+						assert: (self warningsFrom: result) asArray
+						equals: ((MCPToolMethodMutationTestTarget >> selector) protocolName asString = protocol
+								 ifTrue: [ #(  ) ]
+								 ifFalse: [
+									 #( 'The class is in the package *MCP-Tests-Resources names, and a method cannot extend its own package, so it is filed under ''as yet unclassified''. Name one with protocol, or for one source with a line { #category : ''name'' } above it.' ) ]) ] ]
 		ensure: [ self removeSelector: selector from: MCPToolMethodMutationTestTarget ]
 ]
 
@@ -3170,6 +3231,26 @@ MCPToolMethodMutationTest >> testMethodToolSchemasDeclareExpectedInputs [
 	self assertCollection: MCPToolUpdateMethod new atLeastOneInputProperties hasSameElements: #( 'protocol' 'newSelector'
 	   'format' ).
 	self assert: (classSideProperty extraProperties at: #default) equals: 'instance'
+]
+
+{ #category : 'tests' }
+MCPToolMethodMutationTest >> testMoveIntoANewPackageNamedAfterTheClassPackage [
+
+	| packageName result selector |
+	packageName := MCPToolMethodMutationTestTarget package name , '-Unloaded'.
+	selector := #ownPackagePrefixProbe.
+	self ensureMethodSource: 'ownPackagePrefixProbe ^ 3' protocol: 'tests' on: MCPToolMethodMutationTestTarget.
+	[
+		result := self callToolNamed: 'method_update' withArguments: {
+				          (#class -> MCPToolMethodMutationTestTarget name).
+				          (#selector -> selector asString).
+				          (#protocol -> ('*' , packageName)) } asDictionary.
+		self
+			assert: (self summaryFrom: result)
+			equals: ('Moved MCPToolMethodMutationTestTarget>>ownPackagePrefixProbe from tests to *{1}.' format: { packageName }).
+		self assert: (MCPToolMethodMutationTestTarget >> selector) package name asString equals: packageName ] ensure: [
+			self removeSelector: selector from: MCPToolMethodMutationTestTarget.
+			self removePackageNamed: packageName ]
 ]
 
 { #category : 'tests' }

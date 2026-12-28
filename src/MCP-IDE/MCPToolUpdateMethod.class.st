@@ -50,7 +50,8 @@ MCPToolUpdateMethod >> changeProtocolOf: request [
 				  behavior := self updateTargetBehaviorFor: request.
 				  method := behavior >> selector asSymbol.
 				  oldProtocol := self protocolNameForMethod: method.
-				  oldProtocol = protocol ifFalse: [ method protocol: protocol ] ]
+				  oldProtocol = protocol ifFalse: [
+					  self creatingPackageOf: protocol extending: behavior during: [ method protocol: protocol ] ] ]
 		  successResult: [ :warningMessages |
 				  self
 					  successResultText: (self

@@ -162,12 +162,8 @@ MCPExportSinceBaseCommand >> leftOutFilesIn: aDirectory [
 
 { #category : 'private - sparse checkout' }
 MCPExportSinceBaseCommand >> leftOutPaths [
-	"The files a sparse checkout does not have on disk, for git to take as HEAD has them."
 
-	^ leftOutPaths ifNil: [
-			  leftOutPaths := (self isSparse: repository)
-				                  ifTrue: [ self readLeftOutPaths ]
-				                  ifFalse: [ #(  ) ] ]
+	^ leftOutPaths ifNil: [ leftOutPaths := self leftOutPathsOf: repository ]
 ]
 
 { #category : 'private' }
@@ -255,19 +251,6 @@ MCPExportSinceBaseCommand >> packagesToCompare [
 MCPExportSinceBaseCommand >> packagesToWrite [
 
 	^ self merges collect: [ :each | each key ]
-]
-
-{ #category : 'private - sparse checkout' }
-MCPExportSinceBaseCommand >> readLeftOutPaths [
-	"git marks them with an S."
-
-	| output |
-	output := (self
-		           runGitArguments: #( '-c' 'core.quotePath=false' 'ls-files' '-t' )
-		           in: repository
-		           ifFailed: [ :gitResult | self signalGitCommandFailed: gitResult action: 'ls-files' ]) at: #output.
-	^ (output lines select: [ :each | each beginsWith: 'S ' ] thenCollect: [ :each | self unquotedGitPath: (each allButFirst: 2) ])
-		  asSet
 ]
 
 { #category : 'private' }
@@ -362,12 +345,13 @@ MCPExportSinceBaseCommand >> write: aMerge of: anIcePackage through: aWriterClas
 
 { #category : 'private' }
 MCPExportSinceBaseCommand >> writePackages [
-	"The project's own files say what the commit the image refers to does, so they are written only when that is HEAD."
+	"The project's own files say what the commit the image refers to does, so they are written only when that is HEAD. A sparse checkout can lack the source directory that holds one of them."
 
 	| exported writerClass |
 	writerClass := self sourceWriterClassFor: repository.
 	(self referenceCommitLagsHeadIn: repository) ifFalse: [
 			self exportProjectFileFor: repository.
+			(self repositorySourceDirectoryFor: repository) ensureCreateDirectory.
 			self exportPropertiesFileFor: repository ].
 	exported := (self exportedSnapshotsOf: repository) copy.
 	self merges do: [ :each |

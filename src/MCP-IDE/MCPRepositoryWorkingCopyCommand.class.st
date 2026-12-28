@@ -1,9 +1,9 @@
 "
-The steps that read or write the checkout's files, which repository_change_list, repository_change_discard, repository_export and repository_commit take.
+The steps that read or write the checkout's files, which repository_change_list, repository_change_discard, repository_reload, repository_export and repository_commit take.
 
-It writes packages, reads the bytes of the files export may write, answers which registered packages a path belongs to, compares the image's packages with the files, and reads what git sees in the checkout. Every path counts from the checkout root, its segments joined with a slash.
+It writes packages, reads the bytes of the files export may write, answers which registered packages a path belongs to, compares the image's packages with the files, and reads what git sees in the checkout, or left out of it. Every path counts from the checkout root, its segments joined with a slash.
 
-Like MCPRepositoryCommand it is abstract and runs nothing itself: those tools call its steps on an instance, and MCPCommitRepositoryCommand and MCPExportRepositoryCommand inherit them.
+Like MCPRepositoryCommand it is abstract and runs nothing itself: those tools call its steps on an instance, and MCPReloadRepositoryCommand, MCPCommitRepositoryCommand and MCPExportRepositoryCommand inherit them.
 "
 Class {
 	#name : 'MCPRepositoryWorkingCopyCommand',
@@ -255,6 +255,20 @@ MCPRepositoryWorkingCopyCommand >> isTonelMethodStartAt: anIndex in: lines [
 	(line beginsWith: '{ #category') ifFalse: [ ^ false ].
 	nextLine := lines at: anIndex + 1.
 	^ nextLine includesSubstring: ' >> '
+]
+
+{ #category : 'sparse checkout' }
+MCPRepositoryWorkingCopyCommand >> leftOutPathsOf: aRepository [
+	"The files that a sparse checkout is not to have on disk, for git to take as HEAD has them. git marks them with an S. One that was written since is among them."
+
+	| output |
+	(self isSparse: aRepository) ifFalse: [ ^ #(  ) ].
+	output := (self
+		           runGitArguments: #( '-c' 'core.quotePath=false' 'ls-files' '-t' )
+		           in: aRepository
+		           ifFailed: [ :gitResult | self signalGitCommandFailed: gitResult action: 'ls-files' ]) at: #output.
+	^ (output lines select: [ :each | each beginsWith: 'S ' ] thenCollect: [ :each | self unquotedGitPath: (each allButFirst: 2) ])
+		  asSet
 ]
 
 { #category : 'diff' }

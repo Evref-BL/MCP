@@ -1,7 +1,7 @@
 "
 Iceberg and git steps on a registered repository: reading its source format, loading its packages from the checkout's files, adopting a commit as the working copy's reference, registering and removing packages, reading the packages its baselines declare, setting its source directory, and running git in its checkout. Each step takes the repository it acts on.
 
-It is abstract: it runs no operation of its own, so it leaves execute to its subclasses. The repository tools call its steps on an instance, and the operations long enough to be objects of their own, which create or commit a repository, are its subclasses and run with execute.
+It is abstract: it runs no operation of its own, so it leaves execute to its subclasses. The repository tools call its steps on an instance, and the operations long enough to be objects of their own, which create, reload or commit a repository, are its subclasses and run with execute.
 "
 Class {
 	#name : 'MCPRepositoryCommand',
@@ -294,38 +294,6 @@ MCPRepositoryCommand >> keepWhatTheFilesHoldOf: aRepository [
 		 ifFalse: [ aRepository modifiedPackages ]) do: [ :each |
 		snapshots at: each name asString put: (MCPackage named: each name) snapshot ].
 	self keepExportedSnapshots: snapshots of: aRepository
-]
-
-{ #category : 'loading' }
-MCPRepositoryCommand >> loadLoadedPackagesFromDiskIn: aRepository [
-	"Load the packages the image has from the checkout's files, and answer the definitions removed because the files do not define them."
-
-	| directory writerClass |
-	directory := self sourceDirectoryAtHeadOf: aRepository.
-	writerClass := self sourceWriterClassFor: aRepository.
-	^ self withoutLeavingFiletreeMarkerIn: directory do: [
-			  self
-				  loadLoadedPackagesFromSource: (self sourceRepositoryFor: aRepository writer: writerClass at: directory)
-				  in: aRepository
-				  writer: writerClass ]
-]
-
-{ #category : 'private - loading' }
-MCPRepositoryCommand >> loadLoadedPackagesFromSource: sourceRepository in: aRepository writer: aWriterClass [
-	"Load the packages the image has from the checkout, adopt its HEAD, and answer the definitions removed because the files do not define them."
-
-	| missing removed versionsByName |
-	versionsByName := OrderedDictionary new.
-	(self loadedPackagesAtHeadOf: aRepository) do: [ :package |
-		versionsByName at: package name put: (self versionIn: sourceRepository for: package writer: aWriterClass) ].
-	missing := versionsByName associations select: [ :each | each value isNil ] thenCollect: [ :each | each key ].
-	missing ifNotEmpty: [ self signalMissingSourceForPackageNames: missing asArray in: aRepository writer: aWriterClass ].
-	removed := self loadVersionsReplacingImageChanges: versionsByName values asArray.
-	self
-		takeAsBase: aRepository headCommit of: aRepository;
-		adoptHeadCommit: aRepository headCommit for: aRepository;
-		keepWhatTheFilesHoldOf: aRepository.
-	^ removed
 ]
 
 { #category : 'private - loading' }

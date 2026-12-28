@@ -21,8 +21,9 @@ MCPRunningCodeTest >> testACallEndsInTheCodeItBeganIn [
 			request := MCPToolRequest tool: tool arguments: { (#repository -> repositoryName) } asDictionary.
 			result := tool
 				          executeOperationFor: request
-				          work: [ MCPRepositoryCommand new loadLoadedPackagesFromDiskIn: (tool repositoryFor: request) ]
-				          successResult: [ :warnings | tool successResultText: alpha imageOnly printString data: Dictionary new warnings: warnings ].
+				          work: [ (MCPReloadRepositoryCommand repository: (tool repositoryFor: request)) execute ]
+				          successResult: [ :warnings |
+				          tool successResultText: alpha imageOnly printString data: Dictionary new warnings: warnings ].
 			self assert: (result structuredContent at: #summary) equals: '42'.
 			self deny: (alpha class includesSelector: #imageOnly) ]
 ]
