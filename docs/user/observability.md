@@ -60,9 +60,11 @@ mcp observabilityEnabled: false
 ```
 
 By default, JSON observability exports under the image-local
-`pharo-local/mcp/observability` directory. Configure
-`mcp observabilityExportDirectory: aDirectory` to override that export root for
-instance metadata, `logs.jsonl`, `metrics.json`, and `traces.jsonl`.
+`pharo-local/mcp/observability` directory. It is the directory of the image
+that runs: a copy of a saved image writes beside itself, not beside its
+original. Configure `mcp observabilityExportDirectory: aDirectory` to override
+that export root for instance metadata, `logs.jsonl`, `metrics.json`, and
+`traces.jsonl`. A copy keeps a directory configured this way.
 
 OpenTelemetry support is optional. Load the `Telemetry` group, as the README's
 [Install And Start](../../README.md#install-and-start) says, then enable the

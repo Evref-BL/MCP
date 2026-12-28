@@ -23,15 +23,20 @@ Class {
 
 { #category : 'defaults' }
 MCPLocalObservabilityBackend class >> defaultExportDirectory [
+	"Said from the directory of the image that runs, so that a copy of a saved image writes beside itself, and not beside the image it was copied from."
 
-	^ Smalltalk imageFile asFileReference parent / 'pharo-local' / 'mcp' / 'observability'
+	^ FileLocator imageDirectory / 'pharo-local' / 'mcp' / 'observability'
 ]
 
 { #category : 'class initialization' }
 MCPLocalObservabilityBackend class >> initialize [
-	"The backends made before their sessions recorded the image session they started in take this one, which is the one their running servers started in or a later one: a save carries them into later starts, which end them silently."
+	"The backends made before their sessions recorded the image session they started in take this one, which is the one their running servers started in or a later one: a save carries them into later starts, which end them silently. Those that export to the default directory of this image, kept as an absolute path before, take the one that follows the image."
 
-	self allSubInstancesDo: [ :each | each sessionImageSession ifNil: [ each sessionImageSession: Smalltalk session ] ]
+	| directory |
+	directory := self defaultExportDirectory.
+	self allSubInstancesDo: [ :each |
+			each sessionImageSession ifNil: [ each sessionImageSession: Smalltalk session ].
+			each exportDirectory = directory asFileReference ifTrue: [ each exportDirectory: directory ] ]
 ]
 
 { #category : 'private' }
@@ -81,14 +86,15 @@ MCPLocalObservabilityBackend >> clearLogs [
 
 { #category : 'accessing' }
 MCPLocalObservabilityBackend >> exportDirectory [
+	"Resolved each time, since a location said from the image's directory is another one in a copy of the image."
 
-	^ exportDirectory
+	^ exportDirectory ifNotNil: [ :path | path asFileReference ]
 ]
 
 { #category : 'accessing' }
 MCPLocalObservabilityBackend >> exportDirectory: aPath [
 
-	exportDirectory := aPath ifNotNil: [ :path | path asFileReference ].
+	exportDirectory := aPath.
 	exportInstanceDirectory := nil
 ]
 
@@ -100,15 +106,16 @@ MCPLocalObservabilityBackend >> exportEnabled [
 
 { #category : 'accessing' }
 MCPLocalObservabilityBackend >> exportInstanceDirectory [
+	"The directory this server writes in, made when it is first asked for, and again where the image is a copy that writes elsewhere."
 
 	| directory |
 	self exportEnabled ifFalse: [ ^ nil ].
-	exportInstanceDirectory ifNil: [
-			directory := self exportDirectory / self exportInstanceDirectoryName.
-			directory ensureCreateDirectory.
-			exportInstanceDirectory := directory.
-			self writeResourceMetadata ].
-	^ exportInstanceDirectory
+	directory := self exportDirectory / self exportInstanceDirectoryName.
+	directory = exportInstanceDirectory ifTrue: [ ^ directory ].
+	directory ensureCreateDirectory.
+	exportInstanceDirectory := directory.
+	self writeResourceMetadata.
+	^ directory
 ]
 
 { #category : 'private - exporting' }
