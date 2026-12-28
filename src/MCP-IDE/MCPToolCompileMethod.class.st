@@ -705,7 +705,7 @@ MCPToolCompileMethod >> toolSpec [
 			   (self
 				    stringOrArraySchemaNamed: 'source'
 				    description:
-				    'Full method source, selector line included, or several for the same class. A line { #category : ''name'' } above a source gives that method its own protocol.'
+				    'Full method source, selector line included, or several for the same class. When protocol is omitted, a line { #category : ''name'' } above a source gives that method its own protocol.'
 				    itemDescription: nil).
 			   (self
 				    schemaPropertyNamed: 'protocol'

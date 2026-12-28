@@ -3834,6 +3834,14 @@ MCPToolMethodMutationTest >> testTemporariesAfterAStatementSayWhereTheyGo [
 ]
 
 { #category : 'tests' }
+MCPToolMethodMutationTest >> testTheDescriptionOfASourceSaysThatTheProtocolNamedWins [
+	"A protocol the call names applies to every source, whatever its category line says. The description of source is where a reader learns of that line, so it says when the line counts."
+
+	self assert: ((self inputPropertyNamed: 'source' inTool: MCPToolCompileMethod new) description includesSubstring:
+			 'When protocol is omitted, a line { #category : ''name'' }')
+]
+
+{ #category : 'tests' }
 MCPToolMethodMutationTest >> testTheProtocolNamedWinsOverATonelCategory [
 	"The protocol the call names is what the caller chose; a category line copied with the method gives the protocol only when the call names none."
 
