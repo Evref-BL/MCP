@@ -89,6 +89,13 @@ A checkout that moves under a running image leaves it running the old code.
 After a branch switch, a pull, a merge, a rebase or another image's export,
 `repository_reload` loads the packages from the files again.
 
+In a sparse checkout, it leaves alone each package whose files Git left out,
+and names it. Such a package stays as the image has it, and can be older than
+HEAD. A later export writes only what the image changed there, and keeps what
+others changed. To load the package, first bring its files with
+`git sparse-checkout add`. A package whose files are gone for another reason
+stops the reload, and nothing is loaded.
+
 Reloading can leave classes behind in `Undeclared` when a superclass moved,
 with subclasses still parented to an obsolete one. The symptom is tests failing
 on classes nobody edited. Load that package again by name to repair it.

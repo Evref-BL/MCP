@@ -346,13 +346,19 @@ MCPRepositorySpecTest >> testMutationToolsReadTheirRequests [
 { #category : 'tests' }
 MCPRepositorySpecTest >> testReloadDataNamesThePackages [
 
-	| reloadData tool |
+	| names reloadData tool |
 	tool := MCPToolReloadRepository new.
-	reloadData := tool dataForPackageNames: #( 'MCP' 'MCP-Tests' ) removedNames: #(  ).
+	reloadData := tool dataForPackageNames: #( 'MCP' 'MCP-Tests' ) leftOutNames: #(  ) removedNames: #(  ).
 	self assertCollection: reloadData keys hasSameElements: #( packages ).
 	self assert: (reloadData at: #packages) equals: #( 'MCP' 'MCP-Tests' ).
-	self assert: ((tool dataForPackageNames: #( 'MCP' ) removedNames: #( 'MCP>>probe' )) at: #removed) equals: #( 'MCP>>probe' ).
-	self assertEmpty: (tool dataForPackageNames: #(  ) removedNames: #(  ))
+	reloadData := tool dataForPackageNames: #( 'MCP' ) leftOutNames: #( 'MCP-IDE' ) removedNames: #( 'MCP>>probe' ).
+	self assert: (reloadData at: #removed) equals: #( 'MCP>>probe' ).
+	self assert: (reloadData at: #leftAlone) equals: #( 'MCP-IDE' ).
+	names := (1 to: tool namedPackageLimit + 1) collect: [ :each | 'Package' , each printString ].
+	self
+		assert: (tool dataForPackageNames: #(  ) leftOutNames: names removedNames: #(  ))
+		equals: { (#leftAloneCount -> names size) } asDictionary.
+	self assertEmpty: (tool dataForPackageNames: #(  ) leftOutNames: #(  ) removedNames: #(  ))
 ]
 
 { #category : 'tests' }

@@ -23,9 +23,13 @@ MCPToolReloadRepository >> additionalKeywords [
 ]
 
 { #category : 'private - results' }
-MCPToolReloadRepository >> dataForPackageNames: packageNames removedNames: removedNames [
+MCPToolReloadRepository >> dataForPackageNames: packageNames leftOutNames: leftOutNames removedNames: removedNames [
+	"The packages left alone are named or counted as the packages are."
 
 	^ (self dataForPackageNames: packageNames)
+		  addAll: (leftOutNames size > self namedPackageLimit
+				   ifTrue: [ { (#leftAloneCount -> leftOutNames size) } asDictionary ]
+				   ifFalse: [ self dataKeepingNonEmpty: { (#leftAlone -> leftOutNames) } ]);
 		  addAll: (self dataKeepingNonEmpty: { (#removed -> removedNames) });
 		  yourself
 ]
@@ -36,24 +40,40 @@ MCPToolReloadRepository >> failureSummaryPrefixFor: request [
 	^ 'Failed to reload repository: '
 ]
 
+{ #category : 'private - results' }
+MCPToolReloadRepository >> leftOutNoteFor: packageNames [
+	"A sparse checkout can leave out hundreds of packages: name a few, and count the others."
+
+	| named |
+	packageNames ifEmpty: [ ^ '' ].
+	named := packageNames first: (5 min: packageNames size).
+	^ String streamContents: [ :stream |
+			  stream << ' It left alone ' << (', ' join: named).
+			  packageNames size > named size ifTrue: [ stream << ' and ' << (packageNames size - named size) printString << ' more' ].
+			  stream << ', whose files this sparse checkout leaves out. To load one, first bring its files with git sparse-checkout add.' ]
+]
+
 { #category : 'private - execution' }
 MCPToolReloadRepository >> mutateWith: request [
 	"Load the packages the image has from the checkout's files, replacing what the image holds of them, adopt the HEAD commit, and have Metacello know that the project now comes from the checkout."
 
-	| packageNames removedNames repository |
+	| reload repository |
 	^ self
 		  executeOperationFor: request
 		  work: [
-				  | steps |
 				  repository := self repositoryFor: request.
-				  steps := MCPRepositoryCommand new.
-				  packageNames := steps sortedStringsFrom: ((steps loadedPackagesAtHeadOf: repository) collect: [ :each | each name ]).
-				  removedNames := steps namesOfDefinitions: (steps loadLoadedPackagesFromDiskIn: repository).
-				  steps registerInMetacelloBaselinesOf: repository ]
+				  reload := MCPReloadRepositoryCommand repository: repository.
+				  reload execute.
+				  reload registerInMetacelloBaselinesOf: repository ]
 		  successResult: [ :warnings |
 				  self
-					  successResultText: (self summaryForReloadOf: repository packageNames: packageNames) , (self removalNoteFor: removedNames)
-					  data: (self dataForPackageNames: packageNames removedNames: removedNames)
+					  successResultText: (self summaryForReload: reload of: repository) , (self removalNoteFor: reload removedNames)
+						  , (self leftOutNoteFor: reload leftOutPackageNames)
+					  data:
+					  (self
+						   dataForPackageNames: reload loadedPackageNames
+						   leftOutNames: reload leftOutPackageNames
+						   removedNames: reload removedNames)
 					  warnings: warnings ]
 ]
 
@@ -69,13 +89,10 @@ MCPToolReloadRepository >> removalNoteFor: removedNames [
 ]
 
 { #category : 'private - results' }
-MCPToolReloadRepository >> summaryForReloadOf: aRepository packageNames: packageNames [
-	"Reload loads only the packages the image has. When the image has none of those the repository registers, it loaded nothing: say so, and say of each registered package whether the checkout holds it."
+MCPToolReloadRepository >> summaryForNothingToReloadIn: aRepository [
+	"The image has none of the packages the repository registers, so reload loaded nothing: say so, and say of each registered package whether the checkout holds it."
 
 	| inCheckout registeredNames steps |
-	packageNames ifNotEmpty: [
-			^ String streamContents: [ :stream |
-				  stream << 'Reloaded repository ' << aRepository name << ' from its files, ' << (self headPhraseFor: aRepository) << '.' ] ].
 	steps := MCPRepositoryCommand new.
 	registeredNames := steps sortedStringsFrom: (self packageNamesRegisteredIn: aRepository).
 	registeredNames ifEmpty: [
@@ -94,6 +111,18 @@ MCPToolReloadRepository >> summaryForReloadOf: aRepository packageNames: package
 			  registeredNames
 				  reject: [ :each | inCheckout includes: each ]
 				  thenDo: [ :each | stream << ' ' << (self warningForPackageInNeitherImageNorCheckoutNamed: each) ] ]
+]
+
+{ #category : 'private - results' }
+MCPToolReloadRepository >> summaryForReload: aReload of: aRepository [
+	"Reload loads only the packages the image has."
+
+	(aReload loadedPackageNames isEmpty and: [ aReload leftOutPackageNames isEmpty ]) ifTrue: [
+		^ self summaryForNothingToReloadIn: aRepository ].
+	^ String streamContents: [ :stream |
+			  stream
+			  << (aReload loadedPackageNames ifEmpty: [ 'Reloaded no package of repository ' ] ifNotEmpty: [ 'Reloaded repository ' ])
+			  << aRepository name << ' from its files, ' << (self headPhraseFor: aRepository) << '.' ]
 ]
 
 { #category : 'private - specs' }
