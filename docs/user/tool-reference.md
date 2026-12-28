@@ -45,6 +45,13 @@ So does the answer of a tool that acts on a repository, `repository_attach` for
 example, when the packages are too many to name: `data` then carries
 `packageCount` instead of `packages`.
 
+A tool that acts on a repository takes the name it is registered under. A
+worktree is registered under the name of its folder, so the name of its project
+is accepted too: the name its remote gives it, or its baseline's when the
+checkout has only one, in any case. A repository registered under exactly that
+name comes first. When several checkouts are of that project, the call is
+refused and names each with its location; `location` chooses one.
+
 ## Several Targets At Once
 
 A tool that acts on one target also takes a list where it names it, runs once

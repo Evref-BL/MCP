@@ -9,6 +9,26 @@ Class {
 }
 
 { #category : 'tests' }
+MCPGitRepositoryMetadataTest >> testARemoteNamesTheRepositoryHoweverItsURLIsWritten [
+
+	{
+		('https://example.com/group/zoo.git' -> 'zoo').
+		('https://example.com/group/zoo/' -> 'zoo').
+		('git@example.com:zoo.git' -> 'zoo').
+		('C:\group\zoo' -> 'zoo').
+		('../zoo.js.git' -> 'zoo.js') } do: [ :case |
+			self withTemporaryRepositoryDo: [ :repositoryDirectory |
+					| git |
+					git := (repositoryDirectory / '.git') ensureCreateDirectory.
+					git / 'config' writeStreamDo: [ :stream |
+						stream << '[remote "origin"]' << String lf << 'url = ' << case key << String lf << '[remote "empty"]' << String lf
+						<< 'url =' ].
+					self
+						assertCollection: (MCPGitRepositoryMetadata fromLocationString: repositoryDirectory pathString) remoteRepositoryNames
+						hasSameElements: { case value } ] ]
+]
+
+{ #category : 'tests' }
 MCPGitRepositoryMetadataTest >> testDirectoryGitConfigProducesEmptyMetadata [
 
 	self withTemporaryRepositoryDo: [ :repositoryDirectory |
