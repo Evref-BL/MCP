@@ -72,6 +72,7 @@ MCPSocketSafeZnServer >> initializeServerSocket [
 	| socket |
 	socket := self newServerSocket.
 	[
+		self keepInTheImage: socket.
 		self refuseAHeldPort.
 		ZnNetworkingUtils default setServerSocketOptions: socket.
 		self refuseToSharePortOf: socket.
@@ -113,6 +114,16 @@ MCPSocketSafeZnServer >> isTakingConnections [
 
 	^ self isListening and: [
 		  listeningAddress = self bindingAddress and: [ (self isAlive: process) and: [ self isAlive: socketPoller ] ] ]
+]
+
+{ #category : 'private' }
+MCPSocketSafeZnServer >> keepInTheImage: aSocket [
+	"A program started from the image gets the sockets open then and keeps them as long as it runs: the port could not be listened on again after a save, and a client would wait on a connection nobody serves. A server that cannot prevent it still serves."
+
+	(OSPlatform current isWindows or: [ aSocket isValid not ]) ifTrue: [ ^ self ].
+	[ (MCPSocketDescriptor of: aSocket) closeOnExec ]
+		on: Error
+		do: [ :error | self logServerHandlerError: error ]
 ]
 
 { #category : 'accessing' }
@@ -271,6 +282,13 @@ MCPSocketSafeZnServer >> socketRestartDelayAfter: milliseconds [
 	"Double the wait between attempts, up to the longest the server should go without noticing that the port came free."
 
 	^ milliseconds * 2 min: self maximumSocketRestartDelayMilliseconds
+]
+
+{ #category : 'private' }
+MCPSocketSafeZnServer >> socketStreamOn: aSocket [
+
+	self keepInTheImage: aSocket.
+	^ super socketStreamOn: aSocket
 ]
 
 { #category : 'public' }
