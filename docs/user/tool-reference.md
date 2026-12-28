@@ -122,10 +122,12 @@ concatenations, previews where it ends.
 
 A replacement may contain its own match, as when a rule wraps an expression in
 a block. Such a rule rewrites each place of the original source once, and the
-other rules then settle on the result. It leaves a cascade as it is, because a
-cascade cannot hold the replacement of one of its messages, and
-`skippedCascadeMethods` names the methods concerned. Rules that keep matching
-what the others produce are refused.
+other rules then settle on the result. In a cascade, it rewrites a message when
+the replacement is also a message to the same receiver. It leaves the message
+as it is otherwise, and `skippedCascadeMethods` names the methods concerned.
+Rules that keep matching what the others produce are refused. So is a
+replacement that holds its match more than once, when the places of a method
+are nested so deep that the result would be too large.
 
 When a replacement has another shape than its match, Pharo formats the whole
 method again. The other lines stay as they are when only a selector, a

@@ -255,7 +255,7 @@ MCPToolRewriteMethods >> successSummaryForData: data scopeQuery: aScopeQuery [
 					  stream
 						  nextPutAll: ' Left cascades as they are in ';
 						  nextPutAll: (self textForCount: skipped size noun: 'method');
-						  nextPutAll: ': a cascade cannot hold the replacement of one of its messages.' ].
+						  nextPutAll: ': a replacement was not a message to the receiver of the cascade.' ].
 			  data at: #nextOffset ifPresent: [ :next |
 					  stream
 						  nextPutAll: ' Next page: offset ';

@@ -138,9 +138,10 @@ MCPMethodRewriteRuleSpec >> parsePatterns [
 
 { #category : 'testing' }
 MCPMethodRewriteRuleSpec >> repeatsItsMatchIn: aContext [
-	"Whether my replacement of the match that aContext describes matches again whatever the code around it is. Stand-ins that no pattern but a variable of their kind matches take the place of the code the variables stand for, so a match in the replacement comes from the pattern itself. A pattern block can ask that code anything, so it is given the code itself."
+	"Whether my replacement of the match that aContext describes matches again whatever the code around it is. Stand-ins that no pattern but a variable of their kind matches take the place of the code the variables stand for, so a match in the replacement comes from the pattern itself. A pattern block can ask that code anything, so it is given the code itself. A replacement equal to the match changes nothing, which is refused as such."
 
 	| copy index values |
+	self replacementTree = self matchTree ifTrue: [ ^ false ].
 	values := aContext copy.
 	index := 0.
 	self isConditional ifFalse: [
