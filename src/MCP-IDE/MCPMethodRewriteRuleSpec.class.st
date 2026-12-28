@@ -4,6 +4,8 @@ A rewrite rule the caller wrote out, as method_rewrite's rules gives it.
 It holds one Smalltalk AST rewrite pattern pair and adds it to the rewriter the command applies. A rule named by its class instead is an MCPMethodRewriteNamedRuleSpec.
 
 I also know whether my replacement repeats my match, so that applying me again would never end. For example, a rule that wraps `@a foo as [ `@a foo ] value repeats it, and one that moves the parentheses of `@a , (`@b , `@c) does not: whether that one matches again depends on the code.
+
+A rule that repeats its match can still settle when another rule absorbs what it leaves. I compare the patterns to know when none can. For example, `@a value cannot absorb `@a foo, and `@a foo bar can.
 "
 Class {
 	#name : 'MCPMethodRewriteRuleSpec',
@@ -58,6 +60,54 @@ MCPMethodRewriteRuleSpec >> asDictionary [
 		  (#isForMethod -> self isForMethod) } asDictionary
 ]
 
+{ #category : 'testing' }
+MCPMethodRewriteRuleSpec >> can: aPattern matchTheSameAs: anotherPattern [
+	"Whether some code can fit both patterns. In doubt, it can."
+
+	((self standsForAnyCode: aPattern) or: [ self standsForAnyCode: anotherPattern ]) ifTrue: [ ^ true ].
+	aPattern isMessage = anotherPattern isMessage ifFalse: [ ^ false ].
+	aPattern isMessage ifTrue: [ ^ self can: aPattern matchTheSameMessageAs: anotherPattern ].
+	aPattern isLiteralNode = anotherPattern isLiteralNode ifFalse: [ ^ false ].
+	aPattern isLiteralNode ifFalse: [
+			aPattern isVariable = anotherPattern isVariable ifFalse: [ ^ false ].
+			aPattern isVariable ifFalse: [ ^ true ] ].
+	^ aPattern isPatternNode or: [ anotherPattern isPatternNode or: [ aPattern = anotherPattern ] ]
+]
+
+{ #category : 'testing' }
+MCPMethodRewriteRuleSpec >> can: aMessage matchTheSameMessageAs: anotherMessage [
+
+	(aMessage isPatternNode or: [ anotherMessage isPatternNode ]) ifTrue: [ ^ true ].
+	aMessage selector = anotherMessage selector ifFalse: [ ^ false ].
+	(self can: aMessage receiver matchTheSameAs: anotherMessage receiver) ifFalse: [ ^ false ].
+	aMessage arguments
+		with: anotherMessage arguments
+		do: [ :argument :other | (self can: argument matchTheSameAs: other) ifFalse: [ ^ false ] ].
+	^ true
+]
+
+{ #category : 'testing' }
+MCPMethodRewriteRuleSpec >> canAbsorb: aPattern [
+	"Whether applying me can take apart code that fits aPattern. I cannot when I keep the code my variables stand for, and when my match and aPattern never share a node: such code is then all inside one of my variables, or holds all I match inside one of its own. For example, `@a value cannot absorb `@a foo, and `@a foo bar can."
+
+	(self standsForAnyCode: aPattern) ifTrue: [ ^ false ].
+	(self isConditional or: [ self keepsItsVariables not ]) ifTrue: [ ^ true ].
+	^ (self tree: self matchTree canMeet: aPattern) or: [ self tree: aPattern canMeet: self matchTree ]
+]
+
+{ #category : 'testing' }
+MCPMethodRewriteRuleSpec >> comparesCode [
+	"Whether a variable for any code is twice in my match, which then depends on what that code is."
+
+	| names |
+	names := Set new.
+	self matchTree nodesDo: [ :node |
+			(self standsForAnyCode: node) ifTrue: [
+					(names includes: node name) ifTrue: [ ^ true ].
+					names add: node name ] ].
+	^ false
+]
+
 { #category : 'converting' }
 MCPMethodRewriteRuleSpec >> diagnosticDetails [
 
@@ -96,6 +146,17 @@ MCPMethodRewriteRuleSpec >> isForMethod [
 	^ isForMethod = true
 ]
 
+{ #category : 'testing' }
+MCPMethodRewriteRuleSpec >> keepsItsVariables [
+	"Whether my replacement holds all the code my match gives a name to."
+
+	| names |
+	names := Set new.
+	self replacementTree nodesDo: [ :node | (self standsForAnyCode: node) ifTrue: [ names add: node name ] ].
+	self matchTree nodesDo: [ :node | ((self standsForAnyCode: node) and: [ (names includes: node name) not ]) ifTrue: [ ^ false ] ].
+	^ true
+]
+
 { #category : 'accessing' }
 MCPMethodRewriteRuleSpec >> match [
 
@@ -113,6 +174,16 @@ MCPMethodRewriteRuleSpec >> matchTree [
 MCPMethodRewriteRuleSpec >> name [
 
 	^ name
+]
+
+{ #category : 'testing' }
+MCPMethodRewriteRuleSpec >> neverSettlesBeside: otherRules [
+	"Whether I match at every pass once I matched, whatever otherRules do. My replacement matches again. The other rules can only stop that when one of them can absorb it, and also the match it holds. For example, [ `@a isNil ] value stays when another rule rewrites `@a isNil not."
+
+	(self isConditional or: [ self comparesCode ]) ifTrue: [ ^ false ].
+	^ {
+		  self matchTree.
+		  self replacementTree } anySatisfy: [ :pattern | otherRules noneSatisfy: [ :each | each canAbsorb: pattern ] ]
 ]
 
 { #category : 'private' }
@@ -207,6 +278,24 @@ MCPMethodRewriteRuleSpec >> standInFor: aValue at: aKey named: aName [
 			  (OCParser parseMethod: ('standIn <{1}x{2}>' format: {
 						    aName.
 						    count })) pragmas first ]
+]
+
+{ #category : 'testing' }
+MCPMethodRewriteRuleSpec >> standsForAnyCode: aNode [
+	"Whether aNode is a pattern variable for any expression or statement, or for several."
+
+	^ aNode isPatternNode and: [
+		  aNode isVariable and: [ aNode isLiteralNode not and: [ aNode isAnything or: [ aNode isStatement or: [ aNode isList ] ] ] ] ]
+]
+
+{ #category : 'testing' }
+MCPMethodRewriteRuleSpec >> tree: aPattern canMeet: anotherPattern [
+	"Whether some code can fit aPattern as a whole and a part of anotherPattern."
+
+	(self standsForAnyCode: aPattern) ifTrue: [ ^ true ].
+	anotherPattern nodesDo: [ :node |
+		((self standsForAnyCode: node) not and: [ self can: aPattern matchTheSameAs: node ]) ifTrue: [ ^ true ] ].
+	^ false
 ]
 
 { #category : 'validating' }

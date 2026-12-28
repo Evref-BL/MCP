@@ -76,6 +76,13 @@ MCPMethodRewriteNamedRuleSpec >> asDictionary [
 		  (#name -> self name) } asDictionary
 ]
 
+{ #category : 'testing' }
+MCPMethodRewriteNamedRuleSpec >> canAbsorb: aPattern [
+	"What a rule class puts in place of a match can be computed, so it can leave out any code."
+
+	^ true
+]
+
 { #category : 'initialization' }
 MCPMethodRewriteNamedRuleSpec >> initializeName: aName index: anIndex [
 

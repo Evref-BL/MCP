@@ -198,6 +198,23 @@ MCPToolRewriteMethodsTest >> testARewriteCanStallAfterMakingProgress [
 ]
 
 { #category : 'tests' }
+MCPToolRewriteMethodsTest >> testARuleAnotherOneAbsorbsSettlesInNestedPlaces [
+	"Each place inside another one waits for the passes of the places around it. The rule that holds its match then matches in many passes, and still leaves nothing in the end."
+
+	{
+		{ 'foo'. '`@a foo'. '`@a bar'. '`@a bar'. '`@a bar baz'. '`@a bar baz'. '`@a qux'. 'qux' }.
+		{ 'start'. '`@a foo'. '`@a foo tmp'. '`@a start'. '`@a foo'. '`@a foo tmp'. '`@a done'. 'done' } } do: [ :each |
+			| nested |
+			nested := [ :selector | 'wrapTarget: aValue ^ aValue' , (String new: 12 withAll: $.) copyReplaceAll: '.' with: ' ' , selector ].
+			self
+				assert: (self sourceOf: (nested value: each first) rewrittenWith: {
+							 (self rewriteRuleFrom: (each at: 2) to: (each at: 3)).
+							 (self rewriteRuleFrom: (each at: 4) to: (each at: 5)).
+							 (self rewriteRuleFrom: (each at: 6) to: (each at: 7)) })
+				equals: (nested value: each last) ]
+]
+
+{ #category : 'tests' }
 MCPToolRewriteMethodsTest >> testARuleAnotherOneAbsorbsStillSettles [
 	"The first rule holds its match, but the last one takes what it leaves, so the call settles by passes as it did."
 
@@ -207,6 +224,18 @@ MCPToolRewriteMethodsTest >> testARuleAnotherOneAbsorbsStillSettles [
 					 (self rewriteRuleFrom: '`@a foo' to: '`@a bar').
 					 (self rewriteRuleFrom: '`@a bar baz' to: '`@a qux') })
 		equals: 'wrapTarget: aValue ^ aValue qux'
+]
+
+{ #category : 'tests' }
+MCPToolRewriteMethodsTest >> testARuleAnotherOneDropsStillSettles [
+	"The last rule matches nothing of what the first one leaves, but drops the code that holds it one pass later."
+
+	self
+		assert: (self sourceOf: 'wrapTarget: aValue ^ aValue start + aValue foo' rewrittenWith: {
+					 (self rewriteRuleFrom: '`@a foo' to: '`@a foo bar').
+					 (self rewriteRuleFrom: '`@a start' to: '`@a stop').
+					 (self rewriteRuleFrom: '`@a stop + `@b' to: '`@a') })
+		equals: 'wrapTarget: aValue ^ aValue'
 ]
 
 { #category : 'tests' }
@@ -1048,24 +1077,25 @@ MCPToolRewriteMethodsTest >> testRulesBesideOneThatKeepsItsMatchStillSettle [
 
 { #category : 'tests' }
 MCPToolRewriteMethodsTest >> testRulesBesideOneThatKeepsItsMatchTakeFewPasses [
-	"The rule that wraps matches at every pass, so waiting for the pass limit would parse and rewrite a growing method each time."
+	"The rule that wraps matches at every pass, so waiting for the pass limit would parse and rewrite a growing method each time. The other rules cannot absorb what it leaves: they match nothing there, only the block it adds, or its match in another place than that block."
 
-	| tool wrapping |
+	| tool |
 	tool := MCPToolRewriteMethods new.
-	wrapping := self rewriteRuleFrom: '`@a foo' to: '[ `@a foo ] value'.
 	self ensureMethodSource: 'wrapTarget: aValue ^ aValue foo old + aValue old' protocol: 'tests' on: self targetClass.
 	{
 		(self rewriteRuleFrom: '`@a old' to: '[ `@a old ] value').
-		(self rewriteRuleFrom: '`@a zork' to: '`@a zork2') } do: [ :other |
+		(self rewriteRuleFrom: '`@a zork' to: '`@a zork2').
+		(self rewriteRuleFrom: '`@a value' to: '`@a evaluate').
+		(self rewriteRuleFrom: '`@a foo not' to: '`@a notFoo') } do: [ :other |
 			| rewriter rules |
 			rules := tool rewriteRulesFrom: (MCPToolRequest tool: tool arguments: {
 						          (#rules -> {
-							           wrapping.
+							           (self rewriteRuleFrom: '`@a foo' to: '[ `@a foo ] value').
 							           other }).
 						          (#scope -> { (#classes -> { self targetClassName }) } asDictionary) } asDictionary).
 			rewriter := MCPCountingRewriter rules: rules.
 			self assert: (rewriter executeTree: (self targetClass >> #wrapTarget:) ast).
-			self assert: rewriter parseCount < 20 description: [ rewriter parseCount printString , ' passes' ] ]
+			self assert: rewriter parseCount < 20 description: [ other printString ] ]
 ]
 
 { #category : 'tests' }
