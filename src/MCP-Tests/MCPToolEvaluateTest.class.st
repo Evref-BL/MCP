@@ -1083,6 +1083,18 @@ MCPToolEvaluateTest >> testEvaluateShowsWhatComesAfterAFloodOfOneLine [
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateShowsWhatTheHandlerOfAFailedDefaultActionWrites [
+	"Whether the handler returns, or answers the notification and the code goes on. What the code writes next is shown too."
+
+	#( 'return: 1' 'resume: 1' 'retryUsing: [ 1 ]' ) do: [ :each |
+			| code text |
+			code := '[ MCPToolFailingNotification signal ] on: ZeroDivide do: [ :error | Transcript show: ''in the handler''; cr. error {1} ]. Transcript show: ''after it''; cr. 3'
+				        format: { each }.
+			text := self textFrom: (self callToolNamed: 'evaluate' withArguments: { (#code -> code) } asDictionary).
+			#( 'in the handler' 'after it' ) do: [ :written | self assert: (text includesSubstring: written) description: text ] ]
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateStackAndMemoryStopsSayWhy [
 	"Each early stop names what the code passed and how far, and the stack's names what runs that deep."
 

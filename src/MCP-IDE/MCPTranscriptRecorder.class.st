@@ -209,6 +209,16 @@ MCPTranscriptRecorder >> recordDuring: aBlock [
 	^ aBlock ensure: [ self finish ]
 ]
 
+{ #category : 'recording' }
+MCPTranscriptRecorder >> recordingAgainDuring: aBlock [
+	"Within withoutRecordingDuring:, for code of the caller that runs there."
+
+	| previous |
+	previous := unrecorded.
+	unrecorded := nil.
+	^ aBlock ensure: [ unrecorded := previous ]
+]
+
 { #category : 'streaming' }
 MCPTranscriptRecorder >> show: anObject [
 

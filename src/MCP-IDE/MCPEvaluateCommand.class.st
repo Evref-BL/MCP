@@ -352,10 +352,11 @@ MCPEvaluateCommand >> resultDataFor: anAnswer [
 
 { #category : 'private' }
 MCPEvaluateCommand >> resumeNotification: aNotification collectingWarningInto: warningDescriptions [
-	"A warning is the one notification the caller has to see: the value still arrives, and the warning is what says it is not what it looks like. Pharo's own description names the class first, which is the word that gets read, and the same text is kept once, since a loop over a deprecated method raises one sentence as often as it runs. A warning whose text announces something its resumption does not do says what it did instead. An image with a window traces every notification on the Transcript, where the code did not write it."
+	"A warning is the one notification the caller has to see: the value still arrives, and the warning is what says it is not what it looks like. Pharo's own description names the class first, which is the word that gets read, and the same text is kept once, since a loop over a deprecated method raises one sentence as often as it runs. A warning whose text announces something its resumption does not do says what it did instead. An image with a window traces every notification on the Transcript, where the code did not write it. What the code's own handler of an error writes there is the code's."
 
 	(aNotification isKindOf: Warning) ifTrue: [ warningDescriptions addIfNotPresent: aNotification mcpResumedDescription ].
-	^ transcript withoutRecordingDuring: [ aNotification mcpResume ]
+	^ transcript withoutRecordingDuring: [
+		  aNotification mcpResumeHandlingErrorsWith: [ :handling | transcript recordingAgainDuring: handling ] ]
 ]
 
 { #category : 'private' }
