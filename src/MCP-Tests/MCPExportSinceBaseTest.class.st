@@ -259,6 +259,30 @@ MCPExportSinceBaseTest >> testExportRefusesWithoutTheCommitTheImageWasBuiltFrom 
 ]
 
 { #category : 'tests' }
+MCPExportSinceBaseTest >> testExportToASparseCheckoutKeepsTheOrderOfMethods [
+	"The checkout left the file out, so only the commit says the order."
+
+	self withCheckoutDo: [ :repositoryName :location |
+			| file |
+			file := self betaFileIn: location.
+			self write: (self tonelSource: file contents withFirstTwoMethodsSwapped: true) to: file.
+			self commitAllIn: location message: 'Keep the methods in another order'.
+			self adoptHeadOf: repositoryName.
+			MCPRepositoryCommand new keepBaseCommitId: (self git: 'rev-parse HEAD' in: location) of: (self repositoryNamed: repositoryName).
+			self git: 'sparse-checkout set --cone src/MCPLineEnds-A' in: location.
+			self deny: file exists.
+			self compile: 'one' answering: '11' in: 'MCPLineEndsBeta'.
+			self deny: (self resultIndicatesError: (self commitRepositoryNamed: repositoryName message: 'Eleven')).
+			self assert: (self git: 'diff --numstat HEAD~1' in: location) equals: (String streamContents: [ :stream |
+						 stream
+							 << '1';
+							 tab;
+							 << '1';
+							 tab;
+							 << self betaPath ]) ]
+]
+
+{ #category : 'tests' }
 MCPExportSinceBaseTest >> testExportToASparseCheckoutWritesOnlyWhatTheImageChanged [
 	"The directory of the second package is left out. Its files come from HEAD, and a commit takes the one the image changed."
 

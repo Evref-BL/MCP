@@ -84,6 +84,16 @@ MCPRepositoryWorkingCopyCommand >> bytes: written endingLinesLike: files [
 		  ifFalse: [ withLineFeeds ]
 ]
 
+{ #category : 'private - tonel order' }
+MCPRepositoryWorkingCopyCommand >> bytes: written inMethodOrderOf: before [
+	"The written bytes of a Tonel file with its methods in the order of the former ones; as they are when either cannot be read."
+
+	| former |
+	written = before ifTrue: [ ^ written ].
+	former := (self tonelFileFrom: before) ifNil: [ ^ written ].
+	^ (self tonelFileFrom: written) ifNil: [ written ] ifNotNil: [ :file | (file contentsInOrderOf: former) utf8Encoded ]
+]
+
 { #category : 'private - files' }
 MCPRepositoryWorkingCopyCommand >> bytesByPathOf: files in: aRepository [
 
@@ -241,9 +251,7 @@ MCPRepositoryWorkingCopyCommand >> isSparse: aRepository [
 { #category : 'private - tonel order' }
 MCPRepositoryWorkingCopyCommand >> isTonelMethodOrderFile: aFileReference [
 
-	| basename |
-	basename := aFileReference basename.
-	^ (basename endsWith: '.class.st') or: [ basename endsWith: '.extension.st' ]
+	^ #( '.class.st' '.trait.st' '.extension.st' ) anySatisfy: [ :each | aFileReference basename endsWith: each ]
 ]
 
 { #category : 'private - tonel order' }
@@ -422,6 +430,22 @@ MCPRepositoryWorkingCopyCommand >> restoreLineEndingsOf: files in: aRepository f
 ]
 
 { #category : 'tonel order' }
+MCPRepositoryWorkingCopyCommand >> restoreMethodOrderIn: aRepository fromSnapshot: aSnapshot [
+	"The writer sorts the methods of a Tonel file. Put those of each file the snapshot has back in the order they had there."
+
+	| location |
+	location := aRepository location asFileReference.
+	aSnapshot keysAndValuesDo: [ :path :before |
+			| file |
+			file := location resolveString: path.
+			((self isTonelMethodOrderFile: file) and: [ file isFile ]) ifTrue: [
+					| kept written |
+					written := self bytesOf: file.
+					kept := self bytes: written inMethodOrderOf: before.
+					kept = written ifFalse: [ self write: kept to: file ] ] ]
+]
+
+{ #category : 'tonel order' }
 MCPRepositoryWorkingCopyCommand >> restoreOrderOnlyTonelChurnFor: aRepository fromSnapshot: aSnapshot [
 	"Write back whole, from the snapshot, each Tonel class or extension file the writer changed only by putting its methods in another order, and answer their paths from the checkout root."
 
@@ -440,11 +464,13 @@ MCPRepositoryWorkingCopyCommand >> restoreOrderOnlyTonelChurnFor: aRepository fr
 
 { #category : 'files' }
 MCPRepositoryWorkingCopyCommand >> restoreWhatExportOnlyRewrote: files in: aRepository fromSnapshot: aSnapshot [
-	"Put back what the writers changed in the files though the image did not: how lines end, then the order of methods."
+	"Put back what the writers changed in the files though the image did not: how lines end, then the order of methods, also in a file that holds a change."
 
 	self
 		restoreLineEndingsOf: files in: aRepository fromSnapshot: aSnapshot;
-		restoreOrderOnlyTonelChurnFor: aRepository fromSnapshot: aSnapshot
+		restoreOrderOnlyTonelChurnFor: aRepository fromSnapshot: aSnapshot;
+		restoreMethodOrderIn: aRepository
+		fromSnapshot: (aSnapshot associationsSelect: [ :each | (files at: each key ifAbsent: [ each value ]) ~= each value ])
 ]
 
 { #category : 'files' }
@@ -459,6 +485,15 @@ MCPRepositoryWorkingCopyCommand >> snapshotFilesFor: aRepository packages: packa
 	projectFile := aRepository location asFileReference / '.project'.
 	projectFile isFile ifTrue: [ files add: projectFile ].
 	^ self bytesByPathOf: files in: aRepository
+]
+
+{ #category : 'private - tonel order' }
+MCPRepositoryWorkingCopyCommand >> tonelFileFrom: bytes [
+	"nil when the bytes are not UTF-8, or no Tonel file."
+
+	^ MCPTonelFile fromString: ([ bytes utf8Decoded ]
+			   on: Error
+			   do: [ ^ nil ])
 ]
 
 { #category : 'private - tonel order' }

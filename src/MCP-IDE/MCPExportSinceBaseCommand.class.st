@@ -325,6 +325,17 @@ MCPExportSinceBaseCommand >> unloadedPackageNames [
 	^ #(  )
 ]
 
+{ #category : 'executing' }
+MCPExportSinceBaseCommand >> write [
+	"A file that a sparse checkout left out has its order of methods in HEAD alone."
+
+	| leftOut |
+	leftOut := Dictionary new.
+	(self directoriesOf: self packagesToWrite in: repository) do: [ :each | leftOut addAll: (self leftOutFilesIn: each) ].
+	super write.
+	self restoreMethodOrderIn: repository fromSnapshot: leftOut
+]
+
 { #category : 'private' }
 MCPExportSinceBaseCommand >> write: aMerge of: anIcePackage through: aWriterClass [
 	"A file that holds no change gets back the bytes it had, or goes when a sparse checkout left it out."

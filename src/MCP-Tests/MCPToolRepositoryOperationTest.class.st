@@ -2880,6 +2880,30 @@ MCPToolRepositoryOperationTest >> testExportNamesTheFilesItWrote [
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportOfAChangedMethodKeepsTheOrderOfTheOthers [
+	"The writer sorts the methods. The file keeps them in another order, so its diff would hold every method that moves."
+
+	self withCommittedCheckoutEndingLinesWith: String crlf do: [ :repositoryName :location |
+			| committed file |
+			file := location / 'src' / 'MCPLineEnds-A' / 'MCPLineEndsAlpha.class.st'.
+			committed := (self tonelSource: (file contents withLineEndings: String lf) withFirstTwoMethodsSwapped: true) withLineEndings:
+				             String crlf.
+			self write: committed to: file.
+			self commitAllIn: location message: 'Keep the methods in another order'.
+			self adoptHeadOf: repositoryName.
+			self compile: 'one' answering: '11' in: 'MCPLineEndsAlpha'.
+			self compile: 'three' answering: '3' in: 'MCPLineEndsAlpha'.
+			self deny: (self resultIndicatesError: (self exportRepositoryNamed: repositoryName)).
+			self assert: (self git: 'diff --numstat' in: location) equals: (String streamContents: [ :stream |
+						 stream
+							 << '6';
+							 tab;
+							 << '1';
+							 tab;
+							 << 'src/MCPLineEnds-A/MCPLineEndsAlpha.class.st' ]) ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testExportOfAnUnchangedImageChangesNoFile [
 	"Whatever ends the lines of the files, and whatever the system the image runs on writes by itself."
 
