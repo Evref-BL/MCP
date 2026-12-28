@@ -40,6 +40,20 @@ MCPExportSinceBaseCommand >> acceptFiles [
 	self keepExportedSnapshots: accepted of: repository
 ]
 
+{ #category : 'executing' }
+MCPExportSinceBaseCommand >> acceptWhatHeadBrought [
+	"The image can hold what HEAD changed since the base, when it loaded or committed that through another checkout. It then knows the files to hold it, and a change of it undoes nothing. What it exported before still counts for the rest."
+
+	| known |
+	self lacksBase ifTrue: [ ^ self ].
+	known := (self exportedSnapshotsOf: repository) copy.
+	(head packagesHeadChangedSince: (self baseCommitIdOf: repository)) do: [ :each |
+			| merge |
+			merge := self mergeOf: each with: (head snapshotOf: each at: repository headCommit).
+			known at: each name asString put: (MCSnapshot fromDefinitions: merge agreedDefinitions) ].
+	self keepExportedSnapshots: known of: repository
+]
+
 { #category : 'accessing' }
 MCPExportSinceBaseCommand >> baseCommit [
 
@@ -174,16 +188,15 @@ MCPExportSinceBaseCommand >> leftOutPathsIn: filesByPath absentFrom: others [
 ]
 
 { #category : 'private' }
-MCPExportSinceBaseCommand >> mergeOf: anIcePackage with: aVersionOrNil [
-	"The version is what the files hold, nil when they hold nothing of the package."
+MCPExportSinceBaseCommand >> mergeOf: anIcePackage with: aSnapshot [
+	"The snapshot is what the files hold."
 
-	| exported files |
-	files := aVersionOrNil ifNil: [ MCSnapshot empty ] ifNotNil: [ aVersionOrNil snapshot ].
+	| exported |
 	exported := self exportedSnapshotsOf: repository.
 	^ MCPPackageMerge
 		  image: (head definitionsOf: (MCPackage named: anIcePackage name) snapshot)
 		  base: (head definitionsOf: (head snapshotOf: anIcePackage at: self baseCommit))
-		  files: (head definitionsOf: files)
+		  files: (head definitionsOf: aSnapshot)
 		  known: (exported at: anIcePackage name asString ifPresent: [ :snapshot | head definitionsOf: snapshot ] ifAbsent: [ nil ])
 ]
 
@@ -255,6 +268,7 @@ MCPExportSinceBaseCommand >> packagesToWrite [
 
 { #category : 'private' }
 MCPExportSinceBaseCommand >> readMerges [
+	"A package that the files hold nothing of has no version there."
 
 	| directory |
 	directory := self sourceDirectoryAtHeadOf: repository.
@@ -263,12 +277,13 @@ MCPExportSinceBaseCommand >> readMerges [
 			  writerClass := self sourceWriterClassFor: repository.
 			  self packagesToCompare asArray
 				  collect: [ :each |
-						  | sourceRepository |
+						  | sourceRepository version |
 						  sourceRepository := self
 							                      sourceRepositoryFor: repository
 							                      writer: writerClass
 							                      at: (self directoryHoldingAllOf: each in: directory writer: writerClass).
-						  each -> (self mergeOf: each with: (self versionIn: sourceRepository for: each writer: writerClass)) ]
+						  version := self versionIn: sourceRepository for: each writer: writerClass.
+						  each -> (self mergeOf: each with: (version ifNil: [ MCSnapshot empty ] ifNotNil: [ version snapshot ])) ]
 				  thenReject: [ :each | each value isEmpty ] ]
 ]
 
@@ -323,6 +338,17 @@ MCPExportSinceBaseCommand >> unloadedPackageNames [
 	"An image older than the checkout lacks the packages added since, and one of Pharo never had some of them. That is nothing to repair."
 
 	^ #(  )
+]
+
+{ #category : 'executing' }
+MCPExportSinceBaseCommand >> write [
+	"A file that a sparse checkout left out has its order of methods in HEAD alone."
+
+	| leftOut |
+	leftOut := Dictionary new.
+	(self directoriesOf: self packagesToWrite in: repository) do: [ :each | leftOut addAll: (self leftOutFilesIn: each) ].
+	super write.
+	self restoreMethodOrderIn: repository fromSnapshot: leftOut
 ]
 
 { #category : 'private' }

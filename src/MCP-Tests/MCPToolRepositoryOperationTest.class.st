@@ -1182,6 +1182,23 @@ MCPToolRepositoryOperationTest >> testAttachRegistersACheckoutAndSaysWhereItsHea
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAttachRegistersEveryPackageOfTheCheckoutWhateverItIsAsked [
+	"Iceberg reads a package that a repository does not register as removed from it, and its commit deletes the files. So packages names what to add, never all that the repository is to manage, and its description says so."
+
+	self assert: ((self inputPropertyNamed: 'packages' inTool: MCPToolAttachRepository new) description includesSubstring:
+			 'besides those the checkout holds').
+	self withCommittedCheckoutEndingLinesWith: String lf do: [ :repositoryName :location |
+			| repository result |
+			(IceRepository repositories detect: [ :each | each name asString = repositoryName ]) forget.
+			result := self attachRepositoryNamed: repositoryName location: location pathString packages: #( 'MCPLineEnds-A' ).
+			self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+			repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+			self
+				assertCollection: (repository workingCopy packageNames collect: [ :each | each asString ])
+				hasSameElements: #( 'MCPLineEnds-A' 'MCPLineEnds-B' ) ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testAttachReportsDuplicateRepository [
 	"A registration of that name with a checkout keeps the name."
 
@@ -2860,6 +2877,30 @@ MCPToolRepositoryOperationTest >> testExportNamesTheFilesItWrote [
 					self assert: (data at: #written) asArray equals: written asArray sort.
 					self assert: (data at: #packages) asArray equals: { packageName }.
 					self assertCollection: data keys hasSameElements: #( packages written ) ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportOfAChangedMethodKeepsTheOrderOfTheOthers [
+	"The writer sorts the methods. The file keeps them in another order, so its diff would hold every method that moves."
+
+	self withCommittedCheckoutEndingLinesWith: String crlf do: [ :repositoryName :location |
+			| committed file |
+			file := location / 'src' / 'MCPLineEnds-A' / 'MCPLineEndsAlpha.class.st'.
+			committed := (self tonelSource: (file contents withLineEndings: String lf) withFirstTwoMethodsSwapped: true) withLineEndings:
+				             String crlf.
+			self write: committed to: file.
+			self commitAllIn: location message: 'Keep the methods in another order'.
+			self adoptHeadOf: repositoryName.
+			self compile: 'one' answering: '11' in: 'MCPLineEndsAlpha'.
+			self compile: 'three' answering: '3' in: 'MCPLineEndsAlpha'.
+			self deny: (self resultIndicatesError: (self exportRepositoryNamed: repositoryName)).
+			self assert: (self git: 'diff --numstat' in: location) equals: (String streamContents: [ :stream |
+						 stream
+							 << '6';
+							 tab;
+							 << '1';
+							 tab;
+							 << 'src/MCPLineEnds-A/MCPLineEndsAlpha.class.st' ]) ]
 ]
 
 { #category : 'tests' }

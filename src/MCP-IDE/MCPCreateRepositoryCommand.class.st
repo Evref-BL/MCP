@@ -76,7 +76,7 @@ MCPCreateRepositoryCommand >> asksForAnotherDirectoryThanHeadOf: aRepository [
 
 { #category : 'executing' }
 MCPCreateRepositoryCommand >> attach [
-	"Register the existing checkout at the location as it is, without writing to it, and give it its packages; answer the repository. It takes the place of the registrations of its name that have no checkout, once nothing refuses it. One of these can say the commit the image took its packages from."
+	"Register the existing checkout at the location as it is, without writing to it, and give it its packages; answer the repository. It takes the place of the registrations of its name that have no checkout, once nothing refuses it."
 
 	| checkoutLocation repository |
 	verb := 'attach'.
@@ -87,7 +87,7 @@ MCPCreateRepositoryCommand >> attach [
 	repository := self registerCheckoutAt: checkoutLocation during: [ :each |
 			              self
 				              findSourcesOf: each;
-				              readBaseCommitOf: each from: replacedRepositories.
+				              readBaseOf: each.
 			              replacedRepositories do: [ :replaced | replaced forget ] ].
 	self addRequestedPackagesTo: repository.
 	^ repository
@@ -246,6 +246,21 @@ MCPCreateRepositoryCommand >> matchingRegisteredRepositories [
 	| locationPath |
 	locationPath := location asFileReference pathString.
 	^ IceRepository repositories select: [ :each | each name asString = name or: [ each mcpLocationString = locationPath ] ]
+]
+
+{ #category : 'private - registering' }
+MCPCreateRepositoryCommand >> readBaseOf: aRepository [
+	"A registration it replaces can say the commit the image took its packages from, and else a repository of another name: a checkout is often named after its folder, and another worktree may be attached already. First come those that list every package of it that the image has. A registration that lists some still says what the image was built from. A checkout that lists some does not: a reload may have loaded these alone. A commit of another project says nothing of these packages, even where the clone holds it."
+
+	| names others whole |
+	names := self loadedPackageNamesOf: aRepository.
+	others := self repositoriesSharingPackagesWith: aRepository.
+	whole := others select: [ :each | (self sortedStringsFrom: each workingCopy packageNames) includesAll: names ].
+	self
+		readBaseCommitOf: aRepository
+		from: replacedRepositories , whole , (others reject: [ :each | each mcpHasCheckout or: [ whole includes: each ] ]).
+	(self class baseCommitIds includesKey: aRepository) ifTrue: [
+		(MCPExportSinceBaseCommand repository: aRepository) acceptWhatHeadBrought ]
 ]
 
 { #category : 'private - creating' }

@@ -162,13 +162,12 @@ MCPTakeHeadCommand >> lackedNamesOf: anIcePackage in: aVersion [
 	^ self namesOfDefinitions: (keys collect: [ :key | inFiles at: key ifAbsent: [ inImage at: key ] ] as: Array)
 ]
 
-{ #category : 'private - comparing' }
-MCPTakeHeadCommand >> packagesHeadMayHaveChanged [
-	"The loaded packages with a file that differs between the commit the image refers to and HEAD, and those exported since: HEAD may have taken what was exported and taken it back, which leaves no difference. All of them when git cannot compare the two commits."
+{ #category : 'comparing' }
+MCPTakeHeadCommand >> packagesHeadChangedSince: aCommitId [
+	"The loaded packages with a file that differs between the commit and HEAD. All of them when git cannot compare the two."
 
 	| gitResult loadedPackages names |
 	loadedPackages := repository workingCopy loadedPackages.
-	(MCPIcebergCommitInfo isNoCommit: (self referenceCommitFor: repository)) ifTrue: [ ^ loadedPackages ].
 	gitResult := self
 		             runGitArguments: {
 				             '-c'.
@@ -176,15 +175,27 @@ MCPTakeHeadCommand >> packagesHeadMayHaveChanged [
 				             'diff'.
 				             '--name-only'.
 				             '--no-renames'.
-				             (self commitIdFrom: (self referenceCommitFor: repository)).
+				             aCommitId.
 				             'HEAD'.
 				             '--' }
 		             in: repository.
 	(gitResult at: #status) = 0 ifFalse: [ ^ loadedPackages ].
-	names := (self
-		          packageNamesForPaths: ((gitResult at: #output) lines collect: [ :each | self unquotedGitPath: each ])
-		          in: repository) , (self exportedSnapshotsOf: repository) keys asArray.
+	names := self
+		         packageNamesForPaths: ((gitResult at: #output) lines collect: [ :each | self unquotedGitPath: each ])
+		         in: repository.
 	^ loadedPackages select: [ :each | names includes: each name asString ]
+]
+
+{ #category : 'private - comparing' }
+MCPTakeHeadCommand >> packagesHeadMayHaveChanged [
+	"The loaded packages with a file that differs between the commit the image refers to and HEAD, and those exported since: HEAD may have taken what was exported and taken it back, which leaves no difference."
+
+	| changed exportedNames loadedPackages |
+	loadedPackages := repository workingCopy loadedPackages.
+	(MCPIcebergCommitInfo isNoCommit: (self referenceCommitFor: repository)) ifTrue: [ ^ loadedPackages ].
+	changed := self packagesHeadChangedSince: (self commitIdFrom: (self referenceCommitFor: repository)).
+	exportedNames := (self exportedSnapshotsOf: repository) keys.
+	^ loadedPackages select: [ :each | (changed includes: each) or: [ exportedNames includes: each name asString ] ]
 ]
 
 { #category : 'private - comparing' }

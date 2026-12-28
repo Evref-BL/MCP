@@ -1103,6 +1103,21 @@ MCPToolRunTestsTest >> testRunTestsKeepsPackagesAsPackageSelections [
 ]
 
 { #category : 'tests' }
+MCPToolRunTestsTest >> testRunTestsLetsATestExpectTheErrorOfADefaultAction [
+	"Metacello signals a notification for a project it has in another version, whose default action signals an error. A test can expect that error, and it is an error of the test alone when it does not."
+
+	| data result |
+	result := self
+		          callToolNamed: 'test_run'
+		          withArguments: { (#classes -> #( 'MCPToolRunTestsFailingNotificationTarget' )) } asDictionary.
+	data := self dataFrom: result.
+	self assert: (data at: #runCount) equals: 2.
+	self assert: (data at: #passedCount) equals: 1.
+	self assert:
+		((self textFrom: result) includesSubstring: 'error MCPToolRunTestsFailingNotificationTarget>>#testLeavesTheError (ZeroDivide)')
+]
+
+{ #category : 'tests' }
 MCPToolRunTestsTest >> testRunTestsLetsNotificationsTheBoundaryRefusesUseTheirDefaultAction [
 	"The boundary around a call refuses a refactoring warning so that a change stops there unless forced. A test's notifications are the code under test's, not a change of the tool's: each it leaves unhandled gets its default action, as under SUnit alone, and a test that expects one still sees it."
 

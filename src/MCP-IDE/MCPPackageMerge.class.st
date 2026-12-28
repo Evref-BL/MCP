@@ -44,6 +44,20 @@ MCPPackageMerge >> acceptedDefinitions [
 	^ self definitions: inImage takingChangedFrom: inFiles
 ]
 
+{ #category : 'accessing' }
+MCPPackageMerge >> agreedDefinitions [
+	"What the image knew the files to hold, with what the two hold alike instead: the image took that from the files, or the files from the image."
+
+	| agreed |
+	agreed := known copy.
+	(self allKeys
+		 addAll: known keys;
+		 yourself) do: [ :key |
+			(self is: key in: inImage asIn: inFiles) ifTrue: [
+				inImage at: key ifPresent: [ :definition | agreed at: key put: definition ] ifAbsent: [ agreed removeKey: key ifAbsent: [ ] ] ] ].
+	^ agreed values
+]
+
 { #category : 'private' }
 MCPPackageMerge >> allKeys [
 

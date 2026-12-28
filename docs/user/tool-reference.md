@@ -176,12 +176,13 @@ in the image it would lose, and the packages loaded together with it; the rest
 of the load goes on, and the warning says so. To load over the changes, handle
 `MCMergeOrLoadWarning` with `load` in the code. A package that had no unsaved
 change when the call began is loaded: a load marks a package as changed when
-another package takes a class from it. Pharo rewrites a method that uses a
-deprecated name, when its settings say so, and the warning says so; the methods
-of a baseline stay as they are, because older Pharo versions read them too. Code
-that ends on the Transcript itself answers only what it wrote. As in a
-Playground, a lowercase name the code assigns without declaring is a variable of
-that one call; a name it only reads stays undeclared.
+another package takes a class from it. A method that uses a deprecated name
+stays as it is, where Pharo by itself may rewrite it: an export would write that
+change. To have it rewritten, handle `Deprecation` with
+`resume: deprecation defaultAction` in the code. Code that ends on the
+Transcript itself answers only what it wrote. As in a Playground, a lowercase
+name the code assigns without declaring is a variable of that one call; a name
+it only reads stays undeclared.
 
 Code can bring a class and use it in the same call. A class name that nothing
 has yet is looked up when the code reaches it, in two cases: the code wrote the

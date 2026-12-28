@@ -46,8 +46,8 @@ commits or exports, so the checkout stays clean while the image holds changes.
 2. Read the image-side diff with `repository_change_list` before writing
    anything.
 3. `repository_export` writes the repository's packages from the image, in
-   the checkout's format and with the line ends each file has. It names the
-   files that changed and anything else left uncommitted, which it counts
+   the checkout's format, with the line ends and the order of methods each file
+   has. It names the files that changed and anything else left uncommitted, which it counts
    instead before the branch's first commit. It stages and commits nothing.
    It writes only the packages the repository registers. Add a package you created to the
    repository with `repository_update addPackages`, then declare it in the
@@ -71,7 +71,7 @@ runs on these packages. `repository_export` and `repository_commit` compare the
 image with the commit it was built from, and write only what changed in the
 image since. The files keep what others changed. The same holds for a project
 the image was built with, such as Spec, once its checkout is attached with
-`repository_attach` under the name the image already lists.
+`repository_attach`.
 
 - When the image and the files both changed a method or a class, or one
   changed a class that the other removed, they refuse and name it. Compile in

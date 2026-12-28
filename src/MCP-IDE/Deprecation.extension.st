@@ -2,25 +2,22 @@ Extension { #name : 'Deprecation' }
 
 { #category : '*MCP-IDE' }
 Deprecation >> mcpDefaultAction [
-	"A baseline is read by every Pharo version its project supports, and the name that replaces a deprecated one may be absent from the older ones. So a tool call leaves its source as it is, where the default action would rewrite it."
+	"My default action may rewrite the method that sent the deprecated message. In a tool call that is a change nobody asked for, which an export then writes, and in a baseline it can name what the older Pharo versions lack. So the method stays as it is, and the caller reads my description."
 
-	self mcpKeepBaselineSource.
+	self mcpKeepSenderSource.
 	^ super mcpDefaultAction
 ]
 
 { #category : '*MCP-IDE' }
-Deprecation >> mcpKeepBaselineSource [
-	"Have me rewrite nothing when a method of a baseline signalled me."
+Deprecation >> mcpKeepSenderSource [
+	"Have me rewrite nothing."
 
-	| caller |
-	context ifNil: [ ^ self ].
-	caller := self contextOfSender ifNil: [ ^ self ].
-	(caller methodClass inheritsFrom: BaselineOf) ifTrue: [ condition := [ :deprecation | false ] ]
+	condition := [ :deprecation | false ]
 ]
 
 { #category : '*MCP-IDE' }
 Deprecation >> mcpResumedDescription [
 
-	self mcpKeepBaselineSource.
+	self mcpKeepSenderSource.
 	^ super mcpResumedDescription
 ]

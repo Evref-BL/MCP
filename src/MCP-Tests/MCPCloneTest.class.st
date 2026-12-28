@@ -171,6 +171,28 @@ MCPCloneTest >> testAPartialCloneAttachesOnceTheAnswerIsFollowed [
 ]
 
 { #category : 'tests' }
+MCPCloneTest >> testAReloadGoesOnWhenACloneLeftFilesOnItsRemote [
+	"The clone fetched a commit without its files, so what HEAD changed in it cannot be read. It is not the checkout reloaded."
+
+	self withCheckoutDo: [ :repositoryName :source |
+			self git: 'config uploadpack.allowFilter true' in: source.
+			self withCloneOf: (self urlOf: source) options: '' do: [ :location |
+					| result |
+					self assertAttached: (self attach: location).
+					MCPRepositoryCommand new keepBaseCommitId: (self git: 'rev-parse HEAD' in: location) of: self cloneRepository.
+					self method: 'two' answering: '23' in: source.
+					self commitAllIn: source message: 'Twenty-three'.
+					self git: 'config remote.origin.promisor true' in: location.
+					self git: 'fetch -q --filter=blob:none origin' in: location.
+					self git: 'update-ref HEAD FETCH_HEAD' in: location.
+					self callToolNamed: 'repository_update' withArguments: {
+							(#repository -> repositoryName).
+							(#removePackages -> #( 'MCPLineEnds-B' )) } asDictionary.
+					result := self callToolNamed: 'repository_reload' withArguments: { (#repository -> repositoryName) } asDictionary.
+					self deny: (self resultIndicatesError: result) description: (self textFrom: result) ] ]
+]
+
+{ #category : 'tests' }
 MCPCloneTest >> testAShallowCloneAttaches [
 	"Its only commit names a parent that the clone lacks."
 

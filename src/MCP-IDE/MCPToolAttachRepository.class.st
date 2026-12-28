@@ -110,7 +110,7 @@ MCPToolAttachRepository >> toolSpec [
 
 	^ {
 		  (#title -> 'Attach Repository').
-		  (#description -> 'Register an existing Git checkout without creating repository files, and optionally attach packages.').
+		  (#description -> 'Register an existing Git checkout and every package it holds, without creating repository files.').
 		  (#action -> 'attach').
 		  (#referenceInputProperties -> #(  )).
 		  (#inputProperties -> {
@@ -123,7 +123,7 @@ MCPToolAttachRepository >> toolSpec [
 				    'Directory inside the checkout holding the package sources, such as src. Defaults to the one its .project names, committed or not.').
 			   (self
 				    stringArraySchemaNamed: 'packages'
-				    description: 'Package names to manage initially from the attached checkout.'
+				    description: 'Names of new packages to register besides those the checkout holds, which are all registered.'
 				    itemDescription: 'A package name.') }).
 		  (#requiredProperties -> #( 'repository' 'location' )) } asDictionary
 ]
