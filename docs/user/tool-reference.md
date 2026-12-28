@@ -178,6 +178,8 @@ unknown name stops the call before anything runs. So does a name that looks
 like a misspelling of one the image has, even after a load; the answer then
 names the one it resembles. When a load did not bring the name, the call fails
 where the code reads it, and the answer says that the code before it ran.
+Before Pharo 12, an unknown class name does not stop a call: it reads as `nil`
+until something defines the class.
 
 A line written to the Transcript many times in a row is shown once, with its
 count. A Transcript too long for an answer shows each different line once, with

@@ -70,7 +70,7 @@ MCPNamesToComeTest >> testANameIsReadWhenItIsReached [
 
 { #category : 'tests' }
 MCPNamesToComeTest >> testANameThatDidNotComeFailsWhenItIsReached [
-	"The answer says that what stands before the name ran, so that the caller does not run it again."
+	"The answer says that what stands before the name ran, so that the caller does not run it again. Before Pharo 12, the compiler asks nobody for a capitalized name, which reads as nil until something defines it: a load brings it there too, and a name that did not come fails as nil does."
 
 	| result |
 	result := self
@@ -78,6 +78,7 @@ MCPNamesToComeTest >> testANameThatDidNotComeFailsWhenItIsReached [
 		          withArguments: { (#code -> '[ Error new load ] on: Error do: [ :e | e return ]. MCPNobody new') } asDictionary.
 	self assert: (result at: #isError).
 	self assert: ((self errorFrom: result) at: #errorCode) equals: 'EvaluationRuntimeError'.
+	self compilerReadsUndeclaredNamesAsNil ifTrue: [ ^ self ].
 	self assert: ((self summaryFrom: result) includesSubstring:
 			 'Undeclared variable: MCPNobody. The code before it ran, and brought nothing of that name.')
 ]
