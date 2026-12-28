@@ -476,43 +476,6 @@ MCPToolEvaluateTest >> testEvaluateIsMarkedAsAdvancedEscapeHatch [
 ]
 
 { #category : 'tests' }
-MCPToolEvaluateTest >> testEvaluateLeavesABaselineThatReadsADeprecatedNameAsItIs [
-	"A baseline is read by older Pharo versions too, which may lack the new name, and a load runs its methods. Before Pharo 14 a deprecation signalled by hand rewrites nothing anyway."
-
-	| className result source warnings |
-	className := 'BaselineOfMCPDeprecatedNameFixture'.
-	source := 'projectClass
-
-	^ self formerName'.
-	self
-		createClassNamed: className
-		superclassName: 'BaselineOf'
-		slots: #(  )
-		classSlots: #(  ).
-	[
-		self
-			ensureMethodSource: 'formerName
-
-	Deprecation new
-		context: thisContext;
-		explanation: ''Use #newName instead.'';
-		version: #Pharo9;
-		rule: ''`@receiver formerName'' -> ''`@receiver newName'';
-		signal.
-	^ 42'
-			protocol: 'tests' on: (self classNamed: className);
-			ensureMethodSource: source protocol: 'tests' on: (self classNamed: className).
-		result := self callToolNamed: 'evaluate' withArguments: { (#code -> (className , ' new projectClass')) } asDictionary.
-		warnings := self warningsFrom: result.
-		self assert: ((self dataFrom: result) at: #resultPrintString) equals: '42'.
-		self assert: warnings size equals: 1.
-		self assert: (warnings first includesSubstring: 'Use #newName instead.').
-		self deny: (warnings first includesSubstring: 'Automatic').
-		self assert: ((self classNamed: className) >> #projectClass) sourceCode equals: source ] ensure: [
-		self removeClassNamed: className ]
-]
-
-{ #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateLeavesACapitalizedNameUndeclared [
 
 	| result |
@@ -558,6 +521,41 @@ MCPToolEvaluateTest >> testEvaluateLeavesTheProcessesItForkedRunning [
 				 '[ (Delay forSeconds: 30) wait ] forkAt: Processor userBackgroundPriority named: ''mcp-evaluate-fork-probe''. [ true ] whileTrue').
 		self denyEmpty: (self liveProcessesNamed: 'mcp-evaluate-fork-probe') ] ensure: [
 		(self liveProcessesNamed: 'mcp-evaluate-fork-probe') do: [ :each | each terminate ] ]
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateLeavesTheSenderOfADeprecatedNameAsItIs [
+	"Pharo would rewrite the sender, a change nobody asked for that an export then writes. The warning names what to send instead."
+
+	| className result source warnings |
+	className := 'MCPDeprecatedNameFixture'.
+	source := 'sender
+
+	^ self formerName'.
+	self
+		createClassNamed: className
+		superclassName: 'Object'
+		slots: #(  )
+		classSlots: #(  ).
+	[
+		self
+			ensureMethodSource: 'formerName
+
+	self
+		deprecated: ''Use #newName instead.''
+		on: ''2021-01-01''
+		in: #Pharo9
+		transformWith: ''`@receiver formerName'' -> ''`@receiver newName''.
+	^ 42'
+			protocol: 'tests' on: (self classNamed: className);
+			ensureMethodSource: source protocol: 'tests' on: (self classNamed: className).
+		result := self callToolNamed: 'evaluate' withArguments: { (#code -> (className , ' new sender')) } asDictionary.
+		warnings := self warningsFrom: result.
+		self assert: ((self dataFrom: result) at: #resultPrintString) equals: '42'.
+		self assert: warnings size equals: 1.
+		self assert: (warnings first includesSubstring: 'Use #newName instead.').
+		self deny: (warnings first includesSubstring: 'Automatic').
+		self assert: ((self classNamed: className) >> #sender) sourceCode equals: source ] ensure: [ self removeClassNamed: className ]
 ]
 
 { #category : 'tests' }
