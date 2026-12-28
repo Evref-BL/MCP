@@ -50,15 +50,22 @@ MCPMethodRewriteNamedRuleSpec class >> rewritesOfRuleClass: aRuleClass [
 MCPMethodRewriteNamedRuleSpec >> addToRewriter: aRewriter [
 	"Each matcher is added with what the rule puts in its place beside it: a tree to copy into the match, or a block to compute the new node. Both answer through rewriten:with:, so a replacement the rule computes needs no pattern form for the tool to write down."
 
-	self rewritesOfRule keysAndValuesDo: [ :matcher :replacement |
+	self rewritesDo: [ :matcher :replacement |
 			| replaceRule |
 			replaceRule := OCBlockReplaceRule new.
 			replaceRule searchForTree: matcher replaceWith: [ :node |
 					| newNode |
-					newNode := replacement rewriten: node with: replaceRule context.
+					newNode := replacement value: node value: replaceRule context.
 					newNode copyCommentsFrom: node.
 					newNode ].
 			aRewriter addRule: replaceRule ]
+]
+
+{ #category : 'rewriting' }
+MCPMethodRewriteNamedRuleSpec >> addToRewriter: aRewriter whenRepeating: aBlock [
+	"What a rule class puts in place of a match can be computed, so nothing says that it always matches again."
+
+	self addToRewriter: aRewriter
 ]
 
 { #category : 'converting' }
@@ -77,10 +84,24 @@ MCPMethodRewriteNamedRuleSpec >> initializeName: aName index: anIndex [
 	ruleClass := MCPImageLookup classNamed: aName role: #rewriteRule details: #(  )
 ]
 
+{ #category : 'testing' }
+MCPMethodRewriteNamedRuleSpec >> isConditional [
+
+	^ true
+]
+
 { #category : 'accessing' }
 MCPMethodRewriteNamedRuleSpec >> name [
 
 	^ name
+]
+
+{ #category : 'rewriting' }
+MCPMethodRewriteNamedRuleSpec >> rewritesDo: aBlock [
+	"Evaluate aBlock with each tree the rule matches, and with what answers the replacement of a node from that node and what the pattern variables stand for."
+
+	self rewritesOfRule keysAndValuesDo: [ :matcher :replacement |
+		aBlock value: matcher value: [ :node :context | replacement rewriten: node with: context ] ]
 ]
 
 { #category : 'rewriting' }

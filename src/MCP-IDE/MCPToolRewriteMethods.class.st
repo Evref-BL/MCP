@@ -185,7 +185,7 @@ MCPToolRewriteMethods >> rewriteRulesSchemaProperty [
 
 { #category : 'executing' }
 MCPToolRewriteMethods >> rewriteWith: request [
-	"Preview or apply the rules in the scope the call names. A preview exists to show what would change, so it carries the sources, a page at a time, described before anything is applied. An apply has already changed them and cannot be repeated for a next page, so it names the first page of them and counts the rest. A trait's method is rewritten where the trait defines it, so the copies in scope are left out and named."
+	"Preview or apply the rules in the scope the call names. A preview exists to show what would change, so it carries the sources, a page at a time, described before anything is applied. An apply has already changed them and cannot be repeated for a next page, so it names the first page of them and counts the rest. A trait's method is rewritten where the trait defines it, so the copies in scope are left out and named. So are the methods in which a cascade could not hold what a rule puts in place of one of its messages."
 
 	| apply changes data offset page rewrite rules scopeQuery skippedTraitMethods |
 	rules := self rewriteRulesFrom: request.
@@ -207,6 +207,10 @@ MCPToolRewriteMethods >> rewriteWith: request [
 	(apply not and: [ offset + page size < changes size ]) ifTrue: [ data at: #nextOffset put: offset + page size ].
 	skippedTraitMethods := self methodReferencesForChanges: rewrite skippedTraitChanges.
 	skippedTraitMethods ifNotEmpty: [ data at: #skippedTraitMethods put: skippedTraitMethods ].
+	rewrite methodsWithCascades ifNotEmpty: [ :skipped |
+			data
+				at: #skippedCascadeMethods
+				put: (skipped collect: [ :each | self methodReferenceForBehavior: each key selector: each value ] as: Array) sort ].
 	"Checking skipped trait methods can also refuse the request."
 	apply ifTrue: [ rewrite applyChanges: changes ].
 	^ self successResultText: (self successSummaryForData: data scopeQuery: scopeQuery) data: data
@@ -247,6 +251,11 @@ MCPToolRewriteMethods >> successSummaryForData: data scopeQuery: aScopeQuery [
 									  nextPutAll: ' Skipped ';
 									  print: skipped size;
 									  nextPutAll: ' methods installed from traits.' ] ].
+			  data at: #skippedCascadeMethods ifPresent: [ :skipped |
+					  stream
+						  nextPutAll: ' Left cascades as they are in ';
+						  nextPutAll: (self textForCount: skipped size noun: 'method');
+						  nextPutAll: ': a cascade cannot hold the replacement of one of its messages.' ].
 			  data at: #nextOffset ifPresent: [ :next |
 					  stream
 						  nextPutAll: ' Next page: offset ';

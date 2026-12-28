@@ -118,8 +118,18 @@ apply counts every change it made and names the first page of them.
 
 The rules are applied again to what they produced until nothing more matches,
 so a rule that takes one step at a time, such as flattening a chain of
-concatenations, previews where it ends. A rewrite that keeps matching its own
-output is refused.
+concatenations, previews where it ends.
+
+A replacement may contain its own match, as when a rule wraps an expression in
+a block. Such a rule rewrites each place of the original source once, and the
+other rules then settle on the result. It leaves a cascade as it is, because a
+cascade cannot hold the replacement of one of its messages, and
+`skippedCascadeMethods` names the methods concerned. Rules that keep matching
+what the others produce are refused.
+
+When a replacement has another shape than its match, Pharo formats the whole
+method again. The other lines stay as they are when only a selector, a
+variable or a literal changes.
 
 ```json
 {
