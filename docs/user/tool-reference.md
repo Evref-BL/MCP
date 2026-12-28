@@ -236,6 +236,11 @@ methods and replaces others, leave `protocol` out and begin each source with the
 line Tonel writes above a method, `{ #category : 'accessing' }`; a replaced
 method without one keeps its protocol.
 
+An extension protocol such as `*My-Package` files the method in that package.
+When no package has that name yet, the package is created, as `class_create`
+creates one. When the name begins with the name of another loaded package,
+Pharo files the method there instead, and the answer says so.
+
 A debugger somebody opened is theirs. Read it, act on what it shows with the
 ordinary class and method tools, and leave stepping, resuming and terminating
 to the person at the debugger.
