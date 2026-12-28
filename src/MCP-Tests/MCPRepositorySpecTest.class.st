@@ -20,6 +20,50 @@ MCPRepositorySpecTest >> refusalFor: aReference [
 ]
 
 { #category : 'tests' }
+MCPRepositorySpecTest >> testACheckoutComesBeforeARegistrationWithoutOne [
+	"Pharo registers its own projects with no location. That name still reaches the worktree of such a project, and the registration when there is no worktree, or one of another project only."
+
+	| directory first other reference registered second |
+	directory := FileLocator temp asFileReference / ('mcp-worktrees-' , UUID new asString).
+	registered := self newRepositoryNamed: 'Zoo' location: nil packageNames: #(  ).
+	reference := MCPRepositoryReferenceSpec name: 'Zoo' location: nil.
+	[
+		first := self
+			         worktreeNamed: 'card-9'
+			         in: directory
+			         remote: 'https://example.com/group/Zoo.git'
+			         packageNames: #( 'BaselineOfZoo' ).
+		second := self
+			          worktreeNamed: 'card-10'
+			          in: directory
+			          remote: 'https://example.com/group/Zoo.git'
+			          packageNames: #( 'BaselineOfZoo' ).
+		other := self
+			         worktreeNamed: 'card-11'
+			         in: directory
+			         remote: 'https://example.com/group/Aquarium.git'
+			         packageNames: #( 'BaselineOfAquarium' ).
+		self
+			withRepositories: {
+					registered.
+					first.
+					other }
+			do: [ self assert: reference repository identicalTo: first ].
+		self
+			withRepositories: {
+					registered.
+					other }
+			do: [ self assert: reference repository identicalTo: registered ].
+		self
+			withRepositories: {
+					registered.
+					first.
+					second }
+			do: [ self assert: ((self refusalFor: reference) beginsWith: 'More than one registered repository matches: card-10 at ') ] ]
+		ensure: [ directory exists ifTrue: [ directory deleteAll ] ]
+]
+
+{ #category : 'tests' }
 MCPRepositorySpecTest >> testAMissingRepositoryAmongManySuggestsTheClosestNames [
 	"Past a few registered repositories, the refusal names those closest to the name asked for, or how many there are when none is close, then how to register a checkout."
 

@@ -142,13 +142,14 @@ MCPRepositoryReferenceSpec >> printRegisteredNames: names on: aStream [
 
 { #category : 'resolving' }
 MCPRepositoryReferenceSpec >> repository [
-	"The repository registered under the name the call gave, or else the only checkout of the project of that name: a worktree is registered under the name of its folder, and a caller knows the project's."
+	"The repository registered under the name the call gave, or else the only checkout of the project of that name: a worktree is registered under the name of its folder, and a caller knows the project's. An image registers projects it has no checkout of, such as those of Pharo: a checkout comes before them."
 
 	| matches registered |
 	self isEmpty ifTrue: [ self signalMissingRepositoryReference ].
 	registered := IceRepository repositories.
 	matches := registered select: [ :each | self matchesRepository: each ].
-	matches ifEmpty: [ matches := registered select: [ :each | self matchesProjectOf: each ] ].
+	(matches anySatisfy: [ :each | each mcpHasCheckout ]) ifFalse: [
+		(registered select: [ :each | self matchesProjectOf: each ]) ifNotEmpty: [ :checkouts | matches := checkouts ] ].
 	matches ifEmpty: [ self signalRepositoryNotFound ].
 	matches size > 1 ifTrue: [ self signalAmbiguousRepository: matches ].
 	^ matches anyOne
