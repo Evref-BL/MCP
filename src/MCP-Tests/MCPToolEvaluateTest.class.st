@@ -9,6 +9,30 @@ Class {
 }
 
 { #category : 'private' }
+MCPToolEvaluateTest >> assertHeldAnswerFor: aSelector in: frameName [
+	"The answer to an evaluation still in a call to a library, whose callback waits at the gate, when its limit and the time the call has to return are over. The gate opened, that evaluation must end."
+
+	| actions result target text |
+	target := self classNamed: 'MCPToolRunTestsHeldTarget'.
+	actions := OrderedCollection new.
+	target shutGateDuring: [
+			result := self
+				          resultUnwindingBrieflyOf:
+					          ('[ MCPToolRunTestsHeldTarget new {1} [ MCPToolRunTestsHeldTarget waitAtGate ] ] ensure: [ MCPToolRunTestsHeldTarget noteEnd ]'
+						           format: { aSelector })
+				          deferringInto: actions.
+			actions do: [ :each | each value ].
+			self assert: target openGate description: 'The evaluation did not end once its call returned.' ].
+	text := result content first text.
+	self assert: (text lines first: 4) equals: {
+			('Evaluation could not be stopped yet. It passed its time limit of {1} s in a call to a library, where a stop could crash the image. It is stopped once that call returns.'
+				 format: { self stopLimitSeconds printString }).
+			'What it changes until then stays changed.'.
+			'Running in:'.
+			frameName }
+]
+
+{ #category : 'private' }
 MCPToolEvaluateTest >> evaluate: aString within: seconds [
 	"The answer of an evaluation with a time limit, as a call gets it: once it has answered, what it deferred runs, as the server runs it after the response. Through test_run a test runs inside a call of its own, which would otherwise hold what the evaluation deferred until the whole run has answered."
 
@@ -279,6 +303,23 @@ MCPToolEvaluateTest >> testEvaluateAnswersWhileAForkHoldsItsPriority [
 			self stoppedTextOf: result.
 			((self liveProcessesNamed: 'evaluate stop') copyWithoutAll: before) do: [ :each | self waitUntilEnded: each ].
 			self assert: milliseconds < 15000 ]
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateAnswersWhileALibraryCallHoldsTheCode [
+	"The VM holds the process of the code while a callback of the library it called runs, and crashes when that process was terminated there. Such a crash comes after several of these stops, so there are five. The call answers without stopping the code."
+
+	self timeLimit: 60 seconds.
+	5 timesRepeat: [ self assertHeldAnswerFor: 'sortCallingBack:' in: 'TFSameThreadRunner>>invokeFunction:withArguments:' ]
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateAnswersWhileALibraryCallOfAWorkerHoldsTheCode [
+	"Unwinding a process that waits for the thread of a worker frees what that thread still uses."
+
+	self timeLimit: 60 seconds.
+	5 timesRepeat: [
+		self assertHeldAnswerFor: 'sortCallingBackFromAWorker:' in: 'TFPooledExternalAsyncCall(TFExternalAsyncCall)>>doExecuteOn:' ]
 ]
 
 { #category : 'tests' }
@@ -1453,6 +1494,19 @@ MCPToolEvaluateTest >> testEvaluateStopsAnEndlessRecursionWithinASecondOrTwo [
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateStopsCodeOnceItsLibraryCallReturns [
+	"The limit falls in the call, and the call returns soon enough for the code to be stopped as any other is, before it goes much further."
+
+	| text |
+	self timeLimit: 30 seconds.
+	MCPEvaluateTestProbe reset.
+	text := self stoppedTextOf: (self evaluateBriefly:
+			         '[ MCPToolRunTestsHeldTarget new sortCallingBack: [ 300 milliSeconds wait ]. 60 seconds wait ] ensure: [ MCPEvaluateTestProbe noteEnsureRan ]').
+	self deny: (text includesSubstring: 'still running').
+	self assert: MCPEvaluateTestProbe ensureRan
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateStopsCodeThatCatchesEveryException [
 	"A limit that signals is caught by the first handler that takes every exception, and the code carries on. Terminating a process signals nothing."
 
@@ -1497,6 +1551,19 @@ MCPToolEvaluateTest >> testEvaluateStopsCodeThatKeepsMoreMemoryThanItsBound [
 	self assert: (lines includes: 'Stopped in:').
 	self assert: ((result structuredContent at: #error) at: #errorCode) equals: 'EvaluationMemoryGrowthTooLarge'.
 	self assert: milliseconds < 10000
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateStopsCodeThatSuspendedItself [
+	"A process that suspended itself looks much like one a callback holds, but no library waits for it, so it is stopped at the limit."
+
+	| text |
+	self timeLimit: 30 seconds.
+	MCPEvaluateTestProbe reset.
+	text := self stoppedTextOf:
+		        (self evaluateBriefly: '[ Processor activeProcess suspend ] ensure: [ MCPEvaluateTestProbe noteEnsureRan ]').
+	self deny: (text includesSubstring: 'still running').
+	self assert: MCPEvaluateTestProbe ensureRan
 ]
 
 { #category : 'tests' }

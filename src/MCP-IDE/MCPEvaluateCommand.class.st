@@ -25,7 +25,8 @@ Class {
 		'stopReason',
 		'stoppedFrames',
 		'stillUnwinding',
-		'holders'
+		'holders',
+		'heldInLibraryCall'
 	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
@@ -48,18 +49,18 @@ MCPEvaluateCommand class >> processName [
 
 { #category : 'stopping' }
 MCPEvaluateCommand class >> terminate: anEvaluator waiting: seconds [
-	"Terminate anEvaluator in a helper at stoppingPriorityFor:, so that its ensure blocks run there, and answer whether it was still unwinding after seconds. What the stopped code grew is garbage only once it has unwound, which may be after the answer, and a full collection of a large heap takes seconds, so the helper collects it once the code has unwound and the answer has gone out. Were the call's deferred actions never run, its worker ended first or its caller never running them, waiting for them would keep the helper and the garbage forever, so the helper waits for the answer only as long as the answer waits for the unwinding. The class forks the helper so that it holds nothing of the evaluation, whose frames hold what the stopped code grew."
+	"Terminate anEvaluator as stop:endingWith: does, and answer whether it had not ended yet after seconds: a call to a library still held it, or its ensure blocks were still running. What the stopped code grew is garbage only once it has unwound, which may be after the answer, and a full collection of a large heap takes seconds, so the helper collects it once the code has unwound and the answer has gone out. Were the call's deferred actions never run, its worker ended first or its caller never running them, waiting for them would keep the helper and the garbage forever, so the helper waits for the answer only as long as the answer waits for the unwinding. The class has the helper forked so that it holds nothing of the evaluation, whose frames hold what the stopped code grew."
 
-	| answered stillUnwinding stopped |
+	| answered hasNotEnded stopped |
 	stopped := Semaphore new.
 	answered := Semaphore new.
-	[
-		[ anEvaluator terminate ] ensure: [ stopped signal ].
-		answered waitTimeoutSeconds: seconds.
-		Smalltalk garbageCollect ] forkAt: (self stoppingPriorityFor: anEvaluator) named: self processName , ' stop'.
-	stillUnwinding := stopped waitTimeoutSeconds: seconds.
+	self stop: anEvaluator endingWith: [
+			stopped signal.
+			answered waitTimeoutSeconds: seconds.
+			Smalltalk garbageCollect ].
+	hasNotEnded := stopped waitTimeoutSeconds: seconds.
 	MCPPostResponseActions defer: [ answered signal ].
-	^ stillUnwinding
+	^ hasNotEnded
 ]
 
 { #category : 'accessing' }
@@ -245,7 +246,15 @@ MCPEvaluateCommand >> initializeCode: aString timeLimit: seconds previewLimit: a
 	previewLimit := anInteger.
 	warnings := #(  ).
 	transcriptTruncated := false.
-	stillUnwinding := false
+	stillUnwinding := false.
+	heldInLibraryCall := false
+]
+
+{ #category : 'testing' }
+MCPEvaluateCommand >> isHeldInLibraryCall [
+	"Whether a call to a library still held an evaluation past its limit when it answered, so that it was not stopped yet."
+
+	^ heldInLibraryCall
 ]
 
 { #category : 'private' }
@@ -405,12 +414,14 @@ MCPEvaluateCommand >> start: aProcess [
 
 { #category : 'private' }
 MCPEvaluateCommand >> stop: anEvaluator because: aReason [
-	"Where the code is, and what it wrote, are read before it unwinds. A computing evaluator is taken off the run queue here: the helper that terminates it runs at its priority, and would otherwise wait behind it for a turn it may never get. One waiting on a semaphore is left waiting, since terminating it from there is what releases a critical section. The helper terminates it so that its ensure blocks run at the priority stoppingPriorityFor: gives and this process waits for them only so long."
+	"Where the code is, and what it wrote, are read before it unwinds, by this process, which runs above it. A helper terminates it so that its ensure blocks run at the priority stoppingPriorityFor: gives and this process waits for them only so long, or for the call to a library that keeps the helper from stopping it."
 
-	anEvaluator suspendingList == (Processor waitingProcessesAt: anEvaluator priority) ifTrue: [ anEvaluator suspend ].
+	| hasNotEnded |
 	self noteWhereStopped: anEvaluator.
-	stillUnwinding := self class terminate: anEvaluator waiting: self unwindingSeconds.
-	stillUnwinding ifTrue: [ transcript ifNotNil: [ :recorder | recorder finish ] ].
+	hasNotEnded := self class terminate: anEvaluator waiting: self unwindingSeconds.
+	heldInLibraryCall := hasNotEnded and: [ anEvaluator isTerminating not and: [ MCPTimeLimit isInLibraryCall: anEvaluator ] ].
+	stillUnwinding := hasNotEnded and: [ heldInLibraryCall not ].
+	hasNotEnded ifTrue: [ transcript ifNotNil: [ :recorder | recorder finish ] ].
 	stopReason := aReason.
 	ending := #stopped
 ]
@@ -428,7 +439,6 @@ MCPEvaluateCommand >> stopWithItsCaller: anEvaluator [
 
 	[ anEvaluator isTerminated not and: [ self isSaving: anEvaluator ] ] whileTrue: [ (Delay forSeconds: 1) wait ].
 	(anEvaluator isTerminated or: [ anEvaluator isTerminating ]) ifTrue: [ ^ self ].
-	anEvaluator suspendingList == (Processor waitingProcessesAt: anEvaluator priority) ifTrue: [ anEvaluator suspend ].
 	self class terminate: anEvaluator waiting: self unwindingSeconds
 ]
 
@@ -473,7 +483,7 @@ MCPEvaluateCommand >> transcriptText [
 
 { #category : 'private' }
 MCPEvaluateCommand >> unwindingSeconds [
-	"How long a stopped evaluation's ensure blocks may run before the answer goes without waiting for them."
+	"How long a stopped evaluation's ensure blocks, or the call to a library that keeps it from being stopped, may run before the answer goes without waiting for them."
 
 	^ 5
 ]

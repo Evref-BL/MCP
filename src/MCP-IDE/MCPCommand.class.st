@@ -25,6 +25,18 @@ MCPCommand class >> isAbstract [
 ]
 
 { #category : 'stopping' }
+MCPCommand class >> stop: aProcess endingWith: aBlock [
+	"Terminate aProcess, then evaluate aBlock, in a helper at the priority stoppingPriorityFor: gives, since a process unwinds at the priority of the one terminating it. A process in a call to a library cannot be stopped without harm to the image, so it is left there until the call returns, however long that takes: another process, above the code, then looks at it again and again, so that the code goes no further than it must. A computing process is taken off the run queue first, or a helper at its priority would wait behind it for a turn it may never get; one waiting is left waiting, since terminating it from there is what releases a critical section."
+
+	(MCPTimeLimit isInLibraryCall: aProcess) ifTrue: [
+			^ [
+				  [ MCPTimeLimit isInLibraryCall: aProcess ] whileTrue: [ (Delay forMilliseconds: 10) wait ].
+				  self stop: aProcess endingWith: aBlock ] forkAt: Processor timingPriority - 1 named: aProcess name , ' stop' ].
+	aProcess suspendingList == (Processor waitingProcessesAt: aProcess priority) ifTrue: [ aProcess suspend ].
+	[ [ aProcess terminate ] ensure: aBlock ] forkAt: (self stoppingPriorityFor: aProcess) named: aProcess name , ' stop'
+]
+
+{ #category : 'stopping' }
 MCPCommand class >> stoppingPriorityFor: aProcess [
 	"The priority a stopped process begins to unwind at: its own, since its ensure blocks are its code, unless it waits for the process of a command its code called. That command may run code at the same priority, which would keep the stop from running whenever it computes, so the process then unwinds just above it until that code has stopped, and at its own priority after."
 
@@ -137,14 +149,11 @@ MCPCommand >> runForCaller: aBlock named: aString [
 
 { #category : 'private' }
 MCPCommand >> terminate: aProcess [
-	"Terminate aProcess, a process of mine this one waits for, from a helper at the priority stoppingPriorityFor: gives, and wait for it to unwind: a process unwinds at the priority of the one terminating it, and this one may run above it, as a stop raises it, while the ensure blocks of code are the code's own. A computing process is taken off the run queue first, or a helper at its priority would wait behind it for a turn it may never get; one waiting is left waiting, since terminating it from there is what releases a critical section. One already ending is left to end."
+	"Terminate aProcess, a process of mine this one waits for, as stop:endingWith: does, and wait for it to unwind: this process may run above it, as a stop raises it, while the ensure blocks of code are the code's own. One already ending is left to end."
 
 	| unwound |
 	(aProcess isTerminated or: [ aProcess isTerminating ]) ifTrue: [ ^ self ].
-	aProcess suspendingList == (Processor waitingProcessesAt: aProcess priority) ifTrue: [ aProcess suspend ].
 	unwound := Semaphore new.
-	[ [ aProcess terminate ] ensure: [ unwound signal ] ]
-		forkAt: (self class stoppingPriorityFor: aProcess)
-		named: aProcess name , ' stop'.
+	self class stop: aProcess endingWith: [ unwound signal ].
 	unwound wait
 ]

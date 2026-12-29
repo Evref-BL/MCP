@@ -62,6 +62,33 @@ MCPCommandTest >> testAStopRunsAboveOnlyAProcessWaitingForACommand [
 ]
 
 { #category : 'tests' }
+MCPCommandTest >> testAStopWaitsForALibraryCallOfTheCallersCode [
+	"Terminated in a call to a library, the process of the code would take with it the stack the call returns to, and the VM would crash. The stop waits until the call has returned."
+
+	| caller entered target unwoundInTheCall worker |
+	self timeLimit: 30 seconds.
+	target := self classNamed: 'MCPToolRunTestsHeldTarget'.
+	entered := Semaphore new.
+	target shutGateDuring: [
+			caller := [
+				          MCPCommand new
+					          runForCaller: [
+							          worker := Processor activeProcess.
+							          [
+								          target new sortCallingBack: [
+										          entered signal.
+										          target waitAtGate ].
+								          60 seconds wait ] ensure: [ target noteEnd ] ]
+					          named: 'mcp-command-probe' ] forkAt: Processor userSchedulingPriority named: 'mcp-command-probe caller'.
+			entered wait.
+			[ caller terminate ] forkAt: Processor userSchedulingPriority + 1 named: 'mcp-command-probe stop'.
+			(Delay forMilliseconds: 100) wait.
+			unwoundInTheCall := worker isTerminated or: [ worker isTerminating ].
+			self assert: target openGate description: 'The code was not stopped once its call returned.' ].
+	self deny: unwoundInTheCall
+]
+
+{ #category : 'tests' }
 MCPCommandTest >> testAnErrorTheCallersCodeLeavesUnhandledReachesTheCallWithItsStack [
 	"The call's boundary describes the error where it was raised, so the code's process waits, its stack intact, until the call has handled it."
 

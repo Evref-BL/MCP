@@ -234,6 +234,12 @@ and loses what it had not saved. Code run to find where its time goes runs
 through `profile_run` instead, which runs it as `evaluate` does, under a
 sampler.
 
+An evaluation in a call to a library at its limit cannot be stopped there
+either. `evaluate`, `profile_run` and `debug_watch` stop it when that call
+returns. When the call does not return within a few seconds, the answer comes
+without it: it says that the code could not be stopped yet, and where it runs.
+The code is stopped once the call returns.
+
 Before it answers, `test_run` tears down the test resources its tests set up,
 each within what is left of its `timeoutSeconds`, or a few seconds when less is
 left.

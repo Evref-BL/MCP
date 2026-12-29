@@ -273,6 +273,25 @@ MCPToolEvaluate >> heldByLinesFor: processes [
 ]
 
 { #category : 'private - results' }
+MCPToolEvaluate >> heldMessageFor: aReason of: anEvaluation [
+	"Code in a call to a library past its limit runs on until that call returns."
+
+	^ String streamContents: [ :stream |
+			  stream nextPutAll: 'Evaluation could not be stopped yet. It passed '.
+			  aReason = #timeLimit
+				  ifTrue: [
+						  stream
+							  nextPutAll: 'its time limit of ';
+							  print: anEvaluation timeLimit;
+							  nextPutAll: ' s' ]
+				  ifFalse: [
+						  stream nextPutAll: (aReason = #stackDepth
+								   ifTrue: [ 'the bound of its stack' ]
+								   ifFalse: [ 'the bound of its memory' ]) ].
+			  stream nextPutAll: ' in a call to a library, where a stop could crash the image. It is stopped once that call returns.' ]
+]
+
+{ #category : 'private - results' }
 MCPToolEvaluate >> lines: someLines on: aStream [
 	"Each on a line of its own, after what the stream already holds."
 
@@ -446,8 +465,9 @@ MCPToolEvaluate >> stopErrorCodeFor: aReason [
 
 { #category : 'private - results' }
 MCPToolEvaluate >> stopSummaryFor: aReason of: anEvaluation [
-	"What stopped an evaluation, with the bound it passed."
+	"What stopped an evaluation, with the bound it passed, or that it is not stopped yet."
 
+	anEvaluation isHeldInLibraryCall ifTrue: [ ^ self heldMessageFor: aReason of: anEvaluation ].
 	aReason = #stackDepth ifTrue: [ ^ self stackStoppedMessageFor: anEvaluation stackDepthLimit ].
 	aReason = #memoryGrowth ifTrue: [ ^ self memoryStoppedMessageFor: anEvaluation memoryGrowthLimit ].
 	^ self stoppedMessageFor: anEvaluation timeLimit
@@ -468,6 +488,7 @@ MCPToolEvaluate >> stoppedDetailsFor: anEvaluation [
 	details at: #timeoutSeconds put: anEvaluation timeLimit.
 	self addTranscriptOf: anEvaluation to: details.
 	anEvaluation isStillUnwinding ifTrue: [ details at: #stillUnwinding put: true ].
+	anEvaluation isHeldInLibraryCall ifTrue: [ details at: #heldInLibraryCall put: true ].
 	^ details
 ]
 
@@ -483,15 +504,18 @@ MCPToolEvaluate >> stoppedMessageFor: seconds [
 
 { #category : 'private - results' }
 MCPToolEvaluate >> stoppedTextFor: structuredContent [
-	"Where the code was when it was stopped, then the one way the answer recommends to run longer work. The limit is not offered for raising: through a client that waits less, a raised limit loses the answer while the code goes on."
+	"Where the code was when it was stopped, or still is when a call to a library holds it, then the one way the answer recommends to run longer work. The limit is not offered for raising: through a client that waits less, a raised limit loses the answer while the code goes on."
 
-	| error |
+	| error isHeld |
 	error := structuredContent at: #error.
+	isHeld := error at: #heldInLibraryCall ifAbsent: [ false ].
 	^ String streamContents: [ :stream |
 			  stream
 				  nextPutAll: (structuredContent at: #summary ifAbsent: [ '' ]);
 				  nextPut: Character lf;
-				  nextPutAll: 'What it changed before then stays changed.'.
+				  nextPutAll: (isHeld
+						   ifTrue: [ 'What it changes until then stays changed.' ]
+						   ifFalse: [ 'What it changed before then stays changed.' ]).
 			  (error at: #stillUnwinding ifAbsent: [ false ]) ifTrue: [
 					  stream
 						  nextPut: Character lf;
@@ -499,7 +523,9 @@ MCPToolEvaluate >> stoppedTextFor: structuredContent [
 			  (error at: #stoppedIn) ifNotEmpty: [ :frameLines |
 					  stream
 						  nextPut: Character lf;
-						  nextPutAll: 'Stopped in:'.
+						  nextPutAll: (isHeld
+								   ifTrue: [ 'Running in:' ]
+								   ifFalse: [ 'Stopped in:' ]).
 					  self lines: frameLines on: stream ].
 			  self lines: (error at: #hint ifAbsent: [ #(  ) ]) on: stream.
 			  self transcriptTextOn: stream for: error ]
