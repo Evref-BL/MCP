@@ -80,8 +80,9 @@ MCPStoppingCallRunner class >> workerSemaphoreOf: aProcess [
 
 { #category : 'executing' }
 MCPStoppingCallRunner >> invokeFunction: aFunction withArguments: aCollection [
+	"The class is named rather than asked for: a process can lose its turn here, and the runner has Pharo's own class again when the last stop ends meanwhile."
 
-	self class holdIfStopped: Processor activeProcess.
+	MCPStoppingCallRunner holdIfStopped: Processor activeProcess.
 	^ super invokeFunction: aFunction withArguments: aCollection
 ]
 

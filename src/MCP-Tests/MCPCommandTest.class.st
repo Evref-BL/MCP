@@ -34,6 +34,23 @@ MCPCommandTest >> testACallThatLeavesItsProcessWaitsForItNoLonger [
 ]
 
 { #category : 'tests' }
+MCPCommandTest >> testALibraryCallThatBeganBeforeTheLastStopEndedGoesOn [
+	"A process can lose its turn as it enters the method that looks out for the process to stop. When the last stop ends then, the runner has its own class again before that method goes on."
+
+	| absolute method |
+	absolute := TFExternalFunction
+		            name: 'abs'
+		            moduleName: LibC uniqueInstance libraryName
+		            definition: (TFFunctionDefinition parameterTypes: { TFBasicType sint32 } returnType: TFBasicType sint32).
+	method := MCPStoppingCallRunner >> #invokeFunction:withArguments:.
+	self
+		assert: (method valueWithReceiver: TFSameThreadRunner uniqueInstance arguments: {
+					 absolute.
+					 #( -3 ) })
+		equals: 3
+]
+
+{ #category : 'tests' }
 MCPCommandTest >> testAStopLeavesTheLibraryCallsOfOtherProcessesAlone [
 	"While a stop waits for a library call to return, Pharo's one runner of such calls looks out for the process to stop. It runs the calls of the others, and is as it was once the stop is over."
 
