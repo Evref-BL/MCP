@@ -3,7 +3,8 @@ Commits a registered repository, for repository_commit. It writes the repository
 
 The commit also takes files the image did not write. When they hold a package the repository does not register yet, and the image has it otherwise, the commit is made but not adopted: the image then refers to an older commit than HEAD, and the next call that would undo those files refuses.
 
-After execute, it answers the commit, the branch HEAD is on, the first line of the commit's message, the registered packages and other files the commit holds, whether the repository registers no package, the registered packages the image lacks, and what to say of a commit it did not adopt.
+After execute, it answers the commit, the branch HEAD is on, the first line of the commit's message, the registered packages and other files the commit holds, what the files keep because the image could not load it, whether the repository registers no package, the registered packages the image lacks, and what to say of a commit it did not adopt.
+
 "
 Class {
 	#name : 'MCPCommitRepositoryCommand',
@@ -18,7 +19,8 @@ Class {
 		'otherFiles',
 		'registersNoPackage',
 		'unloadedPackageNames',
-		'headWarnings'
+		'headWarnings',
+		'export'
 	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
@@ -96,11 +98,10 @@ MCPCommitRepositoryCommand >> currentBranchNameIn: aRepository [
 { #category : 'executing' }
 MCPCommitRepositoryCommand >> execute [
 
-	| export |
 	export := MCPExportRepositoryCommand repository: repository.
 	export takeHead.
 	(self repositoryHasChangesToCommit: repository) ifFalse: [ self signalNothingToCommitIn: repository ].
-	self writePackagesWith: export.
+	self writePackages.
 	self commitChanges.
 	self readCommit
 ]
@@ -174,6 +175,19 @@ MCPCommitRepositoryCommand >> initializeRepository: aRepository message: aString
 ]
 
 { #category : 'accessing' }
+MCPCommitRepositoryCommand >> keptNames [
+	"What the files keep because the image could not load it."
+
+	^ export keptNames
+]
+
+{ #category : 'accessing' }
+MCPCommitRepositoryCommand >> keptText [
+
+	^ export keptText
+]
+
+{ #category : 'accessing' }
 MCPCommitRepositoryCommand >> otherFiles [
 
 	^ otherFiles
@@ -234,13 +248,13 @@ MCPCommitRepositoryCommand >> repositoryHasNoCommit: aRepository [
 { #category : 'private - signaling' }
 MCPCommitRepositoryCommand >> signalNothingToCommitIn: aRepository [
 
-	| export |
-	export := MCPExportRepositoryCommand repository: aRepository.
+	| comparison |
+	comparison := MCPExportRepositoryCommand repository: aRepository.
 	MCPCommandError
 		signalErrorCode: #RepositoryNothingToCommit
 		message: (String streamContents: [ :stream |
-			 stream << 'Repository ' << aRepository name << ' has nothing to commit: ' << export agreementText
-				 << ' and git sees no change in its checkout.' << export otherCodeInFilesText ])
+					 stream << 'Repository ' << aRepository name << ' has nothing to commit: ' << comparison agreementText
+					 << ' and git sees no change in its checkout.' << comparison otherCodeInFilesText ])
 		details: { (#repository -> aRepository name) } asDictionary
 ]
 
@@ -280,7 +294,7 @@ MCPCommitRepositoryCommand >> withMessageFileDo: aBlock [
 ]
 
 { #category : 'private - committing' }
-MCPCommitRepositoryCommand >> writePackagesWith: export [
+MCPCommitRepositoryCommand >> writePackages [
 	"Write the packages the image holds as an export does, keeping as they were the files the writer changed though the image did not."
 
 	registersNoPackage := repository workingCopy packages isEmpty.

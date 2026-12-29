@@ -233,11 +233,12 @@ MCPRepositorySpecTest >> testCommitDataNamesPackagesAndOtherFiles [
 
 	| data tool |
 	tool := MCPToolCommitRepository new.
-	data := tool dataForPackageNames: #( 'MCP' ) otherFiles: #( '.project' ).
-	self assertCollection: data keys hasSameElements: #( packages otherFiles ).
+	data := tool dataForPackageNames: #( 'MCP' ) otherFiles: #( '.project' ) kept: #( 'MCPOrphan' ).
+	self assertCollection: data keys hasSameElements: #( packages otherFiles kept ).
 	self assert: (data at: #packages) equals: #( 'MCP' ).
 	self assert: (data at: #otherFiles) equals: #( '.project' ).
-	self assertEmpty: (tool dataForPackageNames: #(  ) otherFiles: #(  ))
+	self assert: (data at: #kept) equals: #( 'MCPOrphan' ).
+	self assertEmpty: (tool dataForPackageNames: #(  ) otherFiles: #(  ) kept: #(  ))
 ]
 
 { #category : 'tests' }
@@ -245,16 +246,25 @@ MCPRepositorySpecTest >> testDiffDataAndSummaryNameTheChanges [
 
 	| data repository tool |
 	tool := MCPToolListRepositoryChanges new.
-	repository := self newRepositoryNamed: 'MCP Diff Repository' location: FileLocator imageDirectory packageNames: #( 'MCP' ).
-	data := tool dataForImageModifiedPackages: #( 'MCP' ) modifiedPaths: #( 'src/MCP.package' ).
-	self assertCollection: data keys hasSameElements: #( imageModifiedPackages modifiedPaths ).
+	repository := self newRepositoryNamed: 'MCP Diff Repository' location: FileLocator imageDirectory packageNames: #( 'MCPNoSuchPackage' ).
+	data := tool dataForImageModifiedPackages: #( 'MCP' ) modifiedPaths: #( 'src/MCP.package' ) kept: #( 'MCPOrphan' ).
+	self assertCollection: data keys hasSameElements: #( imageModifiedPackages modifiedPaths kept ).
 	self assert: (data at: #imageModifiedPackages) equals: #( 'MCP' ).
 	self assert: (data at: #modifiedPaths) equals: #( 'src/MCP.package' ).
+	self assert: (data at: #kept) equals: #( 'MCPOrphan' ).
 	self
-		assert: (tool summaryForChangesOf: repository imageModifiedPackages: #( 'MCP' ) modifiedPaths: #( 'src/MCP.package' ) export: (MCPExportRepositoryCommand repository: repository))
+		assert: (tool
+				 summaryForChangesOf: repository
+				 imageModifiedPackages: #( 'MCP' )
+				 modifiedPaths: #( 'src/MCP.package' )
+				 export: (MCPExportRepositoryCommand repository: repository))
 		equals: 'Repository MCP Diff Repository has uncommitted changes.'.
 	self
-		assert: (tool summaryForChangesOf: repository imageModifiedPackages: #(  ) modifiedPaths: #(  ) export: (MCPExportRepositoryCommand repository: repository))
+		assert: (tool
+				 summaryForChangesOf: repository
+				 imageModifiedPackages: #(  )
+				 modifiedPaths: #(  )
+				 export: (MCPExportRepositoryCommand repository: repository))
 		equals: 'Repository MCP Diff Repository has no uncommitted changes: the image matches its files and git sees none.'
 ]
 

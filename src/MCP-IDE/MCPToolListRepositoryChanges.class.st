@@ -28,12 +28,13 @@ MCPToolListRepositoryChanges >> annotations [
 ]
 
 { #category : 'private - results' }
-MCPToolListRepositoryChanges >> dataForImageModifiedPackages: packageNames modifiedPaths: paths [
-	"The two layers apart: the packages whose contents in the image differ from the checkout's files, which is what an export would change, and the files git sees changed in the checkout."
+MCPToolListRepositoryChanges >> dataForImageModifiedPackages: packageNames modifiedPaths: paths kept: keptNames [
+	"The two layers apart: the packages whose contents in the image differ from the checkout's files, which is what an export would change, and the files git sees changed in the checkout. Then what the files hold and the image could not load, which an export would keep."
 
 	^ self dataKeepingNonEmpty: {
 			  (#imageModifiedPackages -> packageNames).
-			  (#modifiedPaths -> paths) }
+			  (#modifiedPaths -> paths).
+			  (#kept -> keptNames) }
 ]
 
 { #category : 'metadata' }
@@ -52,29 +53,34 @@ MCPToolListRepositoryChanges >> failureSummaryPrefixFor: request [
 MCPToolListRepositoryChanges >> mutateWith: request [
 	"Compare the packages that may differ with the checkout's files and read the checkout's git status. When an export would refuse, say so, and name the methods Pharo rewrote by itself that it would write. When git fails, answer what the image has changed, and say that the rest is unknown."
 
-	| gitWarnings headWarnings imageModifiedPackageNames modifiedPaths repository summary |
+	| gitWarnings headWarnings imageModifiedPackageNames keptNames modifiedPaths repository summary |
 	gitWarnings := #(  ).
 	^ self
 		  executeOperationFor: request
 		  work: [
-			  | export |
-			  repository := self repositoryFor: request.
-			  export := MCPExportRepositoryCommand repository: repository.
-			  headWarnings := export headWarnings.
-			  imageModifiedPackageNames := export differingPackageNames.
-			  modifiedPaths := export gitPathsFrom: [ export modifiedPathsFromGitStatusIn: repository ] ifFailed: [ :warning |
-				                   gitWarnings := { warning }.
-				                   nil ].
-			  summary := self
-				             summaryForChangesOf: repository
-				             imageModifiedPackages: imageModifiedPackageNames
-				             modifiedPaths: modifiedPaths
-				             export: export ]
+				  | export |
+				  repository := self repositoryFor: request.
+				  export := MCPExportRepositoryCommand repository: repository.
+				  headWarnings := export headWarnings.
+				  imageModifiedPackageNames := export differingPackageNames.
+				  keptNames := export keptNames.
+				  modifiedPaths := export gitPathsFrom: [ export modifiedPathsFromGitStatusIn: repository ] ifFailed: [ :warning |
+						                   gitWarnings := { warning }.
+						                   nil ].
+				  summary := self
+					             summaryForChangesOf: repository
+					             imageModifiedPackages: imageModifiedPackageNames
+					             modifiedPaths: modifiedPaths
+					             export: export ]
 		  successResult: [ :warnings |
-			  self
-				  successResultText: summary
-				  data: (self dataForImageModifiedPackages: imageModifiedPackageNames modifiedPaths: (modifiedPaths ifNil: [ #(  ) ]))
-				  warnings: (MCPRewrittenSenders warningsForPackagesNamed: imageModifiedPackageNames) , warnings , gitWarnings , headWarnings ]
+				  self
+					  successResultText: summary
+					  data:
+					  (self
+						   dataForImageModifiedPackages: imageModifiedPackageNames
+						   modifiedPaths: (modifiedPaths ifNil: [ #(  ) ])
+						   kept: keptNames)
+					  warnings: (MCPRewrittenSenders warningsForPackagesNamed: imageModifiedPackageNames) , warnings , gitWarnings , headWarnings ]
 ]
 
 { #category : 'private - results' }

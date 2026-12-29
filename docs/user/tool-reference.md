@@ -188,6 +188,21 @@ of this session or an earlier one, `history_entry_list` lists the entries,
 `history_entry_revert` act on the indexes the list prints; the answer shows
 each method's source before and after.
 
+## Code The Image Could Not Load
+
+The files of a repository can define code that the image cannot load: a class
+whose superclass or trait it lacks, or a method that extends such a class. The
+image then does not hold that code, but nobody removed it.
+`repository_export` and `repository_commit` keep it in the files as it is, and
+`repository_change_list` does not count it as a change of the image. All three
+say so in the summary, with what is missing, and name the code under `kept` in
+`data`. Load what is missing, then call `repository_reload`.
+
+A class that the image removed is deleted from the files, and so is what the
+other packages of the repository built on it. When the missing class belongs to
+no package of the repository, nothing says whether the image removed it: the
+code that needs it is kept. To remove such code, delete it from the files.
+
 ## The Escape Hatch
 
 `evaluate` runs arbitrary Smalltalk. Prefer a dedicated tool when one

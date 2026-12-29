@@ -138,13 +138,14 @@ MCPTakeHeadCommand >> lackedNames [
 
 { #category : 'private - comparing' }
 MCPTakeHeadCommand >> lackedNamesOf: anIcePackage in: aVersion [
-	"The version is what the files hold, nil when they hold nothing of the package. HEAD holds a package the repository does not register yet, so files that hold nothing of it were not found where HEAD keeps them, and it is named itself."
+	"The version is what the files hold, nil when they hold nothing of the package. HEAD holds a package the repository does not register yet, so files that hold nothing of it were not found where HEAD keeps them, and it is named itself. What the image could not load is not lacked: an export leaves it in the files."
 
 	| files hadByImage inFiles inImage keys |
 	(aVersion isNil and: [ (self registers: anIcePackage) not ]) ifTrue: [ ^ { anIcePackage name asString } ].
 	files := aVersion ifNil: [ MCSnapshot empty ] ifNotNil: [ aVersion snapshot ].
 	inFiles := self definitionsOf: files.
 	inImage := self definitionsOf: (self snapshotOf: anIcePackage namedAs: files).
+	inImage addAll: ((MCPUnloadedCode in: repository) definitionsOf: anIcePackage in: inFiles lackedBy: inImage).
 	hadByImage := {
 		              inImage.
 		              (self definitionsOf: (self snapshot: (self snapshotLastKnownOf: anIcePackage) namedAs: files)) }.

@@ -167,6 +167,7 @@ MCPExportSinceBaseCommand >> initializeRepository: aRepository [
 
 	super initializeRepository: aRepository.
 	head := MCPTakeHeadCommand repository: aRepository.
+	keptDefinitions := Dictionary new.
 	deletedLeftOutPaths := OrderedCollection new
 ]
 
@@ -176,6 +177,14 @@ MCPExportSinceBaseCommand >> isShallow [
 	| gitResult |
 	gitResult := self runGitArguments: #( 'rev-parse' '--is-shallow-repository' ) in: repository.
 	^ (gitResult at: #status) = 0 and: [ (gitResult at: #output) trimBoth = 'true' ]
+]
+
+{ #category : 'private' }
+MCPExportSinceBaseCommand >> keptDefinitions [
+	"What the image could not load is found with what it changed: the files can also hold what others added since the base, which an export leaves alone in any case."
+
+	self lacksBase ifFalse: [ self comparisons ].
+	^ keptDefinitions
 ]
 
 { #category : 'testing' }
@@ -217,19 +226,38 @@ MCPExportSinceBaseCommand >> leftOutPathsIn: filesByPath absentFrom: others [
 ]
 
 { #category : 'private' }
-MCPExportSinceBaseCommand >> mergeOf: anIcePackage with: aSnapshot [
-	"The snapshot is what the files hold."
+MCPExportSinceBaseCommand >> mergeOf: anIcePackage holding: imageDefinitions with: aSnapshot [
 
 	| exported |
 	exported := self exportedSnapshotsOf: repository.
 	^ MCPPackageMerge
-		  image: (head definitionsOf: (self snapshotOf: anIcePackage namedAs: aSnapshot))
+		  image: imageDefinitions
 		  base: (head definitionsOf: (head snapshotOf: anIcePackage at: self baseCommit))
 		  files: (head definitionsOf: aSnapshot)
 		  known: (exported
 				   at: anIcePackage name asString
 				   ifPresent: [ :snapshot | head definitionsOf: (self snapshot: snapshot namedAs: aSnapshot) ]
 				   ifAbsent: [ nil ])
+]
+
+{ #category : 'private' }
+MCPExportSinceBaseCommand >> mergeOf: anIcePackage with: aSnapshot [
+	"The snapshot is what the files hold. What the image could not load would count as removed since the base, so the image takes it from the files."
+
+	| imageDefinitions kept merge |
+	imageDefinitions := head definitionsOf: (self snapshotOf: anIcePackage namedAs: aSnapshot).
+	merge := self mergeOf: anIcePackage holding: imageDefinitions with: aSnapshot.
+	merge isEmpty ifTrue: [ ^ merge ].
+	kept := (unloadedCode definitionsOf: anIcePackage in: merge fileDefinitions lackedBy: imageDefinitions) associationsSelect: [
+		        :each | merge changedKeys includes: each key ].
+	kept ifEmpty: [ ^ merge ].
+	keptDefinitions at: anIcePackage name asString put: kept.
+	^ self
+		  mergeOf: anIcePackage
+		  holding: (imageDefinitions
+				   addAll: kept;
+				   yourself)
+		  with: aSnapshot
 ]
 
 { #category : 'accessing' }
@@ -269,10 +297,10 @@ MCPExportSinceBaseCommand >> nothingToWriteText [
 { #category : 'accessing' }
 MCPExportSinceBaseCommand >> otherCodeInFilesText [
 
-	^ self packageNamesFilesHoldOtherwise ifEmpty: [ '' ] ifNotEmpty: [ :names |
-		  String streamContents: [ :stream |
-			  stream << ' The files hold other code than the image in ' << (self textNamingFirstOf: names)
-				  << ', which an export leaves as it is.' ] ]
+	^ self packageNamesFilesHoldOtherwise ifEmpty: [ self keptText ] ifNotEmpty: [ :names |
+			  String streamContents: [ :stream |
+					  stream << ' The files hold other code than the image in ' << (self textNamingFirstOf: names)
+					  << ', which an export leaves as it is.' << self keptText ] ]
 ]
 
 { #category : 'private - signaling' }
@@ -400,17 +428,6 @@ MCPExportSinceBaseCommand >> takeHead [
 	self lacksBase ifTrue: [ ^ self signalBaseMissing ].
 	self refuseClassesBelowRemovedOnes.
 	self overwrittenNames ifNotEmpty: [ :names | self signalOverwrittenNames: names ]
-]
-
-{ #category : 'private - signaling' }
-MCPExportSinceBaseCommand >> textNamingFirstOf: names [
-	"There may be hundreds: name a few, and count the others."
-
-	| named |
-	named := names first: (5 min: names size).
-	^ String streamContents: [ :stream |
-		  stream << (', ' join: named).
-		  names size > named size ifTrue: [ stream << ' and ' << (names size - named size) printString << ' more' ] ]
 ]
 
 { #category : 'private' }

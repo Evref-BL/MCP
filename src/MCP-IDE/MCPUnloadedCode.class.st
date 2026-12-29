@@ -1,0 +1,322 @@
+"
+What the files of a repository define and the image could not load, such as a class whose superclass the image lacks, or a method that extends a class it lacks. The image never had it, so an export must not take it for removed.
+
+A definition that the image lacks counts when the image also lacks what it needs. What it needs can be missing because the image removed it. The files of the repository's packages say so: they define it, and nothing is missing to load it. The definition then went with it, and does not count.
+
+This no longer says enough once the image gets what was missing, or when the image has another version of the class. So repository_reload records what it could not load, and whatever I find is recorded too. A record counts while the files hold the same definition, and the image what it held then.
+
+	code := MCPUnloadedCode in: aRepository.
+	code definitionsOf: aPackage in: definitionsInFiles lackedBy: definitionsInImage
+
+The definitions come by what each defines, as MCPTakeHeadCommand>>definitionsOf: gives them.
+"
+Class {
+	#name : 'MCPUnloadedCode',
+	#superclass : 'Object',
+	#instVars : [
+		'repository',
+		'steps',
+		'packages',
+		'fileDefinitions',
+		'missingNames',
+		'leftOutPaths'
+	],
+	#classVars : [
+		'Records'
+	],
+	#category : 'MCP-IDE-Utilities',
+	#package : 'MCP-IDE',
+	#tag : 'Utilities'
+}
+
+{ #category : 'instance creation' }
+MCPUnloadedCode class >> in: aRepository [
+
+	^ self new initializeRepository: aRepository
+]
+
+{ #category : 'private' }
+MCPUnloadedCode class >> records [
+	"By repository, then by package name and by what each defines: the definition the files held, with what the image held instead, or nil."
+
+	^ Records ifNil: [ Records := WeakIdentityKeyDictionary new ]
+]
+
+{ #category : 'accessing' }
+MCPUnloadedCode >> definitionsIn: aSnapshot [
+
+	^ steps definitionsOf: aSnapshot
+]
+
+{ #category : 'accessing' }
+MCPUnloadedCode >> definitionsOf: aPackage in: inFiles lackedBy: inImage [
+	"Those of the files that the image could not load, by what each defines."
+
+	| name records unloaded |
+	name := aPackage name asString.
+	fileDefinitions at: name put: inFiles.
+	records := self recordsOf: name.
+	unloaded := inFiles associationsSelect: [ :each |
+			            (self
+				             record: each key
+				             among: records
+				             countsIn: inFiles
+				             and: inImage) or: [ (inImage includesKey: each key) not and: [ (self missingNamesFor: each value) isNotEmpty ] ] ].
+	(unloaded isEmpty and: [ records isEmpty ]) ifFalse: [
+			self
+				record: (unloaded associations collect: [ :each |
+							 each key -> {
+								 each value.
+								 (inImage at: each key ifAbsent: [ nil ]) } ]) asDictionary
+				of: name ].
+	^ unloaded
+]
+
+{ #category : 'private - files' }
+MCPUnloadedCode >> directoryOf: anIcePackage [
+
+	^ (steps sourceDirectoryAtHeadOf: repository)
+	  / ((steps sourceWriterClassFor: repository) directoryNameFor: anIcePackage) asString
+]
+
+{ #category : 'private - files' }
+MCPUnloadedCode >> fileDefinitionOfClassNamed: aName [
+	"nil when the files of no package that the image has define it."
+
+	fileDefinitions do: [ :each | each at: { aName asSymbol } ifPresent: [ :definition | ^ definition ] ].
+	self packages do: [ :each |
+			(self filesOf: each mayDefineClassNamed: aName) ifTrue: [
+				(self fileDefinitionsOf: each) at: { aName asSymbol } ifPresent: [ :definition | ^ definition ] ] ].
+	^ nil
+]
+
+{ #category : 'private - files' }
+MCPUnloadedCode >> fileDefinitionsOf: anIcePackage [
+	"A sparse checkout can have some of the files only: the package is then read as HEAD holds it."
+
+	^ fileDefinitions at: anIcePackage name asString ifAbsentPut: [
+			  steps definitionsOf: ((self isLeftOut: anIcePackage)
+					   ifTrue: [ steps snapshotOf: anIcePackage at: repository headCommit ]
+					   ifFalse: [ self snapshotInFilesOf: anIcePackage ]) ]
+]
+
+{ #category : 'private - files' }
+MCPUnloadedCode >> filesOf: anIcePackage mayDefineClassNamed: aName [
+	"A Tonel class is a file, and a FileTree one a directory."
+
+	| directory |
+	directory := self directoryOf: anIcePackage.
+	^ #( '.class.st' '.trait.st' '.class' '.trait' ) anySatisfy: [ :each |
+			  | file |
+			  file := directory / (aName , each).
+			  file exists or: [ self isPathLeftOut: (steps pathFromRoot: file in: repository) ] ]
+]
+
+{ #category : 'private - testing' }
+MCPUnloadedCode >> hasClassNamed: aName [
+
+	^ self class environment includesKey: aName asSymbol
+]
+
+{ #category : 'private - testing' }
+MCPUnloadedCode >> hasLoaded: aDefinition [
+	"Whether nothing kept the image from loading it. Another package can hold it, and the image can give it otherwise than the files do."
+
+	aDefinition isClassDefinition ifTrue: [
+		^ (self hasClassNamed: aDefinition className) and: [ (self lackedNamesRequiredBy: aDefinition) isEmpty ] ].
+	aDefinition isMethodDefinition ifFalse: [ ^ true ].
+	^ self class environment
+		  at: aDefinition className asSymbol
+		  ifPresent: [ :class |
+				  (aDefinition classIsMeta
+					   ifTrue: [ class classSide ]
+					   ifFalse: [ class instanceSide ]) includesSelector: aDefinition selector ]
+		  ifAbsent: [ false ]
+]
+
+{ #category : 'initialization' }
+MCPUnloadedCode >> initializeRepository: aRepository [
+
+	repository := aRepository.
+	steps := MCPTakeHeadCommand repository: aRepository.
+	fileDefinitions := Dictionary new.
+	missingNames := Dictionary new
+]
+
+{ #category : 'private - files' }
+MCPUnloadedCode >> isLeftOut: anIcePackage [
+
+	^ self isPathLeftOut: (steps pathFromRoot: (self directoryOf: anIcePackage) in: repository)
+]
+
+{ #category : 'private - files' }
+MCPUnloadedCode >> isPathLeftOut: aPath [
+	"Whether a sparse checkout left out the file, or some file of the directory."
+
+	^ self leftOutPaths includes: aPath
+]
+
+{ #category : 'private - requirements' }
+MCPUnloadedCode >> isRecordedClassNamed: aName [
+	"Whether a class the image lacks is known never to have been loaded."
+
+	^ (self class records at: repository ifAbsent: [ ^ false ]) anySatisfy: [ :records | records includesKey: { aName asSymbol } ]
+]
+
+{ #category : 'private - requirements' }
+MCPUnloadedCode >> lackedNamesRequiredBy: aDefinition [
+
+	^ (self requiredNamesOf: aDefinition) reject: [ :each | self hasClassNamed: each ]
+]
+
+{ #category : 'private - files' }
+MCPUnloadedCode >> leftOutPaths [
+	"With the directories that hold them."
+
+	^ leftOutPaths ifNil: [
+			  leftOutPaths := Set new.
+			  (steps leftOutPathsOf: repository) do: [ :each |
+					  | path |
+					  path := each.
+					  [ path isEmpty or: [ leftOutPaths includes: path ] ] whileFalse: [
+							  leftOutPaths add: path.
+							  path := (path includes: $/)
+								          ifTrue: [ path copyUpToLast: $/ ]
+								          ifFalse: [ '' ] ] ].
+			  leftOutPaths ]
+]
+
+{ #category : 'testing' }
+MCPUnloadedCode >> mayHoldSomeOf: anIcePackage [
+	"Whether the names of the package's files are enough to say that there is something to read them for."
+
+	| directory |
+	(self recordsOf: anIcePackage name asString) ifNotEmpty: [ ^ true ].
+	directory := self directoryOf: anIcePackage.
+	^ directory isDirectory and: [
+			  directory children anySatisfy: [ :each |
+					  | parts |
+					  parts := $. split: each basename.
+					  parts size > 1 and: [
+						  (#( 'class' 'trait' 'extension' ) includes: parts second) and: [ (self hasClassNamed: parts first) not ] ] ] ]
+]
+
+{ #category : 'accessing' }
+MCPUnloadedCode >> missingNamesFor: aDefinition [
+	"The classes and traits the image lacks, without which it cannot load the definition. None when it has the class, or when it removed what is missing."
+
+	(self hasClassNamed: aDefinition className) ifTrue: [ ^ #(  ) ].
+	^ (self lackedNamesRequiredBy: aDefinition) flatCollect: [ :each | self missingNamesForClassNamed: each ] as: Set
+]
+
+{ #category : 'private - requirements' }
+MCPUnloadedCode >> missingNamesForClassNamed: aName [
+	"The image lacks the class. When the files define it, what misses is what it needs in turn, and nothing when the image removed it. One that is recorded was never loaded, so it misses itself. Classes that need each other are read once."
+
+	^ missingNames at: aName asSymbol ifAbsent: [
+			  | names |
+			  missingNames at: aName asSymbol put: #(  ).
+			  names := (self fileDefinitionOfClassNamed: aName)
+				           ifNil: [ { aName asString } ]
+				           ifNotNil: [ :definition | self missingNamesFor: definition ].
+			  (names isEmpty and: [ self isRecordedClassNamed: aName ]) ifTrue: [ names := { aName asString } ].
+			  missingNames at: aName asSymbol put: names ]
+]
+
+{ #category : 'accessing' }
+MCPUnloadedCode >> namesMissingFor: definitions [
+	"The classes and traits the image still lacks to load the definitions, besides those they define."
+
+	| defined |
+	defined := definitions select: [ :each | each isClassDefinition ] thenCollect: [ :each | each className asString ].
+	^ (definitions flatCollect: [ :each | self missingNamesFor: each ] as: Set) reject: [ :each | defined includes: each asString ]
+]
+
+{ #category : 'private - files' }
+MCPUnloadedCode >> packages [
+
+	^ packages ifNil: [ packages := steps loadedPackagesAtHeadOf: repository ]
+]
+
+{ #category : 'private - testing' }
+MCPUnloadedCode >> record: aKey among: records countsIn: inFiles and: inImage [
+	"The methods of a class recorded with it count only while it does: once the image has a class of that name, they are not what it lacks."
+
+	| classKey record |
+	record := records at: aKey ifAbsent: [ ^ false ].
+	((inFiles at: aKey ifAbsent: [ nil ]) = record first and: [ (inImage at: aKey ifAbsent: [ nil ]) = record last ]) ifFalse: [
+		^ false ].
+	classKey := { aKey first }.
+	^ aKey = classKey or: [
+			  (records includesKey: classKey) not or: [
+					  self
+						  record: classKey
+						  among: records
+						  countsIn: inFiles
+						  and: inImage ] ]
+]
+
+{ #category : 'private - records' }
+MCPUnloadedCode >> record: aDictionary of: aPackageName [
+
+	(self class records at: repository ifAbsentPut: [ Dictionary new ]) at: aPackageName put: aDictionary
+]
+
+{ #category : 'recording' }
+MCPUnloadedCode >> recordLoadOf: versions [
+	"The versions were just loaded: record what they define and the image does not have. A class it has stays as it was when the superclass or a trait of the new definition is missing."
+
+	versions do: [ :version |
+			| inFiles inImage records |
+			inFiles := steps definitionsOf: version snapshot.
+			inImage := steps definitionsOf: (steps snapshotOf: version package namedAs: version snapshot).
+			records := Dictionary new.
+			inFiles keysAndValuesDo: [ :key :definition |
+					| held |
+					held := inImage at: key ifAbsent: [ nil ].
+					(held = definition or: [ self hasLoaded: definition ]) ifFalse: [
+							records at: key put: {
+									definition.
+									held } ] ].
+			self record: records of: version package name asString ]
+]
+
+{ #category : 'private - records' }
+MCPUnloadedCode >> recordsOf: aPackageName [
+
+	^ (self class records at: repository ifAbsent: [ ^ Dictionary new ]) at: aPackageName ifAbsent: [ Dictionary new ]
+]
+
+{ #category : 'private - requirements' }
+MCPUnloadedCode >> requiredNamesOf: aDefinition [
+	"A class also needs its traits, which Monticello leaves out."
+
+	aDefinition isClassDefinition ifFalse: [ ^ aDefinition requirements ].
+	^ aDefinition requirements , (self traitNamesIn: aDefinition traitCompositionString)
+	  , (self traitNamesIn: aDefinition classTraitCompositionString)
+]
+
+{ #category : 'private - files' }
+MCPUnloadedCode >> snapshotInFilesOf: anIcePackage [
+
+	| directory writerClass |
+	directory := steps sourceDirectoryAtHeadOf: repository.
+	writerClass := steps sourceWriterClassFor: repository.
+	^ [
+		  steps withoutLeavingFiletreeMarkerIn: directory do: [
+				  (steps
+					   versionIn: (steps sourceRepositoryFor: repository writer: writerClass at: directory)
+					   for: anIcePackage
+					   writer: writerClass) ifNil: [ MCSnapshot empty ] ifNotNil: [ :version | version snapshot ] ] ]
+		  on: Error
+		  do: [ MCSnapshot empty ]
+]
+
+{ #category : 'private - requirements' }
+MCPUnloadedCode >> traitNamesIn: aCompositionString [
+	"The names that begin with an uppercase letter: the others are selectors."
+
+	aCompositionString ifNil: [ ^ #(  ) ].
+	^ (aCompositionString splitOn: [ :each | (each isAlphaNumeric or: [ each = $_ ]) not ]) select: [ :each |
+		  each isNotEmpty and: [ each first isUppercase ] ]
+]

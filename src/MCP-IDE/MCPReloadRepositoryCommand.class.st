@@ -74,7 +74,7 @@ MCPReloadRepositoryCommand >> leftOutPackageNames [
 
 { #category : 'private - loading' }
 MCPReloadRepositoryCommand >> loadFrom: sourceRepository writer: aWriterClass [
-	"The packages with no files on disk that git did not leave out are refused before anything is loaded."
+	"The packages with no files on disk that git did not leave out are refused before anything is loaded. What the image cannot load of the others is recorded, so that an export keeps it in the files."
 
 	| all missing versions |
 	all := self loadedPackagesAtHeadOf: repository.
@@ -83,7 +83,9 @@ MCPReloadRepositoryCommand >> loadFrom: sourceRepository writer: aWriterClass [
 	versions := packages collect: [ :each | each -> (self versionIn: sourceRepository for: each writer: aWriterClass) ].
 	missing := versions select: [ :each | each value isNil ] thenCollect: [ :each | each key name ].
 	missing ifNotEmpty: [ self signalMissingSourceForPackageNames: missing in: repository writer: aWriterClass ].
-	removedDefinitions := self loadVersionsReplacingImageChanges: (versions collect: [ :each | each value ]).
+	versions := versions collect: [ :each | each value ].
+	removedDefinitions := self loadVersionsReplacingImageChanges: versions.
+	(MCPUnloadedCode in: repository) recordLoadOf: versions.
 	self takeHead
 ]
 
