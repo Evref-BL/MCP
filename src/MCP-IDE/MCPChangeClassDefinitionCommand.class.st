@@ -46,13 +46,13 @@ MCPChangeClassDefinitionCommand >> applyToModel: aRBNamespace [
 
 { #category : 'private' }
 MCPChangeClassDefinitionCommand >> builderFor: aClass under: aSuperclass [
-	"Pharo's class builder, given the class as it is and then each part the change replaces."
+	"Pharo's class builder, given the class as it is and then each part the change replaces. The slots are read from the class, as the builder read them: how a builder answers them differs between Pharo versions."
 
 	| builder |
 	builder := self builderForReparenting: aClass toSuperclass: aSuperclass.
 	builder
-		slots: (self slotsFrom: builder slots patchedBy: self slotDelta);
-		classSlots: (self slotsFrom: builder layoutDefinition classSlots patchedBy: self classSlotDelta).
+		slots: (self slotsFrom: aClass localSlots patchedBy: self slotDelta);
+		classSlots: (self slotsFrom: aClass classSide localSlots patchedBy: self classSlotDelta).
 	layoutName ifNotNil: [ builder layoutClass: (self resolvedLayoutClassNamed: layoutName) ].
 	traitNames ifNotNil: [
 			| composition |
