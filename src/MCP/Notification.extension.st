@@ -20,7 +20,7 @@ Notification >> mcpResumeHandlingErrorsWith: aBlock [
 
 	A warning is where that value is an error rather than a value. Warning>>defaultAction treats the absence of a handler as one and raises, and a deprecation reaches the same line in an image set to raise them, so code that only warned would fail. The default action still runs, for the log a deprecation writes, and what it raises instead of answering is dropped.
 
-	An error that the default action signals itself, as Metacello's does for two versions of a project, goes to the handlers of the code that signalled me first, as it would have without a tool call. It is handed to them as it is, with nothing unwound, so that its stack still says where it was signalled. They run within whatever the tool set up around me, so aBlock takes the block that runs them, and can put that aside meanwhile."
+	An error that the default action signals itself, as Metacello's does for two versions of a project, goes to the handlers of the code that signalled me first, as it would have without a tool call. So does any other exception that is no notification, such as a halt or the failure of an assertion, which is no Error. It is handed to them as it is, with nothing unwound, so that its stack still says where it was signalled. They run within whatever the tool set up around me, so aBlock takes the block that runs them, and can put that aside meanwhile."
 
 	^ self resume: ([
 			   [
@@ -29,7 +29,7 @@ Notification >> mcpResumeHandlingErrorsWith: aBlock [
 					   do: [ :nested | nested mcpResume ] ]
 				   on: UnhandledError
 				   do: [ :unhandled | unhandled return: nil ] ]
-			   on: Error
+			   on: Exception - Notification
 			   do: [ :error | aBlock value: [ signalContext nextHandlerContext handleSignal: error ] ])
 ]
 

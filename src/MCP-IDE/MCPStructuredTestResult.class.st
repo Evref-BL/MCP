@@ -359,15 +359,29 @@ MCPStructuredTestResult >> record: anException forTestCase: aTestCase [
 ]
 
 { #category : 'running' }
+MCPStructuredTestResult >> recordUnhandled: anException forTestCase: aTestCase [
+	"SUnit's results leave a halt, and any other exception that is neither an error nor a notification, to whoever runs the test. SUnit's report, which its command line writes, counts a halt as an error of the test, and so does this. The default action does not run: it opens a debugger for a halt, and quits the image for an Exit."
+
+	| issue |
+	issue := self issueFrom: anException forTestCase: aTestCase.
+	self addError: aTestCase.
+	self addIssue: issue
+]
+
+{ #category : 'running' }
 MCPStructuredTestResult >> runCase: aTestCase [
+	"What SUnit sorts goes to the inner handler. The outer one takes the rest, so that one test cannot end the run of the others."
 
 	[
-		aTestCase announce: TestCaseStarted withResult: self.
-		aTestCase runCaseManaged.
-		aTestCase announce: TestCaseEnded withResult: self.
-		self addPass: aTestCase ]
-		on: self class failure , self class skip , self class warning , self class error
-		do: [ :ex | self record: ex forTestCase: aTestCase ]
+		[
+			aTestCase announce: TestCaseStarted withResult: self.
+			aTestCase runCaseManaged.
+			aTestCase announce: TestCaseEnded withResult: self.
+			self addPass: aTestCase ]
+			on: self class failure , self class skip , self class warning , self class error
+			do: [ :ex | self record: ex forTestCase: aTestCase ] ]
+		on: Exception - Notification
+		do: [ :ex | self recordUnhandled: ex forTestCase: aTestCase ]
 ]
 
 { #category : 'private' }

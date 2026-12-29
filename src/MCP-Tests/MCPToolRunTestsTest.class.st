@@ -212,6 +212,18 @@ MCPToolRunTestsTest >> testAGroupOfSomeTestsNamesThem [
 		#( 'error MCPToolRunTestsSomeFailTarget>>#testA, MCPToolRunTestsSomeFailTarget>>#testB (Error): fixture broken, in MCPToolRunTestsRaiser>>fail' )
 ]
 
+{ #category : 'tests - outcomes' }
+MCPToolRunTestsTest >> testAHaltIsAnErrorOfItsTestAlone [
+	"SUnit's results leave a halt to a debugger, and its test report, which the command line writes, counts it as an error. Left unhandled, it used to end the whole run without naming the test."
+
+	| result |
+	result := self runTests:
+		          { (#methods -> #( 'MCPToolRunTestsHaltingTarget>>#testAHaltIsAnError'
+		              'MCPToolRunTestsHaltingTarget>>#testPasses' )) }.
+	self assert: (self summaryFrom: result) equals: 'Ran 2 tests (1 passed). 1 error.'.
+	self assert: (self issueLinesFrom: result) equals: #( 'error MCPToolRunTestsHaltingTarget>>#testAHaltIsAnError (Halt)' )
+]
+
 { #category : 'tests - refusals' }
 MCPToolRunTestsTest >> testAHelperOfATraitIsRefusedNamingNoMethod [
 	"A helper is no test in the classes that use its trait either, so naming it in one of them would be refused too: their tests are named instead."
@@ -1509,6 +1521,23 @@ MCPToolRunTestsTest >> testWhatAPackageLeavesIsListedByClass [
 		assert: (notRun value: (testCases copyWithout: broken first) value: 2)
 		equals:
 		#( 'MCPToolRunTestsSomeFailTarget>>#testB' 'MCPToolRunTestsSomeFailTarget>>#testC' 'MCPToolRunTestsBrokenFixtureTarget>>#testTwo' )
+]
+
+{ #category : 'tests - outcomes' }
+MCPToolRunTestsTest >> testWhatSUnitLeavesUnhandledCountsForItsTestAlone [
+	"What the default action of a notification raises counts as if the test had raised it, a failure and a skip among them."
+
+	| result |
+	result := self runTests: { (#classes -> #( 'MCPToolRunTestsHaltingTarget' )) }.
+	self assert: (self summaryFrom: result) equals: 'Ran 8 tests (3 passed). 1 failure, 4 errors. 1 skipped.'.
+	self
+		assertCollection: ((self issueLinesFrom: result) collect: [ :each | each copyUpTo: $, ])
+		hasSameElements: #( 'failed MCPToolRunTestsHaltingTarget>>#testAFailureOfADefaultActionIsAFailure: fixture failed'
+			   'error MCPToolRunTestsHaltingTarget>>#testAHaltIsAnError (Halt)'
+			   'error MCPToolRunTestsHaltingTarget>>#testAHaltOfADefaultActionIsAnError (Halt): fixture halted'
+			   'error MCPToolRunTestsHaltingTarget>>#testAnErrorOfADefaultActionIsAnError (Error): fixture broken'
+			   'error MCPToolRunTestsHaltingTarget>>#testAnExceptionIsAnError (Exception): fixture raised'
+			   'skipped MCPToolRunTestsHaltingTarget>>#testASkipOfADefaultActionIsASkip: fixture skipped' )
 ]
 
 { #category : 'private - fixtures' }
