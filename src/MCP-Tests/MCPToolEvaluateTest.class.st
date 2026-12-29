@@ -364,6 +364,41 @@ MCPToolEvaluateTest >> testEvaluateCodesAnAssignmentToAnArgumentAsMethodCompileD
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateCutsTheMessageOfAnErrorOnALargeCollection [
+	"The message of a wrong index prints the whole collection. The answer still names the error and the index, and says that it leaves characters out."
+
+	| error result text |
+	result := self
+		          callToolNamed: 'evaluate'
+		          withArguments:
+		          { (#code -> '((1 to: 2416) collect: [ :each | ''a string of the collection '' , each printString ]) at: 5000') }
+			          asDictionary.
+	error := self errorFrom: result.
+	self assert: (error at: #errorClass) equals: 'SubscriptOutOfBounds'.
+	self assert: ((error at: #message) includesSubstring: '5000').
+	self assert: ((error at: #message) includesSubstring: ' characters left out] ').
+	text := self textFrom: result.
+	self assert: (text includesSubstring: 'SubscriptOutOfBounds').
+	self assert: (text includesSubstring: '5000').
+	self assert: text size < 10000
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateCutsTheTextOfAWarningItResumes [
+	"A warning can print a large collection, as an error can."
+
+	| result text |
+	result := self
+		          callToolNamed: 'evaluate'
+		          withArguments: { (#code -> 'Warning signal: ''Beware of '' , (1 to: 5000) asArray printString. 7') } asDictionary.
+	self assert: ((self dataFrom: result) at: #resultPrintString) equals: '7'.
+	text := self textFrom: result.
+	self assert: (text includesSubstring: 'Beware of ').
+	self assert: (text includesSubstring: ' characters left out] ').
+	self assert: text size < 10000
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateDeclaresAnUndeclaredNameAsAPlaygroundDoes [
 
 	| result |

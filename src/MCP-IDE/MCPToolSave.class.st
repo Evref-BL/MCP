@@ -70,7 +70,7 @@ MCPToolSave >> saveImage [
 	self snapshot ifNotNil: [ :failure |
 			MCPCommandError
 				signalErrorCode: #ImageNotSaved
-				message: ('The image did not save: {1}. It still runs, with its changes unsaved.' format: { failure messageText })
+				message: ('The image did not save: {1}. It still runs, with its changes unsaved.' format: { failure mcpMessageText })
 				details: Dictionary new ]
 ]
 

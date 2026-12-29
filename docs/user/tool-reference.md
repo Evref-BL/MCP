@@ -97,6 +97,11 @@ gets past it, and with structured content the error also carries
 with `force: true` only when the impacts are acceptable; forced warnings come
 back in the normal `warnings`.
 
+The text of an error or a warning can print a whole collection, as a wrong
+index does. A long one keeps its beginning and its end, and says between them
+how many characters it leaves out: `[cut: ... characters left out]`. The code
+that needs the whole text handles the error itself and reads it there.
+
 A method can compile and still answer critiques. They are review evidence about
 code that now exists, not a transport failure. Their line numbers count the
 method as stored, which `method_get` shows, and a critique names its rule class

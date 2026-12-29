@@ -334,18 +334,13 @@ MCPToolMutation >> mutationFailureCauseFor: anError [
 { #category : 'private - errors' }
 MCPToolMutation >> normalizedCauseMessageForMutationError: anError [
 
-	| cause descriptionText message |
+	| cause |
 	cause := self mutationFailureCauseFor: anError.
 	(self undeclaredVariableNameFor: cause) ifNotNil: [ :name | ^ 'Undeclared variable: ' , name ].
 	(self readOnlyAssignmentCauseMessageFor: cause) ifNotNil: [ :readOnlyMessage | ^ readOnlyMessage ].
-	message := cause messageText.
-	message ifNil: [ message := '' ].
-	message := message asString.
-	message isEmpty ifFalse: [ ^ message ].
-	descriptionText := cause description.
-	descriptionText ifNotNil: [
-			descriptionText := descriptionText asString.
-			descriptionText isEmpty ifFalse: [ ^ descriptionText ] ].
+	{
+		[ cause messageText ].
+		[ cause description ] } do: [ :each | (cause mcpTextFrom: each) ifNotEmpty: [ :text | ^ text ] ].
 	^ cause class name asString
 ]
 
