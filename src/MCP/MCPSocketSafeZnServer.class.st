@@ -35,7 +35,9 @@ MCPSocketSafeZnServer >> executeOneRequestResponseOn: stream [
 
 	| actions shouldStop |
 	actions := OrderedCollection new.
-	shouldStop := MCPPostResponseActions value: actions during: [ super executeOneRequestResponseOn: stream ].
+	shouldStop := MCPCurrentConnection
+		              value: stream
+		              during: [ MCPPostResponseActions value: actions during: [ super executeOneRequestResponseOn: stream ] ].
 	self runPostResponseActions: actions.
 	^ shouldStop
 ]

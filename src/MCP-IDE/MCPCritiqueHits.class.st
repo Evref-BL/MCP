@@ -1,15 +1,14 @@
 "
 The hits one critique_run found, in the order its pages list them.
 
-A run over a scope small enough to count goes to its end, so I say how many hits each rule has. critique_run then keeps me, and a later page is read from me instead of running every rule again. A run over more than that, such as the whole image, stops at a maximum, and I know no count.
+I say how many hits each rule has, once the run is complete.
 
-I answer later pages only while the image is the one the rules read: any change to code outdates me, one made while the rules run included, and so does turning a rule on or off.
+critique_run keeps me with the run, and a later page is read from me instead of running every rule again. I answer only while the image is the one the rules read: any change to code outdates me, one made while the rules run included, and so does turning a rule on or off.
 
 ```
-hits := MCPCritiqueHits new stopAt: 21.
+hits := MCPCritiqueHits new.
 hits keepFor: criteria.
-hits add: entry.
-hits isFull. ""false, so the run goes on""
+hits addAll: { entry }.
 hits answers: criteria. ""true until code changes""
 ```
 "
@@ -18,7 +17,6 @@ Class {
 	#superclass : 'Object',
 	#instVars : [
 		'entries',
-		'maximum',
 		'criteria',
 		'enabledRules',
 		'isOutdated'
@@ -29,9 +27,9 @@ Class {
 }
 
 { #category : 'adding' }
-MCPCritiqueHits >> add: anEntry [
+MCPCritiqueHits >> addAll: someEntries [
 
-	entries add: anEntry
+	entries addAll: someEntries
 ]
 
 { #category : 'keeping' }
@@ -48,6 +46,12 @@ MCPCritiqueHits >> countsByRule [
 	^ (entries collect: [ :each | each at: #ruleClass ] as: Bag) valuesAndCounts
 ]
 
+{ #category : 'accessing' }
+MCPCritiqueHits >> criteria [
+
+	^ criteria
+]
+
 { #category : 'private' }
 MCPCritiqueHits >> currentlyEnabledRules [
 
@@ -60,13 +64,6 @@ MCPCritiqueHits >> entries [
 	^ entries asArray
 ]
 
-{ #category : 'testing' }
-MCPCritiqueHits >> holdsEveryHit [
-	"Whether the run went to its end, so that the hits can be counted."
-
-	^ self isFull not
-]
-
 { #category : 'initialization' }
 MCPCritiqueHits >> initialize [
 
@@ -76,9 +73,9 @@ MCPCritiqueHits >> initialize [
 ]
 
 { #category : 'testing' }
-MCPCritiqueHits >> isFull [
+MCPCritiqueHits >> isOutdated [
 
-	^ maximum isNotNil and: [ entries size >= maximum ]
+	^ isOutdated
 ]
 
 { #category : 'keeping' }
@@ -97,9 +94,8 @@ MCPCritiqueHits >> outdate [
 	SystemAnnouncer uniqueInstance unsubscribe: self
 ]
 
-{ #category : 'configuring' }
-MCPCritiqueHits >> stopAt: aNumber [
-	"The run ends once it has found this many, whatever is left to run."
+{ #category : 'accessing' }
+MCPCritiqueHits >> size [
 
-	maximum := aNumber
+	^ entries size
 ]

@@ -30,6 +30,13 @@ MCPCritiqueScope >> behaviors [
 	^ behaviors ifNil: [ behaviors := self sort: scopeQuery behaviors by: [ :each | each name ] ]
 ]
 
+{ #category : 'releasing' }
+MCPCritiqueScope >> forgetTrees [
+	"The next rule parses the methods again."
+
+	trees := IdentityDictionary new
+]
+
 { #category : 'accessing' }
 MCPCritiqueScope >> giveBackNodesOf: aTree [
 	"Pharo builds the node a rewrite rule proposes from nodes of the method: what a list pattern such as `@arguments matched is not copied. Each then has the new node for parent, and a later rule that asks it for its method gets nil. Renraku gives each such rule a copy of the tree; here every node takes back the parent it had, which costs nothing where a rule proposes nothing."
