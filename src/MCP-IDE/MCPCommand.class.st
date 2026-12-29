@@ -26,14 +26,12 @@ MCPCommand class >> isAbstract [
 
 { #category : 'stopping' }
 MCPCommand class >> stop: aProcess endingWith: aBlock [
-	"Terminate aProcess, then evaluate aBlock, in a helper at the priority stoppingPriorityFor: gives, since a process unwinds at the priority of the one terminating it. A process in a call to a library cannot be stopped without harm to the image, so it is left there until the call returns, however long that takes: another process, above the code, then looks at it again and again, so that the code goes no further than it must. A computing process is taken off the run queue first, or a helper at its priority would wait behind it for a turn it may never get; one waiting is left waiting, since terminating it from there is what releases a critical section."
+	"Terminate aProcess, then evaluate aBlock, in a helper at the priority stoppingPriorityFor: gives, since a process unwinds at the priority of the one terminating it. A process in a call to a library cannot be stopped without harm to the image, so it is left there until the call returns, however long that takes: another process, above the code, waits for that, so that the code goes no further than it must."
 
-	(MCPTimeLimit isInLibraryCall: aProcess) ifTrue: [
-			^ [
-				  [ MCPTimeLimit isInLibraryCall: aProcess ] whileTrue: [ (Delay forMilliseconds: 10) wait ].
-				  self stop: aProcess endingWith: aBlock ] forkAt: Processor timingPriority - 1 named: aProcess name , ' stop' ].
-	aProcess suspendingList == (Processor waitingProcessesAt: aProcess priority) ifTrue: [ aProcess suspend ].
-	[ [ aProcess terminate ] ensure: aBlock ] forkAt: (self stoppingPriorityFor: aProcess) named: aProcess name , ' stop'
+	(MCPTimeLimit isInLibraryCall: aProcess) ifFalse: [ ^ self terminate: aProcess endingWith: aBlock ].
+	[
+		MCPStoppingCallRunner waitUntilOutOfCalls: aProcess.
+		self terminate: aProcess endingWith: aBlock ] forkAt: Processor timingPriority - 1 named: aProcess name , ' stop'
 ]
 
 { #category : 'stopping' }
@@ -43,6 +41,14 @@ MCPCommand class >> stoppingPriorityFor: aProcess [
 	^ (self waitsForACommand: aProcess)
 		  ifTrue: [ MCPToolCaller stoppingPriorityAbove: aProcess priority ]
 		  ifFalse: [ aProcess priority ]
+]
+
+{ #category : 'private' }
+MCPCommand class >> terminate: aProcess endingWith: aBlock [
+	"A computing process is taken off the run queue first, or a helper at its priority would wait behind it for a turn it may never get; one waiting is left waiting, since terminating it from there is what releases a critical section."
+
+	aProcess suspendingList == (Processor waitingProcessesAt: aProcess priority) ifTrue: [ aProcess suspend ].
+	[ [ aProcess terminate ] ensure: aBlock ] forkAt: (self stoppingPriorityFor: aProcess) named: aProcess name , ' stop'
 ]
 
 { #category : 'accessing' }

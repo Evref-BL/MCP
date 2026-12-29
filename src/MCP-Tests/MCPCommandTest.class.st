@@ -34,6 +34,37 @@ MCPCommandTest >> testACallThatLeavesItsProcessWaitsForItNoLonger [
 ]
 
 { #category : 'tests' }
+MCPCommandTest >> testAStopLeavesTheLibraryCallsOfOtherProcessesAlone [
+	"While a stop waits for a library call to return, Pharo's one runner of such calls looks out for the process to stop. It runs the calls of the others, and is as it was once the stop is over."
+
+	| entered runner stopped target |
+	self timeLimit: 30 seconds.
+	target := self classNamed: 'MCPToolRunTestsHeldTarget'.
+	runner := TFSameThreadRunner uniqueInstance.
+	entered := Semaphore new.
+	stopped := Semaphore new.
+	target shutGateDuring: [
+			| code hasCalledBack |
+			code := [
+				        [
+					        target new sortCallingBack: [
+							        entered signal.
+							        target waitAtGate ].
+					        60 seconds wait ] ensure: [ target noteEnd ] ] forkAt: Processor userSchedulingPriority named: 'mcp-command-probe'.
+			entered wait.
+			MCPCommand stop: code endingWith: [ stopped signal ].
+			(Delay forMilliseconds: 50) wait.
+			self assert: runner class equals: MCPStoppingCallRunner.
+			hasCalledBack := false.
+			target new sortCallingBack: [ hasCalledBack := true ].
+			self assert: hasCalledBack.
+			self deny: code isTerminated.
+			self assert: target openGate description: 'The code was not stopped once its call returned.' ].
+	self deny: (stopped waitTimeoutSeconds: 10).
+	self assert: runner class equals: TFSameThreadRunner
+]
+
+{ #category : 'tests' }
 MCPCommandTest >> testAStopRunsAboveOnlyAProcessWaitingForACommand [
 	"Code waiting for a command's process, which may run code at its priority, is stopped from just above it; code that waits for none, a command's own process included, from its own priority, where its ensure blocks belong."
 

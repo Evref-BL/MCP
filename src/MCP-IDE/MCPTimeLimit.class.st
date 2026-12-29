@@ -39,12 +39,12 @@ MCPTimeLimit class >> isHeld: aProcess [
 
 { #category : 'testing' }
 MCPTimeLimit class >> isInLibraryCall: aProcess [
-	"Whether aProcess is in a call to a library: one the VM's own thread runs, seen only while a callback of the library runs, or one that a worker thread runs. A process can be stopped neither in the first, since the call then returns to a stack that is gone and the VM crashes, nor in the second, since unwinding frees what that thread still uses. Unlike isHeld:, this is false for a process that suspended itself, which can be stopped."
+	"Whether aProcess is in a call to a library: one the VM's own thread runs, seen only while a callback of the library runs, or one that a worker thread runs. A process can be stopped neither in the first, since the call then returns to a stack that is gone and the VM crashes, nor in the second, since unwinding frees what that thread still uses. The VM suspends a process in the first, so one that waits for its turn has not entered the library yet, or is back from it. Unlike isHeld:, this is false for a process that suspended itself, which can be stopped."
 
 	^ aProcess suspendedContext ifNil: [ false ] ifNotNil: [ :context |
 			  (context stackOfSize: 2) anySatisfy: [ :each |
-				  each method == (TFSameThreadRunner >> #invokeFunction:withArguments:) or: [
-					  each method == (TFExternalAsyncCall >> #doExecuteOn:) ] ] ]
+					  (each method == (TFSameThreadRunner >> #invokeFunction:withArguments:) and: [ aProcess suspendingList isNil ]) or: [
+						  each method == (TFExternalAsyncCall >> #doExecuteOn:) ] ] ]
 ]
 
 { #category : 'instance creation' }

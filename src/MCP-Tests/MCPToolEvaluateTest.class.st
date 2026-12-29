@@ -9,8 +9,8 @@ Class {
 }
 
 { #category : 'private' }
-MCPToolEvaluateTest >> assertHeldAnswerFor: aSelector in: frameStart [
-	"The answer to an evaluation still in a call to a library, whose callback waits at the gate, when its limit and the time the call has to return are over. The name of the frame it waits in begins with frameStart. The gate opened, that evaluation must end."
+MCPToolEvaluateTest >> assertHeldAnswerFor: aSelector in: frameName [
+	"The answer to an evaluation still in a call to a library, whose callback waits at the gate, when its limit and the time the call has to return are over. The name of the frame it waits in includes frameName. The gate opened, that evaluation must end."
 
 	| actions lines result target |
 	target := self classNamed: 'MCPToolRunTestsHeldTarget'.
@@ -29,7 +29,22 @@ MCPToolEvaluateTest >> assertHeldAnswerFor: aSelector in: frameStart [
 				 format: { self stopLimitSeconds printString }).
 			'What it changes until then stays changed.'.
 			'Running in:' }.
-	self assert: ((lines at: 4) beginsWith: frameStart) description: 'The evaluation waits in ' , (lines at: 4)
+	self assert: ((lines at: 4) includesSubstring: frameName) description: 'The evaluation waits in ' , (lines at: 4)
+]
+
+{ #category : 'private' }
+MCPToolEvaluateTest >> assertStoppedBetweenCallsOf: aSelector [
+	"Code that makes one short call to a library after another is stopped at its limit, as any other is, although it is in a call nearly all the time: the callback waits for the tick at which a stop would look at it. Left running, the code ends by itself later."
+
+	| text |
+	self timeLimit: 60 seconds.
+	MCPEvaluateTestProbe reset.
+	text := self stoppedTextOf: (self evaluateBriefly: ('| end |
+	end := DateAndTime now + 20 seconds.
+	[ [ DateAndTime now < end ] whileTrue: [ MCPToolRunTestsHeldTarget new {1} [ 1 milliSecond wait ] ] ] ensure: [ MCPEvaluateTestProbe noteEnsureRan ]'
+				          format: { aSelector })).
+	self deny: (text includesSubstring: 'still running').
+	self assert: MCPEvaluateTestProbe ensureRan
 ]
 
 { #category : 'private' }
@@ -307,7 +322,7 @@ MCPToolEvaluateTest >> testEvaluateAnswersWhileAForkHoldsItsPriority [
 
 { #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateAnswersWhileALibraryCallHoldsTheCode [
-	"The VM holds the process of the code while a callback of the library it called runs, and crashes when that process was terminated there. Such a crash comes after several of these stops, so there are five. The call answers without stopping the code. The frame that calls the library is of TFSameThreadCall up to Pharo 10, and of TFSameThreadRunner after."
+	"The VM holds the process of the code while a callback of the library it called runs, and crashes when that process was terminated there. Such a crash comes after several of these stops, so there are five. The call answers without stopping the code. The frame that calls the library is of TFSameThreadCall up to Pharo 10, and of the runner after, whose class is another while a stop waits."
 
 	self timeLimit: 60 seconds.
 	5 timesRepeat: [ self assertHeldAnswerFor: 'sortCallingBack:' in: 'TFSameThread' ]
@@ -1491,6 +1506,18 @@ MCPToolEvaluateTest >> testEvaluateStopsAnEndlessRecursionWithinASecondOrTwo [
 		assert: (self textFrom: result) lines first
 		equals: 'Evaluation stopped: its stack passed 1000000 frames, which an endless recursion does.'.
 	self assert: milliseconds < 10000
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateStopsCodeBetweenItsLibraryCalls [
+
+	3 timesRepeat: [ self assertStoppedBetweenCallsOf: 'sortCallingBack:' ]
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateStopsCodeBetweenItsLibraryCallsOfAWorker [
+
+	3 timesRepeat: [ self assertStoppedBetweenCallsOf: 'sortCallingBackFromAWorker:' ]
 ]
 
 { #category : 'tests' }
