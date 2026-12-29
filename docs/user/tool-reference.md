@@ -212,7 +212,8 @@ A test that is in a call to a library when the time runs out cannot be stopped
 there without harm to the image. `test_run` stops it when that call returns.
 When the call does not return within a few seconds, the answer comes without
 it: it names the test, says that it could not be stopped, and gives the results
-so far. That test is stopped once the call returns. While a library runs
+so far. That test is stopped once the call returns. The same holds for what a
+stopped test still runs, such as its `tearDown`. While a library runs
 without calling back into Pharo, the whole image waits, and no tool answers
 until it is done.
 

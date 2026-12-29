@@ -1,5 +1,6 @@
 "
-Fixture test case used by test_run tests: tests that wait at a gate where no exception can be signalled in their process, in a call to a library whose callback waits, run by the VM's own thread or by a worker's, or suspended. A test of them opens the gate, and then waits for them to end. Others outlast a time limit where it takes care to stop them: right after such a call or under the lock of the symbol table, or in the default action of a notification.
+Fixture test case used by test_run tests: tests that wait at a gate where no exception can be signalled in their process, in a call to a library whose callback waits, run by the VM's own thread or by a worker's, or suspended. Some get there only once the timeout stopped them, in an ensure: block or in the tearDown. A test of them opens the gate, and then waits for them to end. Others outlast a time limit where it takes care to stop them: right after such a call or under the lock of the symbol table, in the default action of a notification, or once they handled the timeout themselves.
+
 "
 Class {
 	#name : 'MCPToolRunTestsHeldTarget',
@@ -90,11 +91,35 @@ MCPToolRunTestsHeldTarget >> sortCallingBack: aBlock [
 				with: callback ]
 ]
 
+{ #category : 'private' }
+MCPToolRunTestsHeldTarget >> sortCallingBackFromAWorker: aBlock [
+
+	self callingBack: aBlock from: MCPTestWorkerLibC sort: [ :values :callback |
+			self
+				sortByWorker: values
+				count: 2
+				size: 8
+				with: callback ]
+]
+
+{ #category : 'private' }
+MCPToolRunTestsHeldTarget >> suspendAtGate [
+	"Suspend the process of the test until the gate opens."
+
+	| process |
+	process := Processor activeProcess.
+	[
+		self class waitAtGate.
+		process resume ] fork.
+	process suspend
+]
+
 { #category : 'running' }
 MCPToolRunTestsHeldTarget >> tearDown [
 
-	self class noteEnd.
-	super tearDown
+	[ self selector = #testIsSuspendedInItsTearDown ifTrue: [ self suspendAtGate ] ] ensure: [
+			self class noteEnd.
+			super tearDown ]
 ]
 
 { #category : 'tests' }
@@ -106,12 +131,13 @@ MCPToolRunTestsHeldTarget >> testIsHeldByACallback [
 { #category : 'tests' }
 MCPToolRunTestsHeldTarget >> testIsHeldByAWorker [
 
-	self callingBack: [ self class waitAtGate ] from: MCPTestWorkerLibC sort: [ :values :callback |
-			self
-				sortByWorker: values
-				count: 2
-				size: 8
-				with: callback ]
+	self sortCallingBackFromAWorker: [ self class waitAtGate ]
+]
+
+{ #category : 'tests' }
+MCPToolRunTestsHeldTarget >> testIsHeldByAWorkerOnceStopped [
+
+	[ 10 seconds wait ] ensure: [ self sortCallingBackFromAWorker: [ self class waitAtGate ] ]
 ]
 
 { #category : 'tests' }
@@ -119,6 +145,13 @@ MCPToolRunTestsHeldTarget >> testIsHeldForAWhile [
 
 	self sortCallingBack: [ 200 milliSeconds wait ].
 	10 seconds wait
+]
+
+{ #category : 'tests' }
+MCPToolRunTestsHeldTarget >> testIsHeldOnceStopped [
+	"What runs as the test is stopped calls the library."
+
+	[ 10 seconds wait ] ensure: [ self sortCallingBack: [ self class waitAtGate ] ]
 ]
 
 { #category : 'tests' }
@@ -131,12 +164,14 @@ MCPToolRunTestsHeldTarget >> testIsLockedForAWhile [
 { #category : 'tests' }
 MCPToolRunTestsHeldTarget >> testIsSuspended [
 
-	| process |
-	process := Processor activeProcess.
-	[
-		self class waitAtGate.
-		process resume ] fork.
-	process suspend
+	self suspendAtGate
+]
+
+{ #category : 'tests' }
+MCPToolRunTestsHeldTarget >> testIsSuspendedInItsTearDown [
+	"The tearDown looks for this test."
+
+	10 seconds wait
 ]
 
 { #category : 'tests' }
@@ -149,4 +184,14 @@ MCPToolRunTestsHeldTarget >> testNotifiesForLong [
 MCPToolRunTestsHeldTarget >> testPasses [
 
 	self assert: true
+]
+
+{ #category : 'tests' }
+MCPToolRunTestsHeldTarget >> testRunsOnOnceStopped [
+	"The test handles the timeout itself."
+
+	[ 10 seconds wait ]
+		on: Exception
+		do: [ :timeout | timeout return ].
+	10 seconds wait
 ]

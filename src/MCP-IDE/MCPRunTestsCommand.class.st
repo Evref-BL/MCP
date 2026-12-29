@@ -114,7 +114,7 @@ MCPRunTestsCommand >> initializeSelections: someSelections timeoutMilliseconds: 
 
 { #category : 'private - timeout' }
 MCPRunTestsCommand >> interruptedTearDownTimeLimit [
-	"How long the test a timeout interrupts has for its tearDown, after which SUnit's own watchdog stops a tearDown that hangs."
+	"How long the test a timeout interrupts has for its tearDown, after which a tearDown that hangs is stopped. An interrupted tearDown of a resource has as long for what it still runs."
 
 	^ 1 second
 ]
@@ -166,6 +166,13 @@ MCPRunTestsCommand >> libraryCallTimeLimit [
 	"How long a call to a library has to return after the time given to what made it, before the call answers without it. Most calls that take long, such as the clone of a repository, return in that time."
 
 	^ 5 seconds
+]
+
+{ #category : 'private - timeout' }
+MCPRunTestsCommand >> liftTimeLimitOf: aTestCase [
+	"The deadline watches the test it interrupts until that ends. SUnit's own limit would stop it in a call that the thread of a worker runs too, so it no longer applies. A deadline that falls outside the test's managed run has no such limit to lift."
+
+	aTestCase executionEnvironment isTest ifTrue: [ aTestCase timeLimit: 1 day ]
 ]
 
 { #category : 'private - timeout' }
@@ -271,12 +278,11 @@ MCPRunTestsCommand >> refuseSelectionsThatAreNotTests [
 MCPRunTestsCommand >> resetResource: aResource until: deadline [
 	"Tear the resource down in what is left until the deadline, or in resourceTearDownTimeLimit when less is left. The tests ran whatever a tearDown does, so what goes wrong in it, a failed assertion as much as an error, is a warning. SUnit forgets the resource however its tearDown ends, so the next run sets up its own."
 
-	| limit milliseconds |
+	| milliseconds |
 	milliseconds := (self millisecondsRemainingUntil: deadline) max: self resourceTearDownTimeLimit asMilliSeconds.
-	limit := MCPTimeLimit milliseconds: milliseconds patience: self libraryCallTimeLimit asMilliSeconds.
 	[
 		self resumingEveryNotificationDuring: [
-				limit
+				(self timeLimitOf: milliseconds)
 					value: [ aResource reset ]
 					onTimeout: [
 							warnings add: ('Tearing down test resource {1} was stopped after {2} ms.' format: {
@@ -406,14 +412,14 @@ MCPRunTestsCommand >> runSelectionsUntil: deadline [
 
 { #category : 'private - timeout' }
 MCPRunTestsCommand >> runTestCase: aTestCase into: aResult deadline: deadline [
-	"The test's outcome. When the deadline falls while it runs, an outcome that says it was interrupted and where it was, its result discarded since it never finished; when the deadline has already passed, one that says it never started. The flag is set before the timeout unwinds the test, so a time limit SUnit enforces during the unwinding cannot undo it. The test's notifications are resumed outside the deadline, whose TimedOut is one, and so reaches its handler first. A test the call left is interrupted too, however it then ends."
+	"The test's outcome. When the deadline falls while it runs, an outcome that says it was interrupted and where it was, its result discarded since it never finished; when the deadline has already passed, one that says it never started. The flag is set before the timeout unwinds the test, so what stops that unwinding cannot undo it. The test's notifications are resumed outside the deadline, whose TimedOut is one, and so reaches its handler first. A test that handles the timeout itself and runs on is interrupted too, as is one the call left, however it then ends."
 
 	| interrupted limit location process remaining |
 	remaining := self millisecondsRemainingUntil: deadline.
 	remaining <= 0 ifTrue: [ ^ MCPTestOutcome notStarted: aTestCase ].
 	interrupted := false.
 	process := Processor activeProcess.
-	limit := MCPTimeLimit milliseconds: remaining patience: self libraryCallTimeLimit asMilliSeconds.
+	limit := self timeLimitOf: remaining.
 	self resumingNotificationsOf: aTestCase into: aResult during: [
 			limit
 				value: [
@@ -424,9 +430,9 @@ MCPRunTestsCommand >> runTestCase: aTestCase into: aResult deadline: deadline [
 									timeout pass ] ]
 				onTimeout: [
 						interrupted := true.
-						self shortenTimeLimitOf: aTestCase ]
+						self liftTimeLimitOf: aTestCase ]
 				onHeld: [ self leaveTest: aTestCase heldIn: process ] ].
-	^ (interrupted or: [ self isLeft ])
+	^ (interrupted or: [ limit hasInterruptedAgain or: [ self isLeft ] ])
 		  ifTrue: [ MCPTestOutcome interrupted: aTestCase location: location ]
 		  ifFalse: [ MCPTestOutcome testCase: aTestCase result: aResult ]
 ]
@@ -456,13 +462,6 @@ MCPRunTestsCommand >> selectionForTestCase: aTestCase [
 MCPRunTestsCommand >> selections [
 
 	^ selections
-]
-
-{ #category : 'private - timeout' }
-MCPRunTestsCommand >> shortenTimeLimitOf: aTestCase [
-	"The test a timeout interrupts gets a short time for its tearDown, so the call answers about that much late. A deadline that falls outside the test's managed run has no limit to shorten."
-
-	aTestCase executionEnvironment isTest ifTrue: [ aTestCase timeLimit: self interruptedTearDownTimeLimit ]
 ]
 
 { #category : 'private - validation' }
@@ -544,6 +543,16 @@ MCPRunTestsCommand >> textForMethod: aSelectionText notATestOf: aClassName [
 	^ String streamContents: [ :stream |
 			  stream << aSelectionText << ' is not one of ' << aClassName
 			  << '''s tests. Name one of its test methods, or the class to run them all.' ]
+]
+
+{ #category : 'private - timeout' }
+MCPRunTestsCommand >> timeLimitOf: anInteger [
+	"A limit of anInteger milliseconds on a test or on the tearDown of a resource."
+
+	^ MCPTimeLimit
+		  milliseconds: anInteger
+		  unwinding: self interruptedTearDownTimeLimit asMilliSeconds
+		  patience: self libraryCallTimeLimit asMilliSeconds
 ]
 
 { #category : 'private' }

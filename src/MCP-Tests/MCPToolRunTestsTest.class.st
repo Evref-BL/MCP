@@ -490,6 +490,22 @@ MCPToolRunTestsTest >> testARefusalRunsNoSelection [
 	self assert: (self classNamed: 'MCPToolRunTestsCountingTarget') runs equals: 0
 ]
 
+{ #category : 'tests - resources' }
+MCPToolRunTestsTest >> testAResourceThatHangsOnceStoppedIsStoppedAgain [
+	"Its tearDown is said once."
+
+	| command data |
+	command := MCPRunTestsCommandTearingDownBriefly
+		           selections: { (MCPTestSelectionSpec className: 'MCPToolRunTestsTwoResourcesTarget') }
+		           timeoutMilliseconds: 500.
+	data := ((self classNamed: 'MCPToolRunTestsTroubledResource')
+		         tearDownDoing: [ [ 10 seconds wait ] ensure: [ 10 seconds wait ] ]
+		         during: [ command execute ]) asDictionary.
+	self assert: (data at: #runCount) equals: 1.
+	self assert: command warnings size equals: 1.
+	self assert: (command warnings first beginsWith: 'Tearing down test resource MCPToolRunTestsTroubledResource was stopped after ')
+]
+
 { #category : 'tests - outcomes' }
 MCPToolRunTestsTest >> testASkipFollowedByATearDownErrorIsListedAsAnError [
 
@@ -639,12 +655,26 @@ MCPToolRunTestsTest >> testATestHeldByALibraryCallOfAWorkerIsAnsweredWithTheResu
 ]
 
 { #category : 'tests - timeouts' }
-MCPToolRunTestsTest >> testATestHeldByALibraryCallThatReturnsIsInterruptedThen [
-	"The VM holds the process of a test while a callback of the library it called runs. An exception signalled in it there crashes the VM."
+MCPToolRunTestsTest >> testATestHeldByAWorkerOnceStoppedIsAnsweredWithTheResultsSoFar [
+	"The time a stopped test has for its tearDown runs out in the call, and does not stop it there: that would free what the thread of the worker still uses."
+
+	self assert: ((self heldResultFor: 'testIsHeldByAWorkerOnceStopped') asDictionary at: #interrupted) equals: {
+			(#test -> 'MCPToolRunTestsHeldTarget>>#testIsHeldByAWorkerOnceStopped').
+			(#location -> 'MCPToolRunTestsHeldTarget>>sortByWorker:count:size:with:').
+			(#held -> true) } asDictionary
+]
+
+{ #category : 'tests - timeouts' }
+MCPToolRunTestsTest >> testATestHeldOnceStoppedIsAnsweredWithTheResultsSoFar [
+	"The timeout stops the test, and an ensure: block of it then calls a library that does not return."
 
 	| data |
-	data := (self commandResultForClasses: #(  ) timeoutMilliseconds: 100) asDictionary.
-	self assert: data isNotNil
+	data := (self heldResultFor: 'testIsHeldOnceStopped') asDictionary.
+	self assert: (data at: #passedCount) equals: 1.
+	self assert: (data at: #interrupted) equals: {
+			(#test -> 'MCPToolRunTestsHeldTarget>>#testIsHeldOnceStopped').
+			(#location -> 'MCPToolRunTestsHeldTarget>>sortByVM:count:size:with:').
+			(#held -> true) } asDictionary
 ]
 
 { #category : 'tests - timeouts' }
@@ -708,6 +738,18 @@ MCPToolRunTestsTest >> testATestPastItsTimeLimitWhileANotificationIsResumedLeave
 ]
 
 { #category : 'tests - timeouts' }
+MCPToolRunTestsTest >> testATestSuspendedInItsTearDownIsAnsweredWithTheResultsSoFar [
+
+	| data |
+	data := (self heldResultFor: 'testIsSuspendedInItsTearDown') asDictionary.
+	self assert: (data at: #passedCount) equals: 1.
+	self assert: (data at: #interrupted) equals: {
+			(#test -> 'MCPToolRunTestsHeldTarget>>#testIsSuspendedInItsTearDown').
+			(#location -> 'MCPToolRunTestsHeldTarget>>suspendAtGate').
+			(#held -> true) } asDictionary
+]
+
+{ #category : 'tests - timeouts' }
 MCPToolRunTestsTest >> testATestThatFinishesBeforeTheTimeoutIsNotInterrupted [
 
 	| result |
@@ -716,6 +758,16 @@ MCPToolRunTestsTest >> testATestThatFinishesBeforeTheTimeoutIsNotInterrupted [
 			          (#timeoutSeconds -> 30) }.
 	self assert: (self summaryFrom: result) equals: 'Ran 1 test (1 passed).'.
 	self deny: ((self dataFrom: result) includesKey: #timedOut)
+]
+
+{ #category : 'tests - timeouts' }
+MCPToolRunTestsTest >> testATestThatHandlesTheTimeoutItselfIsStoppedAgain [
+	"It never finished, so it has no result."
+
+	| data |
+	data := (self heldResultFor: 'testRunsOnOnceStopped') asDictionary.
+	self assert: (data at: #runCount) equals: 1.
+	self assert: (data at: #interrupted) equals: { (#test -> 'MCPToolRunTestsHeldTarget>>#testRunsOnOnceStopped') } asDictionary
 ]
 
 { #category : 'tests - answers' }
@@ -935,6 +987,28 @@ MCPToolRunTestsTest >> testAnUnexpectedPassIsAFailureThatSaysSo [
 	self assert: (byName at: 'testFailsAsExpected') outcome equals: 'passed'.
 	self assertEmpty: (byName at: 'testFailsAsExpected') issues.
 	self assert: (byName at: 'testPassesUnexpectedly') outcome equals: 'failure'
+]
+
+{ #category : 'tests - resources' }
+MCPToolRunTestsTest >> testAnswersWithoutAResourceHeldOnceStopped [
+	"The timeout stops the tearDown, and an ensure: block of it then does not end."
+
+	| command data held |
+	command := MCPRunTestsCommandTearingDownBriefly
+		           selections: { (MCPTestSelectionSpec className: 'MCPToolRunTestsTwoResourcesTarget') }
+		           timeoutMilliseconds: 500.
+	data := ((self classNamed: 'MCPToolRunTestsTroubledResource')
+		         tearDownDoing: [
+				         [ 10 seconds wait ] ensure: [
+						         held := Processor activeProcess.
+						         held suspend ] ]
+		         during: [ command execute ]) asDictionary.
+	held resume.
+	self assert: (data at: #runCount) equals: 1.
+	self assert: command warnings size equals: 2.
+	self assert: (command warnings first beginsWith: 'Tearing down test resource MCPToolRunTestsTroubledResource was stopped after ').
+	self assert:
+		(command warnings second beginsWith: 'Tearing down test resource MCPToolRunTestsTroubledResource could not be stopped after ')
 ]
 
 { #category : 'tests - resources' }
