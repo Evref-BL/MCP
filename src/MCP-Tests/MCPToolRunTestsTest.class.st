@@ -978,6 +978,24 @@ MCPToolRunTestsTest >> testAnIssueNamesARemovedClassWithItsOwnArticleButNotInASt
 	self assert: names asArray equals: #( 'ZooLion' 'ZooEmu' )
 ]
 
+{ #category : 'tests - timeouts' }
+MCPToolRunTestsTest >> testAnOpenedGateWaitsForTheTestThatWasAtIt [
+	"The test before the held one ends too, and says so. Taken for the end of the held one, that would let SUnit terminate it in its call to a library, and the call after it would get the signal of a worker that this one no longer waits for."
+
+	| hasEnded target |
+	target := self classNamed: 'MCPToolRunTestsHeldTarget'.
+	hasEnded := false.
+	target shutGateDuring: [
+			target noteEnd.
+			[
+				target waitAtGate.
+				50 milliSeconds wait.
+				hasEnded := true.
+				target noteEnd ] forkAt: Processor activePriority + 1 named: 'mcp-gate-probe'.
+			self assert: target openGate.
+			self assert: hasEnded ]
+]
+
 { #category : 'tests - answers' }
 MCPToolRunTestsTest >> testAnUnexpectedPassIsAFailureThatSaysSo [
 

@@ -175,6 +175,13 @@ MCPToolCompileMethod >> defaultExposure [
 ]
 
 { #category : 'private - header' }
+MCPToolCompileMethod >> droppedClosingBracketWarning [
+	"A source copied from a Tonel file is whole without it. One that ends so for another reason may lack a part."
+
+	^ 'The source ended with a bracket that closes nothing, alone on its last line, which was dropped as the one a Tonel file ends a method with.'
+]
+
+{ #category : 'private - header' }
 MCPToolCompileMethod >> droppedHeaderWarning [
 	"Generic, so that a batch says it once while each summary names its method."
 
@@ -524,12 +531,14 @@ MCPToolCompileMethod >> source: aSource withSelectorLine: aSelectorLine [
 
 { #category : 'private - header' }
 MCPToolCompileMethod >> sourceWithoutUnopenedClosingBracket: aSource [
-	"aSource without a last bracket that closes nothing, as a method copied from a Tonel file keeps the one closing it. Only a source that does not parse as written, and parses without its last bracket, loses it: a method ending with a block keeps its own."
+	"aSource without a last bracket that closes nothing, as a method copied from a Tonel file keeps the one closing it, alone on its line. Only a source that does not parse as written, and parses without its last bracket, loses it: a method ending with a block keeps its own. One after code on its line is no such bracket, but a mistake in the code, which the compiler refuses."
 
 	| trimmed |
 	(aSource isString and: [ aSource trimRight endsWith: ']' ]) ifFalse: [ ^ aSource ].
+	trimmed := aSource trimRight allButLast trimRight: [ :each | each = Character space or: [ each = Character tab ] ].
+	(trimmed isNotEmpty and: [ String crlf includes: trimmed last ]) ifFalse: [ ^ aSource ].
 	(self methodNodeOf: aSource) ifNotNil: [ ^ aSource ].
-	trimmed := aSource trimRight allButLast trimRight.
+	trimmed := trimmed trimRight.
 	^ (self methodNodeOf: trimmed) ifNil: [ aSource ] ifNotNil: [ trimmed ]
 ]
 
@@ -612,15 +621,15 @@ MCPToolCompileMethod >> target: aBehavior forTonel: aTonelMethod of: request [
 
 { #category : 'private - header' }
 MCPToolCompileMethod >> targetAndSourceOf: request do: aBlock [
-	"aBlock gets the behavior to compile into, the source to compile, the protocol, and the warnings about a header the source began with. The behavior is the class the call names, on the side it names or, when it names none, the side a header names. A method written as a Tonel file writes it compiles without its header and brackets, its category line giving the protocol when the call names none."
+	"aBlock gets the behavior to compile into, the source to compile, the protocol, and the warnings about what was dropped around the method: a header the source began with, a bracket it ended with. The behavior is the class the call names, on the side it names or, when it names none, the side a header names. A method written as a Tonel file writes it compiles without its header and brackets, its category line giving the protocol when the call names none."
 
-	| behavior headerWarnings methodSource protocol |
+	| behavior droppedWarnings methodSource protocol wholeSource |
 	behavior := self
 		            classNameAndSideOf: request
 		            do: [ :className :classSide :sideGiven | MCPImageLookup compileTargetNamed: className classSide: classSide ].
 	methodSource := request argumentNamed: 'source' ifAbsent: [ nil ].
 	protocol := request stringArgumentNamed: 'protocol'.
-	headerWarnings := #(  ).
+	droppedWarnings := #(  ).
 	self signalClassDefinitionIn: methodSource of: request.
 	(MCPTonelMethodSource fromString: methodSource) ifNotNil: [ :tonel |
 			tonel hasHeader ifTrue: [ behavior := self target: behavior forTonel: tonel of: request ].
@@ -633,12 +642,14 @@ MCPToolCompileMethod >> targetAndSourceOf: request do: aBlock [
 				            source: methodSource
 				            of: request.
 			methodSource := self source: methodSource withSelectorLine: header selector.
-			headerWarnings := { self droppedHeaderWarning } ].
+			droppedWarnings := { self droppedHeaderWarning } ].
+	wholeSource := self sourceWithoutUnopenedClosingBracket: methodSource.
+	wholeSource == methodSource ifFalse: [ droppedWarnings := droppedWarnings copyWith: self droppedClosingBracketWarning ].
 	^ aBlock
 		  value: behavior
-		  value: (self sourceWithoutUnopenedClosingBracket: methodSource)
+		  value: wholeSource
 		  value: protocol
-		  value: headerWarnings
+		  value: droppedWarnings
 ]
 
 { #category : 'private - errors' }

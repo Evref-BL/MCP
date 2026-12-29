@@ -35,8 +35,17 @@ says how many there are in all and how many each rule has, under `hitsByRule`
 in `data`. To read the hits of one rule, name it in `ruleClasses`. A run over
 the whole image, or over a scope with too many methods to count in one call,
 gives no total: it stops when its page is full, and that page is shorter. A
-later page is read from the last run as long as no code changed since. After a
-change, the rules run again.
+later page goes on with the run of the page before, as long as no code changed
+since. After a change, the rules run again from the start.
+
+`critique_run` answers within a minute. When its time limit stops the rules
+first, the page holds the hits found by then and says how many rules are done.
+The next page goes on from there. When there is no hit yet, the call is refused,
+and the same call made again goes on. All pages together hold what one run of
+all the rules finds. The calls run their rules one after another, in the order
+they came, and the image takes other calls meanwhile. A call that waited for
+the others during all of its time is refused, and runs no rule. A call whose
+client closed its connection stops.
 
 A search answers what identifies each hit, not everything known about it.
 `repository_search` says how many packages a repository holds rather than
@@ -224,6 +233,12 @@ write them to the file too: a headless image quits on an error no one handles,
 and loses what it had not saved. Code run to find where its time goes runs
 through `profile_run` instead, which runs it as `evaluate` does, under a
 sampler.
+
+An evaluation in a call to a library at its limit cannot be stopped there
+either. `evaluate`, `profile_run` and `debug_watch` stop it when that call
+returns. When the call does not return within a few seconds, the answer comes
+without it: it says that the code could not be stopped yet, and where it runs.
+The code is stopped once the call returns.
 
 Before it answers, `test_run` tears down the test resources its tests set up,
 each within what is left of its `timeoutSeconds`, or a few seconds when less is

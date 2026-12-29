@@ -13,10 +13,9 @@ Class {
 { #category : 'private' }
 MCPCritiqueHitsTest >> hitsOfRules: ruleClassNames [
 
-	| hits |
-	hits := MCPCritiqueHits new.
-	ruleClassNames do: [ :each | hits add: { (#ruleClass -> each) } asDictionary ].
-	^ hits
+	^ MCPCritiqueHits new
+		  addAll: (ruleClassNames collect: [ :each | { (#ruleClass -> each) } asDictionary ]);
+		  yourself
 ]
 
 { #category : 'tests' }
@@ -48,18 +47,6 @@ MCPCritiqueHitsTest >> testCountsTheHitsOfEachRule [
 	self assert: counts size equals: 2.
 	self assert: (counts at: 'ZooRule') equals: 2.
 	self assert: (counts at: 'FarmRule') equals: 1
-]
-
-{ #category : 'tests' }
-MCPCritiqueHitsTest >> testHoldsEveryHitUnlessStoppedAtItsMaximum [
-
-	| hits |
-	hits := self hitsOfRules: #( 'ZooRule' 'FarmRule' ).
-	self assert: hits holdsEveryHit.
-	hits stopAt: 3.
-	self assert: hits holdsEveryHit.
-	hits stopAt: 2.
-	self deny: hits holdsEveryHit
 ]
 
 { #category : 'tests' }

@@ -7,7 +7,8 @@ Class {
 	#traits : 'TMCPMethodTool',
 	#classTraits : 'TMCPMethodTool classTrait',
 	#instVars : [
-		'lastHits'
+		'runs',
+		'timeLimitMilliseconds'
 	],
 	#category : 'MCP-IDE-Tools',
 	#package : 'MCP-IDE',
@@ -141,45 +142,6 @@ MCPToolRunCritiques >> critiqueEntryFor: critique rule: rule fallbackEntity: fal
 	^ entry
 ]
 
-{ #category : 'private - running' }
-MCPToolRunCritiques >> critiquesOfRule: aRule on: entities runsOn: runsOnBlock do: aBlock [
-	"Each critique aRule makes on each of entities it runs on, with the rule and the entity it was checking."
-
-	entities do: [ :each |
-			(runsOnBlock value: aRule value: each) ifTrue: [
-				aRule check: each forCritiquesDo: [ :critique | aBlock value: critique value: aRule value: each ] ] ]
-]
-
-{ #category : 'private - rules' }
-MCPToolRunCritiques >> critiquesOfRuleClass: ruleClass in: aCritiqueScope runsOn: runsOnBlock do: aBlock [
-	"Each critique the rule makes in aCritiqueScope, with the rule and the entity it was checking, on every kind of entity the rule checks."
-
-	ruleClass checksMethod ifTrue: [
-			self
-				critiquesOfRule: ruleClass new
-				on: aCritiqueScope methods
-				runsOn: runsOnBlock
-				do: aBlock ].
-	ruleClass checksNode ifTrue: [
-			self
-				nodeCritiquesOfRuleClass: ruleClass
-				in: aCritiqueScope
-				runsOn: runsOnBlock
-				do: aBlock ].
-	ruleClass checksClass ifTrue: [
-			self
-				critiquesOfRule: ruleClass new
-				on: aCritiqueScope behaviors
-				runsOn: runsOnBlock
-				do: aBlock ].
-	ruleClass checksPackage ifTrue: [
-			self
-				critiquesOfRule: ruleClass new
-				on: aCritiqueScope packages
-				runsOn: runsOnBlock
-				do: aBlock ]
-]
-
 { #category : 'metadata' }
 MCPToolRunCritiques >> defaultExposure [
 
@@ -233,6 +195,17 @@ MCPToolRunCritiques >> hasCanonicalTargetDataFor: target [
 	target isCompiledMethod ifTrue: [ ^ true ].
 	target isBehavior ifTrue: [ ^ true ].
 	^ target class name = #Package
+]
+
+{ #category : 'private - running' }
+MCPToolRunCritiques >> hasPageOf: aRun offset: offset [
+	"Whether aRun has the page before every rule has run. The first page of a scope that can be counted says how many hits each rule has, so there every rule runs first, but for a run that the time limit stopped already."
+
+	| size |
+	size := aRun hits size.
+	size > (offset + self uncountedPageLimit) ifFalse: [ ^ false ].
+	aRun isCountable ifFalse: [ ^ true ].
+	^ aRun wasStopped and: [ size > (offset + self defaultPageLimit) ]
 ]
 
 { #category : 'private - entries' }
@@ -295,10 +268,53 @@ MCPToolRunCritiques >> hitsByRuleTextOn: stream for: countsByRule [
 		separatedBy: [ stream nextPutAll: ', ' ]
 ]
 
+{ #category : 'private - running' }
+MCPToolRunCritiques >> keep: aRun [
+	"In place of the run of the same request, and of the oldest when there are many. Runs that code changes outdated go too."
+
+	| others |
+	others := self keptRuns reject: [ :each | each hits isOutdated or: [ each hits criteria = aRun hits criteria ] ].
+	runs := (others last: (others size min: self maximumKeptRuns - 1)) copyWith: aRun
+]
+
+{ #category : 'private - running' }
+MCPToolRunCritiques >> keptRuns [
+
+	^ runs ifNil: [ #(  ) ]
+]
+
+{ #category : 'private - running' }
+MCPToolRunCritiques >> maximumKeptRuns [
+	"Several callers can each read the pages of a scope of their own at the same time. A kept run holds its hits, and the methods of its scope until it is complete."
+
+	^ 10
+]
+
 { #category : 'private - methods' }
 MCPToolRunCritiques >> methodReferenceForCompiledMethod: aCompiledMethod [
 
 	^ self methodReferenceForBehavior: aCompiledMethod methodClass selector: aCompiledMethod selector
+]
+
+{ #category : 'private - running' }
+MCPToolRunCritiques >> newRunOf: ruleClasses namedByCaller: namedByCaller scope: scopeQuery criteria: criteria [
+	"MCP's own rules answer only an agent, which this is. Rules the caller names run though the image has them off. The run is kept before its rules run, so that a change to code meanwhile outdates its hits too."
+
+	| manifestRules run |
+	manifestRules := IdentityDictionary new.
+	run := MCPCritiqueRun
+		       ruleClasses: ruleClasses
+		       scope: (MCPCritiqueScope on: scopeQuery)
+		       runsOn: [ :rule :entity |
+				       self
+					       rule: rule
+					       runsOn: entity
+					       namedByCaller: namedByCaller
+					       manifestRules: manifestRules ]
+		       entry: [ :critique :rule :entity | self critiqueEntryFor: critique rule: rule fallbackEntity: entity ].
+	run hits keepFor: criteria.
+	self keep: run.
+	^ run
 ]
 
 { #category : 'private - results' }
@@ -312,47 +328,52 @@ MCPToolRunCritiques >> nextPageTextForOffset: anOffset [
 				  nextPut: $. ]
 ]
 
-{ #category : 'private - running' }
-MCPToolRunCritiques >> nodeCritiquesOfRuleClass: ruleClass in: aCritiqueScope runsOn: runsOnBlock do: aBlock [
-	"A node rule is asked whether it wants the method before its nodes are walked, which is what Renraku's own sweeps do. A rule that excludes a method, as ReDoNotSendSuperInitializeInClassSideRule excludes every instance-side initialize, would otherwise be reported here and by no other tool. The tree gets its nodes back after each critique, since the rules that follow walk it too."
-
-	| rule |
-	rule := ruleClass new.
-	aCritiqueScope methods do: [ :eachMethod |
-			((runsOnBlock value: rule value: eachMethod) and: [ rule shouldCheckMethod: eachMethod ]) ifTrue: [
-					| tree |
-					tree := aCritiqueScope treeOf: eachMethod.
-					tree nodesDo: [ :eachNode |
-							rule
-								check: eachNode
-								forCritiquesDo: [ :critique |
-								[ aBlock value: critique value: rule value: eachMethod ] ensure: [ aCritiqueScope giveBackNodesOf: tree ] ] ] ] ]
-]
-
 { #category : 'private - template' }
 MCPToolRunCritiques >> queryEntriesForRequest: request scopeQuery: scopeQuery [
-	"The hits of the request. A first page always runs the rules. A later page is read from the hits the last run kept, as long as they are what the rules would find now; its scope is still resolved, for the warnings on it. The hits are kept before the rules run, so that a change to code during the run outdates them too."
+	"The run that has the hits of the request. A later page goes on with the run of the page before, as long as its hits are what the rules would find now, so no rule runs twice; its scope is still resolved, for the warnings on it. A first page runs the rules anew, unless a call for it ended before they were through."
 
-	| criteria hits offset |
+	| criteria offset ruleClasses |
 	offset := request integerArgumentOrDefaultNamed: 'offset'.
 	criteria := scopeQuery asDictionary -> (request uniqueStringCollectionArgumentNamed: 'ruleClasses').
-	(offset > 0 and: [ lastHits isNotNil and: [ lastHits answers: criteria ] ]) ifTrue: [
-			scopeQuery behaviors.
-			^ lastHits ].
-	lastHits := nil.
-	hits := MCPCritiqueHits new.
-	hits keepFor: criteria.
-	self runRulesForRequest: request scope: (MCPCritiqueScope on: scopeQuery) into: hits.
-	hits holdsEveryHit ifTrue: [ lastHits := hits ].
-	^ hits
+	(self runToGoOnWithFor: criteria offset: offset) ifNotNil: [ :run |
+			run isComplete ifTrue: [
+					scopeQuery behaviors.
+					^ run ] ].
+	ruleClasses := self ruleClassesFromRequest: request.
+	^ (MCPCritiqueCommand milliseconds: self timeLimitMilliseconds)
+		  runFrom: [
+				  (self runToGoOnWithFor: criteria offset: offset)
+					  ifNil: [
+							  self
+								  newRunOf: ruleClasses
+								  namedByCaller: criteria value isNotEmpty
+								  scope: scopeQuery
+								  criteria: criteria ]
+					  ifNotNil: [ :run |
+							  scopeQuery behaviors.
+							  run ] ]
+		  until: [ :run | self hasPageOf: run offset: offset ];
+		  execute
 ]
 
 { #category : 'private - pagination' }
-MCPToolRunCritiques >> queryPageForEntries: hits limit: limit offset: offset [
+MCPToolRunCritiques >> queryPageForEntries: aRun limit: limit offset: offset [
+	"Another call can go on with the run meanwhile, so whether it is complete is read first. An incomplete run always has a next page, which goes on with it, and is refused when it has nothing yet for this one."
 
-	hits holdsEveryHit ifFalse: [ ^ super queryPageForEntries: hits entries limit: self uncountedPageLimit offset: offset ].
-	^ (super queryPageForEntries: hits entries limit: limit offset: offset)
-		  countsByKind: hits countsByRule;
+	| isComplete page pageLimit |
+	isComplete := aRun isComplete.
+	pageLimit := (isComplete or: [ aRun isCountable ])
+		             ifTrue: [ limit ]
+		             ifFalse: [ self uncountedPageLimit ].
+	page := MCPCritiquePage fromEntries: aRun entries limit: pageLimit offset: offset.
+	isComplete ifTrue: [
+			^ page
+				  countsByKind: aRun hits countsByRule;
+				  yourself ].
+	page entries ifEmpty: [ self signalNothingYetIn: aRun offset: offset ].
+	page returnedCount < pageLimit ifTrue: [ page note: (self stoppedTextFor: aRun) ].
+	^ page
+		  nextOffset: offset + page returnedCount;
 		  yourself
 ]
 
@@ -373,8 +394,12 @@ MCPToolRunCritiques >> queryResultDataForPage: page [
 MCPToolRunCritiques >> readingNoteForPage: page [
 	"A hit in a method names a line of the method as stored, which is not the source a caller compiled."
 
-	^ (page entries anySatisfy: [ :entry | (entry at: #hit) includesKey: #line ]) ifTrue: [
-		  'Line numbers count each method as stored; method_get shows it.' ]
+	| sentences |
+	sentences := OrderedCollection new.
+	(page entries anySatisfy: [ :entry | (entry at: #hit) includesKey: #line ]) ifTrue: [
+		sentences add: 'Line numbers count each method as stored; method_get shows it.' ].
+	page note ifNotNil: [ :note | sentences add: note ].
+	^ sentences ifNotEmpty: [ String space join: sentences ] ifEmpty: [ nil ]
 ]
 
 { #category : 'private - rules' }
@@ -459,30 +484,12 @@ MCPToolRunCritiques >> ruleTextOn: stream for: group [
 ]
 
 { #category : 'private - running' }
-MCPToolRunCritiques >> runRulesForRequest: request scope: critiqueScope into: hits [
-	"MCP's own rules answer only an agent, which this is. A scope that is not counted is left one hit past the page, so whether another page follows is known without running every rule. Rules the caller names run though the image has them off."
+MCPToolRunCritiques >> runToGoOnWithFor: criteria offset: offset [
+	"The kept run whose hits a page from offset is read from, or nil when the rules have to run anew."
 
-	| manifestRules namedByCaller ruleClasses runsOn |
-	ruleClasses := self ruleClassesFromRequest: request.
-	namedByCaller := (request uniqueStringCollectionArgumentNamed: 'ruleClasses') isNotEmpty.
-	manifestRules := IdentityDictionary new.
-	runsOn := [ :rule :entity |
-		          self
-			          rule: rule
-			          runsOn: entity
-			          namedByCaller: namedByCaller
-			          manifestRules: manifestRules ].
-	critiqueScope isCountable ifFalse: [
-		hits stopAt: (request integerArgumentOrDefaultNamed: 'offset') + self uncountedPageLimit + 1 ].
-	MCPAgentCritiquing value: true during: [
-			ruleClasses do: [ :eachRuleClass |
-					self
-						critiquesOfRuleClass: eachRuleClass
-						in: critiqueScope
-						runsOn: runsOn
-						do: [ :critique :rule :entity |
-								hits add: (self critiqueEntryFor: critique rule: rule fallbackEntity: entity).
-								hits isFull ifTrue: [ ^ self ] ] ] ]
+	^ self keptRuns
+		  detect: [ :each | (each hits answers: criteria) and: [ offset > 0 or: [ each wasStopped and: [ each isComplete not ] ] ] ]
+		  ifNone: [ nil ]
 ]
 
 { #category : 'private - template' }
@@ -503,11 +510,31 @@ MCPToolRunCritiques >> searchedNoun [
 	^ 'critique hit'
 ]
 
+{ #category : 'private - pagination' }
+MCPToolRunCritiques >> signalNothingYetIn: aRun offset: offset [
+
+	MCPCommandError
+		signalErrorCode: #CritiqueRunStopped
+		message: (String streamContents: [ :stream |
+					 stream << (self stoppedTextFor: aRun) << ' They have found no hit from offset '.
+					 stream print: offset.
+					 stream << ' on yet. Call again with the same offset: the rules go on from where they stopped, unless code changed since.' ])
+		details: Dictionary new
+]
+
 { #category : 'private - entries' }
 MCPToolRunCritiques >> sourceAnchorForCritique: critique [
 
 	(critique class canUnderstand: #sourceAnchor) ifFalse: [ ^ nil ].
 	^ critique sourceAnchor
+]
+
+{ #category : 'private - pagination' }
+MCPToolRunCritiques >> stoppedTextFor: aRun [
+
+	^ String streamContents: [ :stream |
+			  stream << 'The time limit stopped the rules: ' << aRun progressText.
+			  aRun stuckText ifNotNil: [ :text | stream << ' ' << text << ' Name the other rules in ruleClasses to leave it out.' ] ]
 ]
 
 { #category : 'private - entries' }
@@ -518,6 +545,20 @@ MCPToolRunCritiques >> targetEntityFromAnchor: sourceAnchor fallbackEntity: fall
 	entity := sourceAnchor entity ifNil: [ ^ fallbackEntity ].
 	(self hasCanonicalTargetDataFor: entity) ifTrue: [ ^ entity ].
 	^ fallbackEntity
+]
+
+{ #category : 'private - running' }
+MCPToolRunCritiques >> timeLimitMilliseconds [
+	"Shorter than the minute many clients wait for an answer, with time left for a last step and for the answer. evaluate has the same."
+
+	^ timeLimitMilliseconds ifNil: [ 50000 ]
+]
+
+{ #category : 'private - running' }
+MCPToolRunCritiques >> timeLimitMilliseconds: anInteger [
+	"For a test, which does not wait that long."
+
+	timeLimitMilliseconds := anInteger
 ]
 
 { #category : 'metadata' }

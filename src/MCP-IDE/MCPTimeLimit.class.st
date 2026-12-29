@@ -32,10 +32,19 @@ Class {
 MCPTimeLimit class >> isHeld: aProcess [
 	"Whether aProcess is where no exception should be signalled in it: suspended, as the VM leaves a process whose call to a library runs a callback, waiting for a call that a worker thread runs, or under the lock of the symbol table, which it would still hold while the exception is handled. A process that suspended itself looks the same, and would not wake for an exception either."
 
-	aProcess isSuspended ifTrue: [ ^ true ].
+	^ aProcess isSuspended or: [
+			  (self isInLibraryCall: aProcess) or: [
+				  aProcess suspendedContext ifNil: [ false ] ifNotNil: [ :context | MCPSymbolTableLock isHeldIn: context ] ] ]
+]
+
+{ #category : 'testing' }
+MCPTimeLimit class >> isInLibraryCall: aProcess [
+	"Whether aProcess is in a call to a library: one the VM's own thread runs, seen only while a callback of the library runs, or one that a worker thread runs. A process can be stopped neither in the first, since the call then returns to a stack that is gone and the VM crashes, nor in the second, since unwinding frees what that thread still uses. The VM suspends a process in the first, so one that waits for its turn has not entered the library yet, or is back from it. Unlike isHeld:, this is false for a process that suspended itself, which can be stopped."
+
 	^ aProcess suspendedContext ifNil: [ false ] ifNotNil: [ :context |
-			  ((context stackOfSize: 2) anySatisfy: [ :each | each method == (TFExternalAsyncCall >> #doExecuteOn:) ]) or: [
-				  MCPSymbolTableLock isHeldIn: context ] ]
+			  (context stackOfSize: 2) anySatisfy: [ :each |
+					  (each method == (TFSameThreadRunner >> #invokeFunction:withArguments:) and: [ aProcess suspendingList isNil ]) or: [
+						  each method == (TFExternalAsyncCall >> #doExecuteOn:) ] ] ]
 ]
 
 { #category : 'instance creation' }

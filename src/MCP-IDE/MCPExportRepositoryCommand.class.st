@@ -16,7 +16,8 @@ Class {
 		'repository',
 		'filesBefore',
 		'directoriesBefore',
-		'filesAfter'
+		'filesAfter',
+		'namesOfClassesOfSeveralNames'
 	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
@@ -102,12 +103,19 @@ MCPExportRepositoryCommand >> execute [
 
 { #category : 'private - export' }
 MCPExportRepositoryCommand >> exportPackage: anIcePackage in: aRepository through: aWriterClass [
-	"A FileTree package has a file per method and says more than the image keeps, such as when a comment was written. Written whole, it would change in files that hold no change of the image, so what the files hold is read first, and only the rest is written. A package that has no files yet, or whose files cannot be read, is written whole."
+	"A FileTree package has a file per method and says more than the image keeps, such as when a comment was written. Written whole, it would change in files that hold no change of the image, so what the files hold is read first, and only the rest is written. A package that has no files yet, or whose files cannot be read, is written whole. So is a Tonel package, but its files are read when it extends a class the image knows by several names, since the files may use another than the image gives."
 
 	| files merge |
-	aWriterClass id = #filetree ifFalse: [ ^ super exportPackage: anIcePackage in: aRepository through: aWriterClass ].
+	(aWriterClass id = #filetree or: [ self extendsAClassOfSeveralNames: anIcePackage ]) ifFalse: [
+		^ super exportPackage: anIcePackage in: aRepository through: aWriterClass ].
 	files := (self snapshotInFilesOf: anIcePackage through: aWriterClass) ifNil: [
 		         ^ super exportPackage: anIcePackage in: aRepository through: aWriterClass ].
+	aWriterClass id = #filetree ifFalse: [
+			^ self
+				  exportSnapshot: (self snapshotOf: anIcePackage namedAs: files)
+				  of: anIcePackage
+				  in: aRepository
+				  through: aWriterClass ].
 	merge := self mergeOf: anIcePackage over: files.
 	merge isEmpty ifTrue: [ ^ self ].
 	self
@@ -117,6 +125,13 @@ MCPExportRepositoryCommand >> exportPackage: anIcePackage in: aRepository throug
 		over: files
 		of: anIcePackage
 		through: aWriterClass
+]
+
+{ #category : 'private' }
+MCPExportRepositoryCommand >> extendsAClassOfSeveralNames: anIcePackage [
+
+	^ (MCPackage named: anIcePackage name) snapshot definitions anySatisfy: [ :each |
+		  each isMethodDefinition and: [ each isExtensionMethod and: [ self namesOfClassesOfSeveralNames includes: each className ] ] ]
 ]
 
 { #category : 'private' }
@@ -191,7 +206,7 @@ MCPExportRepositoryCommand >> mergeOf: anIcePackage over: filesSnapshot [
 	head := MCPTakeHeadCommand repository: repository.
 	files := head definitionsOf: filesSnapshot.
 	^ MCPPackageMerge
-		  image: (head definitionsOf: (MCPackage named: anIcePackage name) snapshot)
+		  image: (head definitionsOf: (self snapshotOf: anIcePackage namedAs: filesSnapshot))
 		  base: files
 		  files: files
 		  known: nil
@@ -209,6 +224,17 @@ MCPExportRepositoryCommand >> messageForClassesBelowRemovedOnes: classes [
 			  stream << '. An export would write ' << named first superclass name
 			  <<
 			  ' as the superclass, which no other image has, so it refuses. With class_update, give each class a superclass that the image has, or remove the class. Then export again.' ]
+]
+
+{ #category : 'private' }
+MCPExportRepositoryCommand >> namesOfClassesOfSeveralNames [
+	"The name each class gives itself, of those the image also knows by another."
+
+	^ namesOfClassesOfSeveralNames ifNil: [
+			  | names |
+			  names := Set new.
+			  self class environment keysDo: [ :each | (self currentNameOfClassNamed: each) ifNotNil: [ :name | names add: name ] ].
+			  namesOfClassesOfSeveralNames := names ]
 ]
 
 { #category : 'private' }

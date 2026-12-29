@@ -303,7 +303,8 @@ MCPRepositoryWorkingCopyCommand >> package: anIcePackage differsIn: sourceReposi
 	^ [
 		  (self versionIn: sourceRepository for: anIcePackage writer: aWriterClass)
 			  ifNil: [ true ]
-			  ifNotNil: [ :version | ((MCPackage named: anIcePackage name) snapshot patchRelativeToBase: version snapshot) isEmpty not ] ]
+			  ifNotNil: [ :version |
+			  ((self snapshotOf: anIcePackage namedAs: version snapshot) patchRelativeToBase: version snapshot) isEmpty not ] ]
 		  on: Error
 		  do: [ true ]
 ]

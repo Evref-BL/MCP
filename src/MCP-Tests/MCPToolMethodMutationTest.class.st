@@ -198,6 +198,12 @@ MCPToolMethodMutationTest >> dataAnsweredThroughTheProtocolBy: aToolName argumen
 ]
 
 { #category : 'private' }
+MCPToolMethodMutationTest >> droppedClosingBracketWarning [
+
+	^ 'The source ended with a bracket that closes nothing, alone on its last line, which was dropped as the one a Tonel file ends a method with.'
+]
+
+{ #category : 'private' }
 MCPToolMethodMutationTest >> droppedHeaderWarning [
 
 	^ 'The source began with the method''s reference, which was dropped: a method''s source starts with its selector line.'
@@ -691,7 +697,7 @@ MCPToolMethodMutationTest >> testASourceBetweenTwoCommentsIsNotReadAsAJSONString
 
 { #category : 'tests' }
 MCPToolMethodMutationTest >> testASourceEndingWithTheTonelClosingBracketCompilesWithoutIt [
-	"A method copied out of a Tonel file keeps the bracket that closes it there, with or without the header and the bracket that opens it. The bracket closes nothing in the source, which compiles without it and says nothing of it. A second stray bracket is still refused."
+	"A method copied out of a Tonel file keeps the bracket that closes it there, with or without the header and the bracket that opens it. The bracket closes nothing in the source, which compiles without it, and the answer says so. A second stray bracket is still refused."
 
 	| result |
 	[
@@ -703,7 +709,7 @@ MCPToolMethodMutationTest >> testASourceEndingWithTheTonelClosingBracketCompiles
 ]') } asDictionary.
 		self deny: (result at: #isError ifAbsent: [ false ]) description: [ self textFrom: result ].
 		self assert: (self summaryFrom: result) equals: 'Created MCPToolMethodMutationTestTarget>>tonelProbe.'.
-		self assertEmpty: (self warningsFrom: result).
+		self assert: (self warningsFrom: result) asArray equals: { self droppedClosingBracketWarning }.
 		self deny: ((MCPToolMethodMutationTestTarget >> #tonelProbe) sourceCode includes: $]).
 		self assert: (MCPToolMethodMutationTestTarget new perform: #tonelProbe) equals: 1.
 
@@ -718,6 +724,7 @@ MCPToolMethodMutationTestTarget >> tonelProbe
 		self
 			assert: (self summaryFrom: result)
 			equals: 'Replaced MCPToolMethodMutationTestTarget>>tonelProbe, moving it from accessing to testing.'.
+		self assert: ((self warningsFrom: result) includes: self droppedClosingBracketWarning).
 		self assert: (MCPToolMethodMutationTestTarget new perform: #tonelProbe) equals: 2.
 
 		result := self callToolNamed: 'method_compile' withArguments: {
@@ -791,6 +798,22 @@ b'''.
 								 << 'a';
 								 cr;
 								 << 'b' ]) ] ensure: [ self removeTonelProbes ] ]
+]
+
+{ #category : 'tests' }
+MCPToolMethodMutationTest >> testAStrayClosingBracketAfterCodeIsRefused [
+	"A bracket that closes nothing at the end of a line of code is a mistake in that code, not the bracket that a Tonel file ends a method with. Dropped, it could leave out what the caller meant."
+
+	#( 'tonelProbe ^ 1 ]' 'tonelProbe
+	^ [ 1 ] value ]' 'tonelProbe
+	^ true ifTrue: [ 1 ] ]
+' ) do: [ :each |
+			[
+				| result |
+				result := self compileProbe: each.
+				self assert: (self resultIndicatesError: result) description: each.
+				self assert: ((self textFrom: result) includesSubstring: 'Missing opener for closer: ]').
+				self deny: (MCPToolMethodMutationTestTarget includesSelector: #tonelProbe) ] ensure: [ self removeTonelProbes ] ]
 ]
 
 { #category : 'tests' }

@@ -44,9 +44,10 @@ MCPToolRunTestsHeldTarget class >> shutGateDuring: aBlock [
 
 { #category : 'waiting' }
 MCPToolRunTestsHeldTarget class >> waitAtGate [
-	"Once open, the gate stays open."
+	"Once open, the gate stays open. The end openGate waits for is that of the test at the gate, so the tests that ended before it no longer count."
 
 	gate ifNil: [ ^ self ].
+	ended initSignals.
 	gate wait.
 	gate signal
 ]

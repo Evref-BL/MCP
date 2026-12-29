@@ -93,6 +93,26 @@ MCPToolRunCritiquesTest >> fixtureClassName [
 ]
 
 { #category : 'private' }
+MCPToolRunCritiquesTest >> hitsOnPagesOf: aTool [
+	"The hits on all pages of a run of every rule over the fixture, as aTool answers them. A call that found nothing yet is made again."
+
+	| hits offset |
+	hits := OrderedCollection new.
+	offset := 0.
+	[ offset isNil ] whileFalse: [
+			| result |
+			result := (aTool executeWithRequest: (aTool requestFromToolCallArguments: {
+						            (#scope -> { (#classes -> { self fixtureClassName }) } asDictionary).
+						            (#offset -> offset) } asDictionary)) asJRPCJSON.
+			(self resultIndicatesError: result) ifFalse: [
+					| data |
+					data := self dataFrom: result.
+					(data at: #rules) do: [ :group | (group at: #hits) do: [ :hit | hits add: (group at: #ruleClass) -> hit ] ].
+					offset := data at: #nextOffset ifAbsent: [ nil ] ] ].
+	^ hits asArray
+]
+
+{ #category : 'private' }
 MCPToolRunCritiquesTest >> imageSummaryAt: offset [
 	"What a run of ReAssignmentInBlockRule over the whole image says from offset on, in an image that holds only the fixture."
 
@@ -219,6 +239,25 @@ MCPToolRunCritiquesTest >> testALaterPageDoesNotRunTheRulesAgain [
 ]
 
 { #category : 'tests' }
+MCPToolRunCritiquesTest >> testALaterPageOfAnUncountedScopeGoesOnWithTheRun [
+	"A run over the whole image stops when its page is full. The next page runs no rule again on what the page before it holds."
+
+	| scopeQuery tool |
+	self compileAssignmentsInBlocks: 45.
+	tool := MCPToolRunCritiques new.
+	#( 0 20 40 ) do: [ :offset |
+			| run |
+			scopeQuery := MCPOneClassImageScopeQuery new onlyClass: self fixtureClass.
+			run := tool
+				       queryEntriesForRequest: (MCPToolRequest tool: tool arguments: {
+							        (#ruleClasses -> { ReAssignmentInBlockRule name }).
+							        (#offset -> offset) } asDictionary)
+				       scopeQuery: scopeQuery.
+			self assert: run identicalTo: tool keptRuns first ].
+	self assert: tool keptRuns size equals: 1
+]
+
+{ #category : 'tests' }
 MCPToolRunCritiquesTest >> testARuleClassThatNamesNoRuleIsSaidByTheLookup [
 	"A misspelt rule suggests the rules critique_run runs; a global variable and a class that runs no critique each say what they are not."
 
@@ -250,7 +289,7 @@ MCPToolRunCritiquesTest >> testARuleClassThatNamesNoRuleIsSaidByTheLookup [
 MCPToolRunCritiquesTest >> testARuleThatProposesANodeLeavesTheMethodItsNodes [
 	"ReGuardClauseRule proposes a method made of nodes of the one it reads. The rules that follow read the same tree, and ask its nodes for their method."
 
-	| hitCount scope tree |
+	| run scope tree |
 	self compileFixtureMethodSource: 'guardProbe: aBoolean
 
 	aBoolean ifTrue: [
@@ -259,13 +298,13 @@ MCPToolRunCritiquesTest >> testARuleThatProposesANodeLeavesTheMethodItsNodes [
 	scope := MCPCritiqueScope on: (MCPCompiledMethodScopeQuery new
 			          classNames: { self fixtureClassName };
 			          yourself).
-	hitCount := 0.
-	MCPToolRunCritiques new
-		nodeCritiquesOfRuleClass: ReGuardClauseRule
-		in: scope
-		runsOn: [ :rule :method | true ]
-		do: [ :critique :rule :method | hitCount := hitCount + 1 ].
-	self assert: hitCount equals: 1.
+	run := MCPCritiqueRun
+		       ruleClasses: { ReGuardClauseRule }
+		       scope: scope
+		       runsOn: [ :rule :method | true ]
+		       entry: [ :critique :rule :method | critique ].
+	[ run isComplete ] whileFalse: [ run step ].
+	self assert: run entries size equals: 1.
 	tree := scope treeOf: self fixtureClass >> #guardProbe:.
 	tree nodesDo: [ :node | self assert: node methodNode identicalTo: tree ]
 ]
@@ -469,6 +508,27 @@ MCPToolRunCritiquesTest >> testHitWhoseAnchorHasNoIntervalNamesOnlyItsEntity [
 	data := MCPToolRunCritiques new hitDataForCritique: critique rule: rule fallbackEntity: self fixtureClass.
 	self assert: (data at: #class) asString equals: self fixtureClassName.
 	self deny: (data includesKey: #interval)
+]
+
+{ #category : 'tests' }
+MCPToolRunCritiquesTest >> testKeepsTheRunsOfSeveralScopes [
+	"Callers that read the pages of a scope each do not make each other's rules run again."
+
+	| methodsCountIn tool |
+	tool := MCPToolRunCritiques new.
+	methodsCountIn := [ :className |
+		                  | scopeQuery |
+		                  scopeQuery := MCPCountingScopeQuery new
+			                                classNames: { className };
+			                                yourself.
+		                  tool
+			                  queryEntriesForRequest: (MCPToolRequest tool: tool arguments: { (#offset -> 1) } asDictionary)
+			                  scopeQuery: scopeQuery.
+		                  scopeQuery methodsCount ].
+	self assert: (methodsCountIn value: self fixtureClassName) equals: 1.
+	self assert: (methodsCountIn value: 'MCPCurrentConnection') equals: 1.
+	self assert: (methodsCountIn value: self fixtureClassName) equals: 0.
+	self assert: (methodsCountIn value: 'MCPCurrentConnection') equals: 0
 ]
 
 { #category : 'tests' }
@@ -698,6 +758,20 @@ MCPToolRunCritiquesTest >> testOnlyRecommendsTheCollectionConversionItCanApply [
 ]
 
 { #category : 'tests' }
+MCPToolRunCritiquesTest >> testPagesOfARunThatIsStoppedHoldWhatOneRunFinds [
+
+	| hits |
+	self compileAssignmentsInBlocks: 120.
+	hits := self hitsOnPagesOf: MCPToolRunCritiques new.
+	self assert: hits size > 100.
+	self
+		assert: (self hitsOnPagesOf: (MCPToolRunCritiques new
+					  timeLimitMilliseconds: 5;
+					  yourself))
+		equals: hits
+]
+
+{ #category : 'tests' }
 MCPToolRunCritiquesTest >> testPaginatesIndividualCritiqueHits [
 	"A page is the tool's own size, so what a caller sets is where it starts."
 
@@ -829,6 +903,32 @@ MCPToolRunCritiquesTest >> testRunsSelectedNodeCritiqueAndGroupsHitsByRule [
 	self
 		assert: (hit at: #code)
 		equals: (self fixtureClass >> #assignmentInBlockProbe) ast statements first sourceCode withSeparatorsCompacted
+]
+
+{ #category : 'tests' }
+MCPToolRunCritiquesTest >> testSaysThatTheTimeLimitStoppedTheRules [
+	"A run that found nothing yet is refused, with what to do. One that found something answers it."
+
+	| request run tool |
+	tool := MCPToolRunCritiques new
+		        timeLimitMilliseconds: 0;
+		        yourself.
+	request := tool requestFromToolCallArguments: {
+			           (#scope -> { (#classes -> { self fixtureClassName }) } asDictionary).
+			           (#ruleClasses -> {
+				            ReAssignmentInBlockRule name.
+				            ReNoClassCommentRule name }) } asDictionary.
+	self
+		assert: (self textFrom: (tool executeWithRequest: request) asJRPCJSON)
+		equals:
+		'The time limit stopped the rules: 0 of 2 rules are done. They have found no hit from offset 0 on yet. Call again with the same offset: the rules go on from where they stopped, unless code changed since.'.
+	run := tool keptRuns first.
+	[ run entries isEmpty ] whileTrue: [ run step ].
+	self
+		assert: (self summaryFrom: (tool executeWithRequest: request) asJRPCJSON)
+		equals:
+			('First 1 critique hit in {1}. Line numbers count each method as stored; method_get shows it. The time limit stopped the rules: 0 of 2 rules are done. Next page: offset 1.'
+				 format: { self fixtureClassName })
 ]
 
 { #category : 'tests' }
