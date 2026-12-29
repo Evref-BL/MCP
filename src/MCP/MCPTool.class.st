@@ -1018,10 +1018,10 @@ MCPTool >> result: aResult afterRunning: deferredActions [
 
 { #category : 'private - execution' }
 MCPTool >> resumingNotificationsDuring: aBlock [
-	"Every Warning and Notification is an Exception, so notifications are resumed here instead of failing the call."
+	"Every Warning and Notification is an Exception, so notifications are resumed here instead of failing the call, and so is what the default action of a warning raises."
 
 	^ aBlock
-		  on: Notification
+		  on: Notification , UnhandledError
 		  do: [ :notification |
 				  notification mcpResumesAtToolBoundary
 					  ifTrue: [ notification mcpResume ]

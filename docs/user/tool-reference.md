@@ -89,6 +89,11 @@ Pharo signals a notification for a remark rather than a fault, and every
 have produced and the call proceeds, so a deprecated send, or an undeclared
 variable during a load, does not fail it.
 
+The code a call runs may have handlers of its own, and they come first, as
+without a tool. This includes what the image does with a notification that
+nobody handles: an error or another notification it signals then goes to the
+handlers of the code, and to the tool only when none of them takes it.
+
 `RBRefactoringWarning` is the exception, and so is `class_remove`'s refusal of a
 class something still needs. They report a change that breaks something, so
 they stop the call; the message names every impact and says whether `force`

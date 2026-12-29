@@ -377,7 +377,7 @@ MCPStructuredTestResult >> recordUnhandled: anException forTestCase: aTestCase [
 
 { #category : 'running' }
 MCPStructuredTestResult >> runCase: aTestCase [
-	"What SUnit sorts goes to the inner handler. The outer one takes the rest, so that one test cannot end the run of the others."
+	"What SUnit sorts goes to the inner handler. The outer one takes the rest, so that one test cannot end the run of the others. What the default action of a warning raises is no failure of the test, which only met a warning."
 
 	[
 		[
@@ -388,7 +388,9 @@ MCPStructuredTestResult >> runCase: aTestCase [
 			on: self class failure , self class skip , self class warning , self class error
 			do: [ :ex | self record: ex forTestCase: aTestCase ] ]
 		on: Exception - Notification
-		do: [ :ex | self recordUnhandled: ex forTestCase: aTestCase ]
+		do: [ :ex |
+				ex mcpResumesAtToolBoundary ifTrue: [ ex mcpResume ].
+				self recordUnhandled: ex forTestCase: aTestCase ]
 ]
 
 { #category : 'private' }

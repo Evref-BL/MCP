@@ -87,6 +87,28 @@ MCPToolEvaluateTest >> evaluateBriefly: aString deferringInto: actions [
 ]
 
 { #category : 'private' }
+MCPToolEvaluateTest >> evaluatedPrintStringOf: aString [
+
+	^ (self dataFrom: (self callToolNamed: 'evaluate' withArguments: { (#code -> aString) } asDictionary)) at: #resultPrintString
+]
+
+{ #category : 'private' }
+MCPToolEvaluateTest >> forkedPrintStringOf: aString [
+	"What the code answers in a process no tool is around. Its last handler stands in for the debugger a warning opens there, which goes on when it is closed as resumed."
+
+	| done printString |
+	done := Semaphore new.
+	printString := nil.
+	[
+		[
+			printString := ([ Smalltalk compiler evaluate: aString ]
+				                on: UnhandledError
+				                do: [ :unhandled | unhandled resume: nil ]) printString ] ensure: [ done signal ] ] fork.
+	self assert: (done waitTimeoutSeconds: 10) not description: 'The process did not end: ' , aString.
+	^ printString
+]
+
+{ #category : 'private' }
 MCPToolEvaluateTest >> fullGarbageCollections [
 	"How many full collections the VM has made since it started."
 
@@ -1046,6 +1068,23 @@ MCPToolEvaluateTest >> testEvaluateRunsAtTheUserCodePriority [
 	            self textFrom: (self callToolNamed: 'evaluate' withArguments: { (#code -> 'Processor activePriority') } asDictionary) ].
 	self assert: (self valueAsACall: priority) equals: Processor userSchedulingPriority printString.
 	self assert: priority value equals: Processor userSchedulingPriority printString
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateRunsTheHandlersOfTheCodeAsAProcessOfItsOwnDoes [
+	"The default action of a notification may signal more, and the handlers of the code hear of it, whether it is an error, another notification, or what a warning raises when no one handles it. Where the code has none, the tool goes on."
+
+	#( '[ MCPToolFailingNotification signal ] on: ZeroDivide do: [ :error | error return: #handled ]'
+	   '[ MCPToolNestedNotification signal ] on: MCPToolDefaultActionNotification do: [ :nested | nested return: #handled ]'
+	   '[ MCPToolNestedNotification signal ] on: MCPToolDefaultActionNotification do: [ :nested | nested resume: ''handled'' ]'
+	   '[ MCPToolNestedNotification signal ] on: MCPToolDefaultActionNotification do: [ :nested | nested pass ]'
+	   '[ MCPToolNestedNotification signal ] on: ZeroDivide do: [ :error | error return: #handled ]'
+	   '[ Warning signal: ''careful''. 5 ] on: UnhandledError do: [ :unhandled | unhandled return: #handled ]'
+	   '[ Warning signal: ''careful''. 5 ] on: UnhandledError do: [ :unhandled | unhandled resume: 6 ]'
+	   '[ Warning signal: ''careful''. 5 ] on: Error do: [ :error | error return: #handled ]'
+	   '| seen | seen := OrderedCollection new. [ [ MCPToolFailingNotification signal ] on: Exception do: [ :each | seen add: each class name. each pass ] ] on: ZeroDivide do: [ :error | seen add: #handled ]. seen asArray'
+	   '| seen | seen := OrderedCollection new. [ MCPToolNestedNotification signal ] on: Notification do: [ :each | seen add: each class name. each outer. seen add: #after. each return: nil ]. seen asArray' )
+		do: [ :code | self assert: (self evaluatedPrintStringOf: code) equals: (self forkedPrintStringOf: code) ]
 ]
 
 { #category : 'tests' }
