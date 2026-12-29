@@ -1,7 +1,7 @@
 "
 The outcome of one test case in a test_run call, counted once.
 
-A test that finished is error, failure, skipped or passed, read from SUnit's own bookkeeping of a result that ran that test alone, in that precedence: an unexpected error, then an unexpected failure or a pass of a test marked <expectedFailure>, then a skip; an expected pass or an expected defect passed. Its issues are the exceptions it raised, one per kind, error class and message, with the places they came from; a test that passed shows none.
+A test that finished is error, failure, skipped or passed, read from SUnit's own bookkeeping of a result that ran that test alone, in that precedence: an unexpected error, then an unexpected failure or a pass of a test marked <expectedFailure>, then a skip; an expected pass or an expected defect passed. Its issues are the exceptions that made this outcome, one per kind, error class and message, with the places they came from; a test that passed shows none.
 
 A test a timeout stopped was interrupted, and says where it was; one the deadline reached first never started. Neither is counted.
 
@@ -198,19 +198,16 @@ MCPTestOutcome >> issues [
 	^ issues ifNil: [ #(  ) ]
 ]
 
-{ #category : 'accessing' }
-MCPTestOutcome >> issuesOfKind: aKind [
-
-	^ self issues select: [ :each | (each at: #kind) = aKind ]
-]
-
 { #category : 'private' }
 MCPTestOutcome >> issuesShownFor: anOutcome from: someIssues [
-	"A test that passed shows no issue, so an expected failure stays hidden. A failure with no issue is a test marked <expectedFailure> that passed, and says so."
+	"The issues that made the outcome. A test that passed shows none, so an expected failure stays hidden, and a skip says nothing of a test that then failed. A failure with no issue is a test marked <expectedFailure> that passed, and says so."
 
+	| shown |
 	anOutcome = 'passed' ifTrue: [ ^ #(  ) ].
-	(anOutcome = 'failure' and: [ someIssues isEmpty ]) ifTrue: [ ^ { self class unexpectedPassIssue } ].
-	^ someIssues asArray
+	shown := someIssues select: [ :each | (each at: #kind) = 'skipped' = (anOutcome = 'skipped') ].
+	^ (anOutcome = 'failure' and: [ shown isEmpty ])
+		  ifTrue: [ { self class unexpectedPassIssue } ]
+		  ifFalse: [ shown asArray ]
 ]
 
 { #category : 'accessing' }

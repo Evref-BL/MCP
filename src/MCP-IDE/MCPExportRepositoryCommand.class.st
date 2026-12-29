@@ -30,6 +30,13 @@ MCPExportRepositoryCommand class >> repository: aRepository [
 		  initializeRepository: aRepository
 ]
 
+{ #category : 'accessing' }
+MCPExportRepositoryCommand >> agreementText [
+	"How the image and the files stand once the image has nothing to write."
+
+	^ 'the image matches its files'
+]
+
 { #category : 'private' }
 MCPExportRepositoryCommand >> classesBelowRemovedOnes [
 	"The classes to write whose superclass was removed from the image. Pharo leaves them below its obsolete copy, which no other image has."
@@ -40,6 +47,12 @@ MCPExportRepositoryCommand >> classesBelowRemovedOnes [
 							  stream nextPutAll:
 								  ((package definedClasses select: [ :class | class superclass isNotNil and: [ class superclass isObsolete ] ]) asArray
 									   sort: [ :a :b | a name <= b name ]) ] ] ]
+]
+
+{ #category : 'private' }
+MCPExportRepositoryCommand >> definedNameIn: bytes [
+
+	^ (self tonelFileFrom: bytes) ifNotNil: [ :file | file definedName ]
 ]
 
 { #category : 'private - filetree' }
@@ -130,6 +143,18 @@ MCPExportRepositoryCommand >> filesOf: anIcePackage [
 		  in: repository
 ]
 
+{ #category : 'private' }
+MCPExportRepositoryCommand >> formerPathOf: aPath in: files [
+	"The path the same Tonel file had before the export, when only the case of its name differed, or nil. A class renamed so has its file renamed too."
+
+	| name |
+	name := (self definedNameIn: (files at: aPath)) ifNil: [ ^ nil ].
+	^ filesBefore keys
+		  detect: [ :each |
+			  (each sameAs: aPath) and: [ (files includesKey: each) not and: [ (self definedNameIn: (filesBefore at: each)) = name ] ] ]
+		  ifNone: [ nil ]
+]
+
 { #category : 'accessing' }
 MCPExportRepositoryCommand >> headWarnings [
 	"What to say, to a caller that writes nothing, of an export that would refuse."
@@ -141,6 +166,21 @@ MCPExportRepositoryCommand >> headWarnings [
 MCPExportRepositoryCommand >> initializeRepository: aRepository [
 
 	repository := aRepository
+]
+
+{ #category : 'private' }
+MCPExportRepositoryCommand >> keepFormerNamesOf: files [
+	"The Tonel writer names a file as its class. A file whose name differed from it only in case gets its name back: on a disk that ignores case, git does not see that rename. The files are those of the packages, by path, as export left them."
+
+	| root |
+	root := repository location asFileReference.
+	(files keys reject: [ :each | filesBefore includesKey: each ]) do: [ :path |
+			(self formerPathOf: path in: files) ifNotNil: [ :former |
+					| bytes |
+					bytes := files removeKey: path.
+					files at: former put: bytes.
+					(root resolveString: path) ensureDelete.
+					self write: bytes to: (root resolveString: former) ] ]
 ]
 
 { #category : 'private - filetree' }
@@ -181,6 +221,19 @@ MCPExportRepositoryCommand >> newDirectoryPaths [
 { #category : 'accessing' }
 MCPExportRepositoryCommand >> note [
 	"What the caller should know of how the packages were written, or an empty string."
+
+	^ ''
+]
+
+{ #category : 'accessing' }
+MCPExportRepositoryCommand >> nothingToWriteText [
+
+	^ 'nothing to write, its files already hold what the image has.'
+]
+
+{ #category : 'accessing' }
+MCPExportRepositoryCommand >> otherCodeInFilesText [
+	"A sentence, after a blank, on what the files hold otherwise than the image and an export leaves as it is, or an empty string."
 
 	^ ''
 ]
@@ -268,12 +321,14 @@ MCPExportRepositoryCommand >> warningsForClassesBelowRemovedOnes [
 { #category : 'executing' }
 MCPExportRepositoryCommand >> write [
 
-	| packages |
+	| files packages |
 	packages := self packagesToWrite.
 	directoriesBefore := self existingDirectoryPathsOf: packages in: repository.
 	filesBefore := self snapshotFilesFor: repository packages: packages.
 	self writePackages.
-	self restoreWhatExportOnlyRewrote: self filesNow in: repository fromSnapshot: filesBefore
+	files := self filesNow.
+	self keepFormerNamesOf: files.
+	self restoreWhatExportOnlyRewrote: files in: repository fromSnapshot: filesBefore
 ]
 
 { #category : 'private' }

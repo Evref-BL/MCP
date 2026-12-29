@@ -27,11 +27,12 @@ calling anything unsaved or at risk.
   other exports leave them as they are. A mark
   says where to look, not that something differs: an edit that was undone, or
   a test that compiled and removed a method, leaves one too.
-- `repository_change_list` compares a repository's marked packages with its
-  files, every package once git moved HEAD outside the image, and names those
-  that really differ, and the files git sees changed.
-  Anything not committed is in one of them. It warns when HEAD changed
-  something the image lacks.
+- `repository_change_list` names the packages that really differ from the
+  files, and the files git sees changed. Anything not committed is in one of
+  them. It compares the packages Iceberg marks and those whose files git sees
+  changed, or every package once git moved HEAD outside the image. It warns
+  when HEAD changed something the image lacks. For an image older than its
+  checkout, see below what it names.
 - To know whether one change is committed, compare `method_get` with the
   class's file at `HEAD` (`git show HEAD:<path>`).
 
@@ -73,6 +74,9 @@ image since. The files keep what others changed. The same holds for a project
 the image was built with, such as Spec, once its checkout is attached with
 `repository_attach`.
 
+- `repository_change_list` names as modified only the packages that the image
+  changed since that commit. It says apart in which other packages the files
+  hold other code than the image. An export leaves those as they are.
 - When the image and the files both changed a method or a class, or one
   changed a class that the other removed, they refuse and name it. Compile in
   the image what both should hold, then call `repository_head_adopt`, and

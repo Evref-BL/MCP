@@ -78,13 +78,19 @@ MCPToolRepositoryOperationTest >> attachRepositoryNamed: aRepositoryName locatio
 			  (#packages -> packageNames) } asDictionary
 ]
 
-{ #category : 'private - line endings' }
-MCPToolRepositoryOperationTest >> changeListPathsOf: aRepositoryName [
+{ #category : 'private' }
+MCPToolRepositoryOperationTest >> changeListNamesUnder: aKey of: aRepositoryName [
 
 	| result |
 	result := self callToolNamed: 'repository_change_list' withArguments: { (#repository -> aRepositoryName) } asDictionary.
 	self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
-	^ ((self dataFrom: result) at: #modifiedPaths ifAbsent: [ #(  ) ]) asArray
+	^ ((self dataFrom: result) at: aKey ifAbsent: [ #(  ) ]) asArray
+]
+
+{ #category : 'private - line endings' }
+MCPToolRepositoryOperationTest >> changeListPathsOf: aRepositoryName [
+
+	^ self changeListNamesUnder: #modifiedPaths of: aRepositoryName
 ]
 
 { #category : 'private' }
@@ -1408,6 +1414,21 @@ MCPToolRepositoryOperationTest >> testAttachedCheckoutAtTheLoadedVersionStaysOnI
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testChangeListComparesAPackageWhoseFilesWereEdited [
+	"The image holds what the last commit does, so Iceberg marks nothing, while the files hold an edit that nobody committed."
+
+	self withCommittedCheckoutEndingLinesWith: String lf do: [ :repositoryName :location |
+			| committed file |
+			file := location / 'src' / 'MCPLineEnds-A' / 'MCPLineEndsAlpha.class.st'.
+			committed := file contents.
+			self write: (committed copyReplaceAll: '^ 1' with: '^ 100') to: file.
+			self assert: (self changeListNamesUnder: #imageModifiedPackages of: repositoryName) equals: #( 'MCPLineEnds-A' ).
+			self write: committed , String lf to: file.
+			self assertEmpty: (self changeListNamesUnder: #imageModifiedPackages of: repositoryName).
+			self assert: (self changeListPathsOf: repositoryName) equals: #( 'src/MCPLineEnds-A/MCPLineEndsAlpha.class.st' ) ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testChangeListNamesThePathsGitNames [
 
 	self withCommittedCheckoutEndingLinesWith: String lf do: [ :repositoryName :location |
@@ -2613,6 +2634,30 @@ MCPToolRepositoryOperationTest >> testExportHonoursTheTonelVersionTheCheckoutPin
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportKeepsAFileNameThatDiffersFromItsClassOnlyInCase [
+	"The writer names a file as its class. On a disk that ignores case, git does not see that rename, and the export would do it again after every checkout."
+
+	| path |
+	path := 'src/MCPLineEnds-A/MCPLineEndsALPHA.class.st'.
+	self withCommittedCheckoutEndingLinesWith: String lf do: [ :repositoryName :location |
+			| paths |
+			self git: 'mv src/MCPLineEnds-A/MCPLineEndsAlpha.class.st ' , path in: location.
+			self commitAllIn: location message: 'Name a file otherwise'.
+			self adoptHeadOf: repositoryName.
+			paths := self filePathsIn: location.
+			self assert: (paths includes: path).
+			self
+				assert: (self summaryFrom: (self exportRepositoryNamed: repositoryName))
+				equals: 'Exported repository ' , repositoryName , ': nothing to write, its files already hold what the image has.'.
+			self assert: (self filePathsIn: location) equals: paths.
+			self assertEmpty: (self uncommittedPathsIn: location).
+			self compile: 'one' answering: '10' in: 'MCPLineEndsAlpha'.
+			self assert: ((self dataFrom: (self exportRepositoryNamed: repositoryName)) at: #written) asArray equals: { path }.
+			self assert: (self filePathsIn: location) equals: paths.
+			self assert: (self uncommittedPathsIn: location) asArray equals: { path } ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testExportKeepsAnOrderOnlyRewriteOutOfWritten [
 	"A committed class file whose methods are not in the writer's order is written back as it was, so export wrote nothing."
 
@@ -3144,6 +3189,21 @@ MCPToolRepositoryOperationTest >> testExportRefusesWhenNoRegisteredPackageIsInTh
 						 format: {
 								 repositoryName.
 								 absentPackageName }) ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportRenamesTheFileOfAClassRenamedOnlyInCase [
+
+	| renamed |
+	renamed := 'MCPLineEndsALPHA'.
+	self withCommittedCheckoutEndingLinesWith: String lf do: [ :repositoryName :location |
+			[
+				| names |
+				(self classNamed: 'MCPLineEndsAlpha') rename: renamed.
+				self exportRepositoryNamed: repositoryName.
+				names := self filePathsIn: location.
+				self assert: (names includes: 'src/MCPLineEnds-A/MCPLineEndsALPHA.class.st').
+				self deny: (names includes: 'src/MCPLineEnds-A/MCPLineEndsAlpha.class.st') ] ensure: [ self removeClassNamed: renamed ] ]
 ]
 
 { #category : 'tests' }

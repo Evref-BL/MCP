@@ -55,6 +55,7 @@ MCPToolExportRepository >> filesChangedBy: export in: aRepository [
 		  (#written -> written).
 		  (#deleted -> deleted).
 		  (#note -> export note).
+		  (#nothingToWriteText -> export nothingToWriteText).
 		  (#warnings -> gitWarnings).
 		  ((alsoUncommitted isNotEmpty and: [ MCPIcebergCommitInfo isNoCommit: aRepository headCommit ])
 			   ifTrue: [ #alsoUncommittedCount -> alsoUncommitted size ]
@@ -131,7 +132,7 @@ MCPToolExportRepository >> summaryForExportOf: aRepository files: files [
 			  (files at: #packages) ifNotEmpty: [ :names | stream << 'wrote ' << (', ' join: names) << ', not committed yet.' ] ifEmpty: [
 					  changedPaths
 						  ifNotEmpty: [ stream << 'wrote ' << (', ' join: changedPaths asArray sort) << ', not committed yet.' ]
-						  ifEmpty: [ stream << 'nothing to write, its files already hold what the image has.' ] ].
+						  ifEmpty: [ stream << (files at: #nothingToWriteText) ] ].
 			  (files at: #note) ifNotEmpty: [ :note | stream << ' ' << note ].
 			  files at: #alsoUncommittedCount ifPresent: [ :count |
 					  stream << ' The branch has no commit yet, so git counts ' << (changedPaths

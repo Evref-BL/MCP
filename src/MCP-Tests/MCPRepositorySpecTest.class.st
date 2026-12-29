@@ -251,10 +251,10 @@ MCPRepositorySpecTest >> testDiffDataAndSummaryNameTheChanges [
 	self assert: (data at: #imageModifiedPackages) equals: #( 'MCP' ).
 	self assert: (data at: #modifiedPaths) equals: #( 'src/MCP.package' ).
 	self
-		assert: (tool summaryForChangesOf: repository imageModifiedPackages: #( 'MCP' ) modifiedPaths: #( 'src/MCP.package' ))
+		assert: (tool summaryForChangesOf: repository imageModifiedPackages: #( 'MCP' ) modifiedPaths: #( 'src/MCP.package' ) export: (MCPExportRepositoryCommand repository: repository))
 		equals: 'Repository MCP Diff Repository has uncommitted changes.'.
 	self
-		assert: (tool summaryForChangesOf: repository imageModifiedPackages: #(  ) modifiedPaths: #(  ))
+		assert: (tool summaryForChangesOf: repository imageModifiedPackages: #(  ) modifiedPaths: #(  ) export: (MCPExportRepositoryCommand repository: repository))
 		equals: 'Repository MCP Diff Repository has no uncommitted changes: the image matches its files and git sees none.'
 ]
 

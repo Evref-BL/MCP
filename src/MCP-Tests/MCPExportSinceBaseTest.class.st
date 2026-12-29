@@ -32,6 +32,18 @@ MCPExportSinceBaseTest >> assertAChangeOf: aSelector isExportedAloneTo: aReposit
 					 << self alphaPath ])
 ]
 
+{ #category : 'asserting' }
+MCPExportSinceBaseTest >> assertChangeListOf: aRepositoryName says: aString [
+
+	self
+		assert:
+		(self summaryFrom:
+			 (self callToolNamed: 'repository_change_list' withArguments: { (#repository -> aRepositoryName) } asDictionary))
+		equals: ('Repository {1} has {2}' format: {
+			 aRepositoryName.
+			 aString })
+]
+
 { #category : 'helpers' }
 MCPExportSinceBaseTest >> attachWorktreeOf: aLocation named: aRepositoryName at: aWorktreeLocation [
 
@@ -150,6 +162,43 @@ MCPExportSinceBaseTest >> testAnImageLikeItsBaseWritesNothing [
 			self assertEmpty: (self changeListWarningsOf: repositoryName).
 			self assertSilentExportOf: repositoryName.
 			self assertEmpty: (self uncommittedPathsIn: location) ]
+]
+
+{ #category : 'tests' }
+MCPExportSinceBaseTest >> testAnImageWithOtherCodeThanItsFilesIsNotSaidToMatchThem [
+	"The image changed nothing, so nothing is to be written, but the files hold what HEAD changed since the commit the image was built from."
+
+	self withOlderImageDo: [ :repositoryName :location |
+		| result |
+		self
+			assertChangeListOf: repositoryName
+			says:
+			'no uncommitted changes: its files hold all that the image changed and git sees none. The files hold other code than the image in MCPLineEnds-A, MCPLineEnds-B, which an export leaves as it is.'.
+		result := self commitRepositoryNamed: repositoryName message: 'Never made'.
+		self assert: ((self errorFrom: result) at: #errorCode) equals: 'RepositoryNothingToCommit'.
+		self assert: ((self summaryFrom: result) endsWith:
+			 'has nothing to commit: its files hold all that the image changed and git sees no change in its checkout. The files hold other code than the image in MCPLineEnds-A, MCPLineEnds-B, which an export leaves as it is.').
+		self assert: ((self summaryFrom: (self exportRepositoryNamed: repositoryName)) includesSubstring:
+			 'nothing to write, its files already hold what the image changed.').
+
+		self compile: 'one' answering: '11' in: 'MCPLineEndsAlpha'.
+		self
+			assertChangeListOf: repositoryName
+			says: 'uncommitted changes. The files hold other code than the image in MCPLineEnds-B, which an export leaves as it is.' ]
+]
+
+{ #category : 'tests' }
+MCPExportSinceBaseTest >> testAnUncommittedEditTheImageLacksIsSaid [
+	"Nothing marks the package: the image holds it as HEAD does."
+
+	self withCheckoutDo: [ :repositoryName :location |
+		MCPRepositoryCommand new keepBaseCommitId: (self git: 'rev-parse HEAD' in: location) of: (self repositoryNamed: repositoryName).
+		self assertChangeListOf: repositoryName says: 'no uncommitted changes: the image matches its files and git sees none.'.
+		self method: 'two' answering: '22' ofFile: (self betaFileIn: location).
+		self
+			assertChangeListOf: repositoryName
+			says: 'uncommitted changes. The files hold other code than the image in MCPLineEnds-B, which an export leaves as it is.'.
+		self assert: (self changeListPathsOf: repositoryName) equals: { self betaPath } ]
 ]
 
 { #category : 'tests' }
@@ -502,6 +551,26 @@ MCPExportSinceBaseTest >> testReloadMakesHeadTheBase [
 			self compile: 'two' answering: '3' in: 'MCPLineEndsAlpha'.
 			self assertSilentExportOf: repositoryName.
 			self assert: (self uncommittedPathsIn: location) equals: { self alphaPath } ]
+]
+
+{ #category : 'tests' }
+MCPExportSinceBaseTest >> testTheFilesASparseCheckoutLeftOutHoldNoOtherCode [
+
+	self withSparseCheckoutDo: [ :repositoryName :location |
+		self assertChangeListOf: repositoryName says: 'no uncommitted changes: the image matches its files and git sees none.' ]
+]
+
+{ #category : 'tests' }
+MCPExportSinceBaseTest >> testWhatHeadBroughtWithoutTheImageIsSaid [
+	"A pull moves HEAD away from the commit that Iceberg compares the image with, so nothing marks the package."
+
+	self withCheckoutDo: [ :repositoryName :location |
+		MCPRepositoryCommand new keepBaseCommitId: (self git: 'rev-parse HEAD' in: location) of: (self repositoryNamed: repositoryName).
+		self commitProbeOutsideTheImageTo: (self alphaFileIn: location).
+		self
+			assertChangeListOf: repositoryName
+			says:
+			'no uncommitted changes: its files hold all that the image changed and git sees none. The files hold other code than the image in MCPLineEnds-A, which an export leaves as it is.' ]
 ]
 
 { #category : 'helpers' }

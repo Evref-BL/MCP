@@ -1,7 +1,7 @@
 "
 The tests a test_run call ran, counted and grouped for its answer.
 
-It counts each test once, from the outcomes of the selections it ran, and says each issue once: the issues of the same kind, error class, message and places, across tests, are one entry naming every test they hit. It also names the tests that still refer to removed classes, grouped by those classes, with the methods that still hold a removed class whose name a class has again, and the selections that selected no test, and lists what a timeout left to run as test_run arguments.
+It counts each test once, from the outcomes of the selections it ran, lists each under its own outcome alone, and says each issue once: the issues of the same kind, error class, message and places, across tests, are one entry naming every test they hit. It also names the tests that still refer to removed classes, grouped by those classes, with the methods that still hold a removed class whose name a class has again, and the selections that selected no test, and lists what a timeout left to run as test_run arguments.
 "
 Class {
 	#name : 'MCPRunTestsResult',
@@ -87,16 +87,17 @@ MCPRunTestsResult >> countOf: aSelector [
 
 { #category : 'converting' }
 MCPRunTestsResult >> entryForIssueGroup: someTestIssues [
-	"The tests an issue hit, each once, and what it says. A statement is said only for a group of one test, so that tests failing the same way still group. A note follows from the error class and message, so it is the group's. Empty fields are left out."
+	"The tests an issue hit, each once, and what it says. A failed test names the class only of an error, and a test in error that of a failed assertion too, which tells the two apart. A statement is said only for a group of one test, so that tests failing the same way still group. A note follows from the error class and message, so it is the group's. Empty fields are left out."
 
-	| data issue |
+	| data issue outcome |
+	outcome := someTestIssues first key.
 	issue := someTestIssues first value.
 	data := Dictionary new.
 	data at: #tests put: (self testNamesOf: (someTestIssues collect: [ :each | each key ])).
-	(issue at: #kind) = 'skipped' ifTrue: [
+	outcome isSkipped ifTrue: [
 			(issue at: #message) ifNotEmpty: [ :reason | data at: #reason put: reason ].
 			^ data ].
-	(issue at: #kind) = 'error' ifTrue: [ data at: #errorClass put: (issue at: #errorClass) asString ].
+	(outcome isError or: [ (issue at: #kind) = 'error' ]) ifTrue: [ data at: #errorClass put: (issue at: #errorClass) asString ].
 	(issue at: #message) ifNotEmpty: [ :message | data at: #message put: message ].
 	(issue at: #locations) ifNotEmpty: [ :locations | data at: #locations put: locations asArray ].
 	(issue at: #removedClasses ifAbsent: [ #(  ) ]) ifNotEmpty: [ :names | data at: #removedClasses put: names asArray ].
@@ -114,7 +115,7 @@ MCPRunTestsResult >> errorCount [
 { #category : 'converting' }
 MCPRunTestsResult >> errorDictionaries [
 
-	^ self issueEntriesOfKind: 'error'
+	^ self issueEntriesOf: 'error'
 ]
 
 { #category : 'converting' }
@@ -126,7 +127,7 @@ MCPRunTestsResult >> failureCount [
 { #category : 'converting' }
 MCPRunTestsResult >> failureDictionaries [
 
-	^ self issueEntriesOfKind: 'failure'
+	^ self issueEntriesOf: 'failure'
 ]
 
 { #category : 'initialization' }
@@ -172,25 +173,25 @@ MCPRunTestsResult >> isClassDefinedAgain: aClassName [
 ]
 
 { #category : 'converting' }
-MCPRunTestsResult >> issueEntriesOfKind: aKind [
-	"One entry per issue of aKind, said once for every test it hit, in the order the first of those tests ran."
+MCPRunTestsResult >> issueEntriesOf: anOutcome [
+	"One entry per issue of the tests with anOutcome, said once for every test it hit, in the order the first of those tests ran."
 
-	^ (self issueGroupsOfKind: aKind) collect: [ :each | self entryForIssueGroup: each ] as: Array
+	^ (self issueGroupsOf: anOutcome) collect: [ :each | self entryForIssueGroup: each ] as: Array
 ]
 
 { #category : 'converting' }
-MCPRunTestsResult >> issueGroupsOfKind: aKind [
-	"The issues of aKind, as groups of test -> issue: issues with the same error class, message and places, across tests, are one group. A skip's line says no place, so skips are grouped by their reason alone. An unexpected pass raised nothing, so its issue has no error class."
+MCPRunTestsResult >> issueGroupsOf: anOutcome [
+	"The issues of the tests with anOutcome, as groups of test -> issue: issues with the same error class, message and places, across tests, are one group. A test is listed under its own outcome alone, whatever kinds of issue it raised. A skip's line says no place, so skips are grouped by their reason alone. An unexpected pass raised nothing, so its issue has no error class."
 
 	| groups |
 	groups := OrderedCollection new.
-	self outcomes do: [ :outcome |
-			(outcome issuesOfKind: aKind) do: [ :issue |
+	self outcomes select: [ :each | each outcome = anOutcome ] thenDo: [ :outcome |
+			outcome issues do: [ :issue |
 					| key |
 					key := {
 						       (issue at: #errorClass ifAbsent: [ '' ]) asString.
 						       (issue at: #message).
-						       (aKind = 'skipped'
+						       (outcome isSkipped
 							        ifTrue: [ #(  ) ]
 							        ifFalse: [ (issue at: #locations) asArray ]) }.
 					(groups detect: [ :each | each key = key ] ifNone: [ groups add: key -> OrderedCollection new ]) value add: outcome -> issue ] ].
@@ -278,7 +279,7 @@ MCPRunTestsResult >> skippedCount [
 { #category : 'converting' }
 MCPRunTestsResult >> skippedDictionaries [
 
-	^ self issueEntriesOfKind: 'skipped'
+	^ self issueEntriesOf: 'skipped'
 ]
 
 { #category : 'converting' }

@@ -7,7 +7,7 @@ Tonel's writer sorts the methods of a file. A file that keeps them in another or
 
 Pharo's own TonelParser finds where each method ends, so brackets, or a whole Tonel method, in a string or a comment are left alone.
 
-beginning is a string, and so is ending, the blanks after the last method. methods has the text of each method, with the blank lines and the category line above it, by its class, its side and its selector.
+definedName is the name of the class, the trait or the extended class. beginning is a string, and so is ending, the blanks after the last method. methods has the text of each method, with the blank lines and the category line above it, by its class, its side and its selector.
 "
 Class {
 	#name : 'MCPTonelFile',
@@ -15,7 +15,8 @@ Class {
 	#instVars : [
 		'beginning',
 		'methods',
-		'ending'
+		'ending',
+		'definedName'
 	],
 	#category : 'MCP-IDE-Utilities',
 	#package : 'MCP-IDE',
@@ -39,6 +40,13 @@ MCPTonelFile >> contentsInOrderOf: aTonelFile [
 			  stream << beginning.
 			  (self methodKeysInOrderOf: aTonelFile) do: [ :each | stream << (methods at: each) ].
 			  stream << ending ]
+]
+
+{ #category : 'accessing' }
+MCPTonelFile >> definedName [
+	"The name of the class, the trait or the extended class, or nil when the file gives none."
+
+	^ definedName
 ]
 
 { #category : 'private' }
@@ -78,7 +86,7 @@ MCPTonelFile >> readFrom: aString [
 	stream
 		upTo: ${;
 		skip: -1.
-	parser metadata.
+	definedName := parser metadata at: #name ifPresent: [ :name | name asString ] ifAbsent: [ nil ].
 	beginning := aString copyFrom: 1 to: stream position.
 	self readMethodsOf: aString from: stream with: parser
 ]

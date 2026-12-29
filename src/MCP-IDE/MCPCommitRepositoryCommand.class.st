@@ -234,11 +234,13 @@ MCPCommitRepositoryCommand >> repositoryHasNoCommit: aRepository [
 { #category : 'private - signaling' }
 MCPCommitRepositoryCommand >> signalNothingToCommitIn: aRepository [
 
+	| export |
+	export := MCPExportRepositoryCommand repository: aRepository.
 	MCPCommandError
 		signalErrorCode: #RepositoryNothingToCommit
 		message: (String streamContents: [ :stream |
-					 stream << 'Repository ' << aRepository name
-					 << ' has nothing to commit: the image matches its files and git sees no change in its checkout.' ])
+			 stream << 'Repository ' << aRepository name << ' has nothing to commit: ' << export agreementText
+				 << ' and git sees no change in its checkout.' << export otherCodeInFilesText ])
 		details: { (#repository -> aRepository name) } asDictionary
 ]
 
