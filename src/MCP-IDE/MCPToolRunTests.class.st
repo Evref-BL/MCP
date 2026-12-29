@@ -413,7 +413,7 @@ MCPToolRunTests >> timeoutSecondsProperty [
 
 { #category : 'private' }
 MCPToolRunTests >> timeoutSentenceOn: stream for: data [
-	"Timed out after <duration>[, during <test>[, in <location>]]. <M test(s)> not run, listed below as test_run arguments. A timeout of 0 runs nothing, and says so."
+	"Timed out after <duration>[, during <test>[, in <location>]].[ That test could not be stopped: ...] <M test(s)> not run, listed below as test_run arguments. A timeout of 0 runs nothing, and says so."
 
 	| milliseconds notRun |
 	milliseconds := self valueIn: data at: #timeoutMilliseconds.
@@ -433,16 +433,20 @@ MCPToolRunTests >> timeoutSentenceOn: stream for: data [
 			stream
 				nextPutAll: ' after ';
 				nextPutAll: (MCPStructuredTestResult textForDuration: (Duration milliSeconds: milliseconds)) ].
-	(self valueIn: data at: #interrupted) ifNotNil: [ :interrupted |
+	(self valueIn: data at: #interrupted) ifNil: [ stream nextPut: $. ] ifNotNil: [ :interrupted |
 			stream
 				nextPutAll: ', during ';
 				nextPutAll: (self valueIn: interrupted at: #test).
 			(self valueIn: interrupted at: #location) ifNotNil: [ :location |
 					stream
 						nextPutAll: ', in ';
-						nextPutAll: location ] ].
+						nextPutAll: location ].
+			stream nextPut: $..
+			(self valueIn: interrupted at: #held) = true ifTrue: [
+					stream nextPutAll:
+						' That test could not be stopped: a call to a library holds it, or it is suspended. It is stopped once it goes on.' ] ].
 	stream
-		nextPutAll: '. ';
+		space;
 		nextPutAll: notRun
 ]
 

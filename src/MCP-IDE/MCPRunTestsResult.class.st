@@ -140,12 +140,13 @@ MCPRunTestsResult >> initializeOutcomes: someOutcomes timedOut: aBoolean unrunTe
 
 { #category : 'converting' }
 MCPRunTestsResult >> interruptedDictionaryFor: anOutcome [
-	"The test a timeout interrupted, and where it was unless that was the test method."
+	"The test a timeout interrupted, where it was unless that was the test method, and whether it is held there still."
 
 	| entry |
 	entry := Dictionary new.
 	entry at: #test put: anOutcome name.
 	anOutcome location ifNotNil: [ :location | entry at: #location put: location ].
+	anOutcome isHeld ifTrue: [ entry at: #held put: true ].
 	^ entry
 ]
 

@@ -208,6 +208,15 @@ seconds for a long suite. A client that reads this argument waits that long for
 the answer; a client with a fixed limit loses the answer past that limit. The
 tests that had no time to run are listed as arguments for the next call.
 
+A test that is in a call to a library when the time runs out cannot be stopped
+there without harm to the image. `test_run` stops it when that call returns.
+When the call does not return within a few seconds, the answer comes without
+it: it names the test, says that it could not be stopped, and gives the results
+so far. That test is stopped once the call returns. The same holds for what a
+stopped test still runs, such as its `tearDown`. While a library runs
+without calling back into Pharo, the whole image waits, and no tool answers
+until it is done.
+
 An evaluation stops at its `timeoutSeconds`; work that takes longer runs in a
 process forked at `Processor userBackgroundPriority` that writes its result to
 a file, which a later call reads. That process must handle its own errors and

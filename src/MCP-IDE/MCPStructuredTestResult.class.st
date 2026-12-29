@@ -338,6 +338,13 @@ MCPStructuredTestResult >> issues [
 ]
 
 { #category : 'private' }
+MCPStructuredTestResult >> liveIssueFrom: anException forTestCase: aTestCase [
+	"SUnit signals its time limit wherever the test is, under the lock of the symbol table too. Reading the issue makes symbols, and would wait there for the test itself, until the next limit ended the whole run."
+
+	^ MCPSymbolTableLock value: [ self issueFrom: anException forTestCase: aTestCase ] interrupting: anException signalerContext
+]
+
+{ #category : 'private' }
 MCPStructuredTestResult >> messageOf: anException forTestCase: aTestCase [
 	"A time limit SUnit enforced has no message of its own, so it says which limit it was."
 
@@ -353,21 +360,35 @@ MCPStructuredTestResult >> record: anException forTestCase: aTestCase [
 	"The issue is read first, while the stack that signalled is live, and kept once SUnit counted it. An exception that SUnit passes on, as it does a deprecation, resumes the test there and is no issue of it."
 
 	| issue |
-	issue := self issueFrom: anException forTestCase: aTestCase.
+	issue := self liveIssueFrom: anException forTestCase: aTestCase.
 	anException sunitAnnounce: aTestCase toResult: self.
 	self addIssue: issue
 ]
 
 { #category : 'running' }
+MCPStructuredTestResult >> recordUnhandled: anException forTestCase: aTestCase [
+	"SUnit's results leave a halt, and any other exception that is neither an error nor a notification, to whoever runs the test. SUnit's report, which its command line writes, counts a halt as an error of the test, and so does this. The default action does not run: it opens a debugger for a halt, and quits the image for an Exit."
+
+	| issue |
+	issue := self liveIssueFrom: anException forTestCase: aTestCase.
+	self addError: aTestCase.
+	self addIssue: issue
+]
+
+{ #category : 'running' }
 MCPStructuredTestResult >> runCase: aTestCase [
+	"What SUnit sorts goes to the inner handler. The outer one takes the rest, so that one test cannot end the run of the others."
 
 	[
-		aTestCase announce: TestCaseStarted withResult: self.
-		aTestCase runCaseManaged.
-		aTestCase announce: TestCaseEnded withResult: self.
-		self addPass: aTestCase ]
-		on: self class failure , self class skip , self class warning , self class error
-		do: [ :ex | self record: ex forTestCase: aTestCase ]
+		[
+			aTestCase announce: TestCaseStarted withResult: self.
+			aTestCase runCaseManaged.
+			aTestCase announce: TestCaseEnded withResult: self.
+			self addPass: aTestCase ]
+			on: self class failure , self class skip , self class warning , self class error
+			do: [ :ex | self record: ex forTestCase: aTestCase ] ]
+		on: Exception - Notification
+		do: [ :ex | self recordUnhandled: ex forTestCase: aTestCase ]
 ]
 
 { #category : 'private' }

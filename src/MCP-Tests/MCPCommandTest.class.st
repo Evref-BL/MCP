@@ -15,6 +15,25 @@ MCPCommandTest >> divideByZero [
 ]
 
 { #category : 'tests' }
+MCPCommandTest >> testACallThatLeavesItsProcessWaitsForItNoLonger [
+	"The call answers at once, and what its process raises later ends there: it is no error of the call, and opens no debugger."
+
+	| answer ended gate |
+	self timeLimit: 10 seconds.
+	gate := Semaphore new.
+	ended := Semaphore new.
+	answer := MCPCommand new
+		          runForCaller: [ :leaving |
+				          leaving value.
+				          gate wait.
+				          [ self divideByZero ] ensure: [ ended signal ] ]
+		          named: 'mcp-command-probe'.
+	self assert: answer isNil.
+	gate signal.
+	ended wait
+]
+
+{ #category : 'tests' }
 MCPCommandTest >> testAStopRunsAboveOnlyAProcessWaitingForACommand [
 	"Code waiting for a command's process, which may run code at its priority, is stopped from just above it; code that waits for none, a command's own process included, from its own priority, where its ensure blocks belong."
 

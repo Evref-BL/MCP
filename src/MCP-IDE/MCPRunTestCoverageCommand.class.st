@@ -8,7 +8,8 @@ Class {
 		'coverageScope',
 		'includeCoveredMethods',
 		'methodLimit',
-		'leftOutMethodCount'
+		'leftOutMethodCount',
+		'coverageResult'
 	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
@@ -61,29 +62,40 @@ MCPRunTestCoverageCommand >> methodLimit: anInteger [
 	methodLimit := anInteger
 ]
 
+{ #category : 'private - held' }
+MCPRunTestCoverageCommand >> resultWith: anOutcomeOrNil [
+	"What the tests that ran by now covered. The link stays in the measured methods until the process left behind ends."
+
+	^ coverageResult
+		  finishWithTestResult: (super resultWith: anOutcomeOrNil);
+		  yourself
+]
+
 { #category : 'private' }
 MCPRunTestCoverageCommand >> runSelectionsUntil: deadline [
-	"The link runs at the base level only, so recording an entry, which sends to collections the scope may hold, records nothing more."
+	"The link runs at the base level only, so recording an entry, which sends to collections the scope may hold, records nothing more. The answer is nil once the call left this process."
 
-	| measured result link |
+	| measured link |
 	measured := coverageScope methods reject: [ :each | self shouldIgnoreMethod: each ].
 	leftOutMethodCount := measured count: [ :each | self isInstrumentationMethod: each ].
-	result := MCPTestCoverageResult new
-		          methods: (measured reject: [ :each | self isInstrumentationMethod: each ]);
-		          includeCoveredMethods: includeCoveredMethods;
-		          methodLimit: methodLimit;
-		          yourself.
+	coverageResult := MCPTestCoverageResult new
+		                  methods: (measured reject: [ :each | self isInstrumentationMethod: each ]);
+		                  includeCoveredMethods: includeCoveredMethods;
+		                  methodLimit: methodLimit;
+		                  yourself.
 	link := MetaLink new
-		        metaObject: result executedNodes;
+		        metaObject: coverageResult executedNodes;
 		        selector: #add:;
 		        arguments: #( node );
 		        level: 0;
 		        yourself.
-	[
-		result nodesToInstrument do: [ :each | each link: link ].
-		result executedNodes removeAll.
-		result finishWithTestResult: (super runSelectionsUntil: deadline) ] ensure: [ link uninstall ].
-	^ result
+	^ [
+		  coverageResult nodesToInstrument do: [ :each | each link: link ].
+		  coverageResult executedNodes removeAll.
+		  (super runSelectionsUntil: deadline) ifNotNil: [ :result |
+				  coverageResult
+					  finishWithTestResult: result;
+					  yourself ] ] ensure: [ link uninstall ]
 ]
 
 { #category : 'private' }

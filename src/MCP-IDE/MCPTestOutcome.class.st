@@ -25,6 +25,17 @@ Class {
 }
 
 { #category : 'instance creation' }
+MCPTestOutcome class >> held: aTestCase location: aLocationOrNil [
+	"A test a timeout could not stop, as a call to a library holds it. aLocationOrNil is where it makes that call, unless that is the test method."
+
+	^ self new
+		  initializeTestCase: aTestCase
+		  outcome: 'held'
+		  issues: #(  )
+		  location: aLocationOrNil
+]
+
+{ #category : 'instance creation' }
 MCPTestOutcome class >> interrupted: aTestCase location: aLocationOrNil [
 	"A test a timeout stopped before it finished. aLocationOrNil is where it was, unless that was the test method."
 
@@ -171,13 +182,21 @@ MCPTestOutcome >> isFailure [
 MCPTestOutcome >> isFinished [
 	"Whether the test ran to its end, so that it counts."
 
-	^ (#( 'interrupted' 'notStarted' ) includes: self outcome) not
+	^ (#( 'interrupted' 'held' 'notStarted' ) includes: self outcome) not
+]
+
+{ #category : 'testing' }
+MCPTestOutcome >> isHeld [
+	"Whether the timeout could not stop the test, which was still running when the call answered."
+
+	^ self outcome = 'held'
 ]
 
 { #category : 'testing' }
 MCPTestOutcome >> isInterrupted [
+	"Whether the timeout fell in the test, stopped or not."
 
-	^ self outcome = 'interrupted'
+	^ self outcome = 'interrupted' or: [ self isHeld ]
 ]
 
 { #category : 'testing' }
