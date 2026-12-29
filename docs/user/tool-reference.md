@@ -195,13 +195,21 @@ in the image it would lose, and the packages loaded together with it; the rest
 of the load goes on, and the warning says so. To load over the changes, handle
 `MCMergeOrLoadWarning` with `load` in the code. A package that had no unsaved
 change when the call began is loaded: a load marks a package as changed when
-another package takes a class from it. A method that uses a deprecated name
-stays as it is, where Pharo by itself may rewrite it: an export would write that
-change. To have it rewritten, handle `Deprecation` with
-`resume: deprecation defaultAction` in the code. Code that ends on the
+another package takes a class from it. Code that ends on the
 Transcript itself answers only what it wrote. As in a Playground, a lowercase
 name the code assigns without declaring is a variable of that one call; a name
 it only reads stays undeclared.
+
+A method that sends a deprecated name stays as it is, where Pharo by itself may
+rewrite it: an export would write that change. `test_run` keeps to this too, and
+it holds in the processes that the code forks. To have the method rewritten from
+Pharo 13 on, handle `Deprecation` with `resume: deprecation defaultAction` in
+the code. Before Pharo 13, Pharo rewrites the method before it signals anything,
+so MCP turns the setting `Deprecation activateTransformations` off while the
+code runs, and puts it back after. To have the method rewritten there, turn the
+setting on in the code. A process that still runs after the call is then not
+covered. When Pharo did rewrite a method, `repository_change_list`,
+`repository_export` and `repository_commit` name it.
 
 Code can bring a class and use it in the same call. A class name that nothing
 has yet is looked up when the code reaches it, in two cases: the code wrote the

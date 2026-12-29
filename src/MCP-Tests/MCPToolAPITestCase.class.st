@@ -59,6 +59,27 @@ MCPToolAPITestCase >> dataFrom: aResult [
 	^ structuredContent at: #data
 ]
 
+{ #category : 'private' }
+MCPToolAPITestCase >> ensureDeprecatedNameFixtureIn: aClass [
+	"The method sender of aClass sends a deprecated name, which Pharo would replace with another in it."
+
+	self
+		ensureMethodSource: 'formerName
+
+	self
+		deprecated: ''Use #newName instead.''
+		on: ''2021-01-01''
+		in: #Pharo9
+		transformWith: ''`@receiver formerName'' -> ''`@receiver newName''.
+	^ 42'
+		protocol: 'tests' on: aClass;
+		ensureMethodSource: 'newName
+
+	^ 42'
+		protocol: 'tests' on: aClass;
+		ensureMethodSource: self senderOfDeprecatedNameSource protocol: 'tests' on: aClass
+]
+
 { #category : 'private - results' }
 MCPToolAPITestCase >> entryForReference: aReference in: methods [
 
@@ -183,6 +204,14 @@ MCPToolAPITestCase >> searchScope: scopeAssociations side: aSideName [
 	^ #scope -> (scopeAssociations , { (#side -> aSideName) }) asDictionary
 ]
 
+{ #category : 'private' }
+MCPToolAPITestCase >> senderOfDeprecatedNameSource [
+
+	^ 'sender
+
+	^ self formerName'
+]
+
 { #category : 'private - results' }
 MCPToolAPITestCase >> structuredContentFrom: aResult [
 
@@ -230,4 +259,18 @@ MCPToolAPITestCase >> unvalidatedToolRequestForTool: aTool arguments: someArgume
 MCPToolAPITestCase >> warningsFrom: aResult [
 
 	^ (self structuredContentFrom: aResult) at: #warnings ifAbsent: [ #(  ) ]
+]
+
+{ #category : 'private' }
+MCPToolAPITestCase >> withSenderRewritingDuring: aBlock [
+	"Pharo rewrites the senders of deprecated names by itself, unless the image is set not to, as the one that runs these tests for a build may be."
+
+	| classes previous |
+	classes := #( #Deprecation #BackwardCompatibility )
+		           select: [ :each | self class environment includesKey: each ]
+		           thenCollect: [ :each | self class environment at: each ].
+	previous := classes collect: [ :each | each activateTransformations ].
+	^ [
+		  classes do: [ :each | each activateTransformations: true ].
+		  aBlock value ] ensure: [ classes with: previous do: [ :each :wasActive | each activateTransformations: wasActive ] ]
 ]

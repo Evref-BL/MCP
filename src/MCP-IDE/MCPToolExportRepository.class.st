@@ -76,7 +76,7 @@ MCPToolExportRepository >> keysStatedInSummary [
 
 { #category : 'private - execution' }
 MCPToolExportRepository >> mutateWith: request [
-	"Write the packages the image holds and .project to the checkout, put back what the writer only rewrote, and name what was written, staging and committing nothing. An export that would undo what the files hold refuses before anything is written. Iceberg's marks stay as they are: they compare the image with the commit it refers to."
+	"Write the packages the image holds and .project to the checkout, put back what the writer only rewrote, and name what was written, staging and committing nothing. An export that would undo what the files hold refuses before anything is written. Iceberg's marks stay as they are: they compare the image with the commit it refers to. A method Pharo rewrote by itself is written with the others, so a warning names it."
 
 	| files repository unloadedPackageNames |
 	^ self
@@ -93,7 +93,8 @@ MCPToolExportRepository >> mutateWith: request [
 				  self
 					  successResultText: (self summaryForExportOf: repository files: files)
 					  data: (self dataForFiles: files)
-					  warnings: warnings , (files at: #warnings) , (self warningsForUnloadedPackages: unloadedPackageNames of: repository) ]
+					  warnings:
+					  (self warningsForExportOf: files) , warnings , (self warningsForUnloadedPackages: unloadedPackageNames of: repository) ]
 ]
 
 { #category : 'private - export' }
@@ -150,4 +151,10 @@ MCPToolExportRepository >> toolSpec [
 		   'Write the packages of a registered repository to its checkout, in the format the checkout declares. It names the files written. Nothing is staged or committed.').
 		  (#action -> 'export').
 		  (#requiredProperties -> #( 'repository' )) } asDictionary
+]
+
+{ #category : 'private - results' }
+MCPToolExportRepository >> warningsForExportOf: files [
+
+	^ (MCPRewrittenSenders warningsForWrittenPackagesNamed: (files at: #packages)) , (files at: #warnings)
 ]

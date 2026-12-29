@@ -387,22 +387,21 @@ MCPToolEvaluateTest >> testEvaluateCodesAnAssignmentToAnArgumentAsMethodCompileD
 
 { #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateCutsTheMessageOfAnErrorOnALargeCollection [
-	"The message of a wrong index prints the whole collection. The answer still names the error and the index, and says that it leaves characters out."
+	"The message of a wrong index prints the whole collection from Pharo 12 on. The answer still names the error and the index, and says that it leaves characters out."
 
-	| error result text |
-	result := self
-		          callToolNamed: 'evaluate'
-		          withArguments:
-		          { (#code -> '((1 to: 2416) collect: [ :each | ''a string of the collection '' , each printString ]) at: 5000') }
-			          asDictionary.
-	error := self errorFrom: result.
-	self assert: (error at: #errorClass) equals: 'SubscriptOutOfBounds'.
-	self assert: ((error at: #message) includesSubstring: '5000').
-	self assert: ((error at: #message) includesSubstring: ' characters left out] ').
-	text := self textFrom: result.
-	self assert: (text includesSubstring: 'SubscriptOutOfBounds').
-	self assert: (text includesSubstring: '5000').
-	self assert: text size < 10000
+	#( 'SubscriptOutOfBounds' '((1 to: 2416) collect: [ :each | ''a string of the collection '' , each printString ]) at: 5000'
+	   'Error' 'Error signal: ''No 5000 in '' , (1 to: 9999) asArray printString' ) pairsDo: [ :className :code |
+			| error result text |
+			result := self callToolNamed: 'evaluate' withArguments: { (#code -> code) } asDictionary.
+			error := self errorFrom: result.
+			self assert: (error at: #errorClass) equals: className.
+			self assert: ((error at: #message) includesSubstring: '5000').
+			text := self textFrom: result.
+			self assert: (text includesSubstring: className).
+			self assert: (text includesSubstring: '5000').
+			self assert: text size < 10000.
+			((error at: #message) size > 1000 or: [ className = 'Error' ]) ifTrue: [
+				self assert: ((error at: #message) includesSubstring: ' characters left out] ') ] ]
 ]
 
 { #category : 'tests' }
@@ -640,35 +639,62 @@ MCPToolEvaluateTest >> testEvaluateLeavesTheProcessesItForkedRunning [
 MCPToolEvaluateTest >> testEvaluateLeavesTheSenderOfADeprecatedNameAsItIs [
 	"Pharo would rewrite the sender, a change nobody asked for that an export then writes. The warning names what to send instead."
 
-	| className result source warnings |
-	className := 'MCPDeprecatedNameFixture'.
-	source := 'sender
+	self withDeprecatedNameFixtureDo: [ :class |
+			| result warnings |
+			result := self callToolNamed: 'evaluate' withArguments: { (#code -> (class name , ' new sender')) } asDictionary.
+			warnings := (self warningsFrom: result) select: [ :each | each includesSubstring: '#sender' ].
+			self assert: ((self dataFrom: result) at: #resultPrintString) equals: '42'.
+			self assert: warnings size equals: 1.
+			self assert: (warnings first includesSubstring: 'Use #newName instead.').
+			self deny: (warnings first includesSubstring: 'Automatic') ]
+]
 
-	^ self formerName'.
-	self
-		createClassNamed: className
-		superclassName: 'Object'
-		slots: #(  )
-		classSlots: #(  ).
-	[
-		self
-			ensureMethodSource: 'formerName
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateLeavesTheSenderOfADeprecatedNameAsItIsInAFork [
+	"No handler of the call is around the code there. Pharo before 13 rewrites the sender before it signals anything, so the call turns that off while it runs."
+
+	self withDeprecatedNameFixtureDo: [ :class |
+			self
+				assert: (self evaluatedPrintStringOf:
+						 ('| answer done | done := Semaphore new. [ answer := {1} new sender. done signal ] fork. done waitTimeoutSeconds: 10. answer'
+							  format: { class name }))
+				equals: '42' ]
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateLeavesTheSenderOfADeprecatedNameAsItIsInAForkThatOutlivesIt [
+	"Work that takes long runs in such a process, which has no call around it any more when it sends the name."
+
+	SystemVersion current major < 13 ifTrue: [ ^ self skip: 'Before Pharo 13, the sender is rewritten before anything is signalled.' ].
+	self withDeprecatedNameFixtureDo: [ :class |
+			MCPEvaluateTestProbe reset.
+			self evaluatedPrintStringOf:
+				('[ [ MCPEvaluateTestProbe holdUntilReleased. {1} new sender ] ensure: [ MCPEvaluateTestProbe noteEnsureRan ] ] fork. 10 milliSeconds wait'
+					 format: { class name }).
+			MCPEvaluateTestProbe release.
+			self waitUntilEnded: MCPEvaluateTestProbe holder.
+			self assert: MCPEvaluateTestProbe ensureRan ]
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateLeavesTheSenderOfANameKeptForCompatibilityAsItIs [
+	"Some versions keep a name for compatibility in the same way, with a class of its own beside Deprecation."
+
+	(Object includesSelector: #backwardCompatible:on:in:transformWith:) ifFalse: [
+		^ self skip: 'This Pharo keeps no name in this way.' ].
+	self withDeprecatedNameFixtureDo: [ :class |
+			self
+				ensureMethodSource: 'formerName
 
 	self
-		deprecated: ''Use #newName instead.''
+		backwardCompatible: ''Use #newName instead.''
 		on: ''2021-01-01''
 		in: #Pharo9
 		transformWith: ''`@receiver formerName'' -> ''`@receiver newName''.
 	^ 42'
-			protocol: 'tests' on: (self classNamed: className);
-			ensureMethodSource: source protocol: 'tests' on: (self classNamed: className).
-		result := self callToolNamed: 'evaluate' withArguments: { (#code -> (className , ' new sender')) } asDictionary.
-		warnings := self warningsFrom: result.
-		self assert: ((self dataFrom: result) at: #resultPrintString) equals: '42'.
-		self assert: warnings size equals: 1.
-		self assert: (warnings first includesSubstring: 'Use #newName instead.').
-		self deny: (warnings first includesSubstring: 'Automatic').
-		self assert: ((self classNamed: className) >> #sender) sourceCode equals: source ] ensure: [ self removeClassNamed: className ]
+				protocol: 'tests'
+				on: class.
+			self assert: (self evaluatedPrintStringOf: class name , ' new sender') equals: '42' ]
 ]
 
 { #category : 'tests' }
@@ -2077,4 +2103,21 @@ MCPToolEvaluateTest >> waitUntilEnded: aProcess [
 	| deadline |
 	deadline := Time millisecondClockValue + 5000.
 	[ aProcess isTerminated or: [ Time millisecondClockValue > deadline ] ] whileFalse: [ (Delay forMilliseconds: 5) wait ]
+]
+
+{ #category : 'private' }
+MCPToolEvaluateTest >> withDeprecatedNameFixtureDo: aBlock [
+	"aBlock takes a class whose method sender sends a deprecated name, in an image that rewrites such senders. Whatever it runs, the method must stay as it is."
+
+	| class |
+	class := self
+		         createClassNamed: 'MCPDeprecatedNameFixture'
+		         superclassName: 'Object'
+		         slots: #(  )
+		         classSlots: #(  ).
+	[
+		self ensureDeprecatedNameFixtureIn: class.
+		self withSenderRewritingDuring: [ aBlock value: class ].
+		self assert: (class >> #sender) sourceCode equals: self senderOfDeprecatedNameSource ] ensure: [
+		self removeClassNamed: 'MCPDeprecatedNameFixture' ]
 ]

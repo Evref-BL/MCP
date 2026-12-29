@@ -2914,6 +2914,42 @@ MCPToolRepositoryOperationTest >> testExportLeavesOutFilesItDidNotWrite [
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportNamesAMethodThatPharoRewrote [
+	"Pharo rewrote the sender of a deprecated name because the code said to. The change is written with the others, so the answer names the method, once, and how to put it back."
+
+	| class expected packageName repositoryName |
+	repositoryName := 'MCP Export Rewritten Test'.
+	packageName := 'MCPToolRepositoryOperationRewrittenPackage'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationRewrittenClass' do: [
+			| location |
+			class := self classNamed: 'MCPToolRepositoryOperationRewrittenClass'.
+			self ensureDeprecatedNameFixtureIn: class.
+			location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestExportRewritten'.
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self
+						createRepositoryNamed: repositoryName
+						location: location
+						subdirectory: 'src'
+						packages: { packageName }.
+					self assertEmpty: (self warningsFrom: (self exportRepositoryNamed: repositoryName)).
+					self commitRepositoryNamed: repositoryName message: 'Write the package'.
+					self withSenderRewritingDuring: [
+							[ class new perform: #sender ]
+								on: Deprecation
+								do: [ :deprecation | deprecation resume: deprecation defaultAction ] ].
+					self assert: ((class >> #sender) sourceCode includesSubstring: 'newName').
+					expected := { ('Pharo itself rewrote {1}, because the code sent a deprecated name while it ran. method_restore puts a method back as it was.'
+						             format: { (class >> #sender) printString }) }.
+					self
+						assert:
+							(self warningsFrom:
+								 (self callToolNamed: 'repository_change_list' withArguments: { (#repository -> repositoryName) } asDictionary)) asArray
+						equals: expected.
+					self assert: (self warningsFrom: (self exportRepositoryNamed: repositoryName)) asArray equals: expected.
+					self assertEmpty: (self warningsFrom: (self exportRepositoryNamed: repositoryName)) ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testExportNamesTheFilesItDeleted [
 	"The writer writes a package's directory again from what the image holds, so the file of a class the image no longer has is deleted, and export names it."
 

@@ -74,6 +74,13 @@ MCPCommand >> execute [
 ]
 
 { #category : 'private' }
+MCPCommand >> keepingSendersDuring: aBlock [
+	"Pharo rewrites the method that sends a deprecated name while the code runs, a change nobody asked for. Whoever handles the deprecation prevents it, so a process that the code forks gets a handler too."
+
+	^ MCPKeptSenders value: true during: [ self signallingDeprecationsFirstDuring: aBlock ]
+]
+
+{ #category : 'private' }
 MCPCommand >> removePackageIfEmptyNamed: aPackageName [
 	"Whether the package named aPackageName was removed: only while it defines no class, and never the one Pharo keeps for classes in no package."
 
@@ -87,9 +94,9 @@ MCPCommand >> removePackageIfEmptyNamed: aPackageName [
 
 { #category : 'private' }
 MCPCommand >> resumingEveryNotificationDuring: aBlock [
-	"Runs aBlock, code a tool runs for its caller, a test or an expression, whose notifications are its own: each it leaves unhandled resumes with what the image would have done had no tool called it, and so does what the default action of a warning raises. The boundary around a call refuses a refactoring warning so that a change the tool makes stops there unless forced, and the caller's code is no change of the tool's."
+	"Runs aBlock, code a tool runs for its caller, a test or an expression, whose notifications are its own: each it leaves unhandled resumes with what the image would have done had no tool called it, and so does what the default action of a warning raises. The boundary around a call refuses a refactoring warning so that a change the tool makes stops there unless forced, and the caller's code is no change of the tool's. The one thing the image would have done that is left out is to rewrite the sender of a deprecated name."
 
-	^ aBlock
+	^ [ self keepingSendersDuring: aBlock ]
 		  on: Notification , UnhandledError
 		  do: [ :notification | notification mcpResume ]
 ]
