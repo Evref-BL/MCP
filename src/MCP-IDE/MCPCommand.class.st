@@ -78,19 +78,26 @@ MCPCommand >> resumingEveryNotificationDuring: aBlock [
 
 { #category : 'private' }
 MCPCommand >> run: aBlock at: aPriority named: aString [
-	"Answer what aBlock answers, run in a process of its own, named aString, at aPriority, which this process waits for. Any exception it leaves unhandled is handed to this process's handlers, the call's boundary among them, as if raised here: left unhandled in its own process, it would open a debugger, or quit a headless image, and leave the call waiting. That process waits in its handler meanwhile, so the stack they describe is still there, and this one waits for it to unwind once they are done, its ensure blocks run before the call's, as they would in one process. Pharo re-arms the handler before unwinding to it, so what an ensure block raises while the block unwinds comes back to it: the call has handled the first exception already, and the later ones end there, as they would in the call's own handler, so that the block unwinds to the end. Stopped before that process has ended, as when evaluated code calling the tool is stopped, this process stops that one too."
+	"Answer what aBlock answers, run in a process of its own, named aString, at aPriority, which this process waits for. Any exception it leaves unhandled is handed to this process's handlers, the call's boundary among them, as if raised here: left unhandled in its own process, it would open a debugger, or quit a headless image, and leave the call waiting. That process waits in its handler meanwhile, so the stack they describe is still there, and this one waits for it to unwind once they are done, its ensure blocks run before the call's, as they would in one process. Pharo re-arms the handler before unwinding to it, so what an ensure block raises while the block unwinds comes back to it: the call has handled the first exception already, and the later ones end there, as they would in the call's own handler, so that the block unwinds to the end. Stopped before that process has ended, as when evaluated code calling the tool is stopped, this process stops that one too.
 
-	| answered ended failure returned unwound value worker |
+	When aBlock takes an argument, it gets a block to evaluate, from any process, when its own process cannot go on: this process then waits for it no longer and answers nil, and what that process raises later ends there."
+
+	| answered ended failure left returned unwound value worker |
 	ended := Semaphore new.
 	answered := Semaphore new.
 	unwound := Semaphore new.
 	returned := false.
+	left := false.
 	worker := [
 		          [
-			          value := aBlock
+			          value := [
+				                   aBlock cull: [
+						                   left := true.
+						                   ended signal.
+						                   unwound signal ] ]
 				                   on: Exception
 				                   do: [ :exception |
-						                   failure ifNil: [
+						                   (left or: [ failure isNotNil ]) ifFalse: [
 								                   failure := exception.
 								                   ended signal.
 								                   answered wait ].
@@ -106,22 +113,23 @@ MCPCommand >> run: aBlock at: aPriority named: aString [
 							  answered signal.
 							  unwound wait ] ]
 			  ifNil: [
-					  returned ifFalse: [
+					  (returned or: [ left ]) ifFalse: [
 							  MCPCommandError
 								  signalErrorCode: #EndedItsProcess
 								  message: 'The code ended the process running it, so it has nothing to answer.'
 								  details: Dictionary new ].
-					  value ] ] ifCurtailed: [ worker isTerminated ifFalse: [ self terminate: worker ] ]
+					  left ifFalse: [ value ] ] ] ifCurtailed: [ worker isTerminated ifFalse: [ self terminate: worker ] ]
 ]
 
 { #category : 'private' }
 MCPCommand >> runForCaller: aBlock named: aString [
-	"Answer what aBlock answers, code a tool runs for its caller, run as it runs anywhere else: at userCodePriority, and in the default execution environment, a call's, even when a test makes the call, whose environment would end the process with any test the code runs. Its notifications resume there, as its own. It runs in a process of its own, named aString, as run:at:named: runs a block."
+	"Answer what aBlock answers, code a tool runs for its caller, run as it runs anywhere else: at userCodePriority, and in the default execution environment, a call's, even when a test makes the call, whose environment would end the process with any test the code runs. Its notifications resume there, as its own. It runs in a process of its own, named aString, as run:at:named: runs a block, and may take the argument that gives one."
 
 	^ self
-		  run: [
+		  run: [ :leaving |
 				  | value |
-				  DefaultExecutionEnvironment instance beActiveDuring: [ value := self resumingEveryNotificationDuring: aBlock ].
+				  DefaultExecutionEnvironment instance beActiveDuring: [
+					  value := self resumingEveryNotificationDuring: [ aBlock cull: leaving ] ].
 				  value ]
 		  at: self class userCodePriority
 		  named: aString

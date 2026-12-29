@@ -32,6 +32,31 @@ MCPToolRunTestCoverageTest >> runCoverage: arguments [
 ]
 
 { #category : 'tests' }
+MCPToolRunTestCoverageTest >> testATestThatCannotBeStoppedLeavesTheCoverageSoFar [
+	"The answer comes without the test, and the links go once the process left behind ends."
+
+	| data operation target |
+	target := self classNamed: 'MCPToolRunTestsHeldTarget'.
+	operation := MCPRunTestCoverageCommandLeavingSoon
+		             selections: {
+				             (MCPTestSelectionSpec className: 'MCPToolCoverageTargetTest').
+				             (MCPTestSelectionSpec className: 'MCPToolRunTestsHeldTarget' testMethodName: 'testIsHeldByACallback') }
+		             timeoutMilliseconds: 500.
+	operation
+		coverageScope: (MCPCompiledMethodScopeQuery new
+				 classNames: #( 'MCPToolCoverageTarget' );
+				 yourself);
+		includeCoveredMethods: false;
+		methodLimit: 0.
+	target shutGateDuring: [ data := self dataFrom: (MCPToolRunTestCoverage new resultOf: operation) asJRPCJSON ].
+	self assert: ((data at: #interrupted) at: #held).
+	self assert: (data at: #passedCount) equals: (data at: #runCount).
+	self assert: ((data at: #coverage) at: #coveredMethodCount) > 0.
+	self assert: operation waitForTheEndOfItsRun.
+	self assertNoCoverageLinks
+]
+
+{ #category : 'tests' }
 MCPToolRunTestCoverageTest >> testAnotherCollectorsLinksAndAnnotationsSurvive [
 
 	| ast link arguments |

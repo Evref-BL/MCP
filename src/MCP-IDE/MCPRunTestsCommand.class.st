@@ -2,6 +2,9 @@
 Runs test selections until a deadline: the operation behind test_run.
 
 Every selection is resolved and checked before any test runs. Each test then runs into a result of its own, so that it counts once, until the deadline stops one, and what is left is listed as selections to run next. It answers an MCPRunTestsResult.
+
+A test or a tearDown that the deadline finds in a call to a library is stopped when that call returns. When it does not return in time, the answer is given without it: the call leaves the process that runs the tests, which stops the test and tears down the resources once the library lets it go.
+
 "
 Class {
 	#name : 'MCPRunTestsCommand',
@@ -11,7 +14,10 @@ Class {
 		'timeoutMilliseconds',
 		'resources',
 		'warnings',
-		'suites'
+		'suites',
+		'resultSoFar',
+		'heldAnswer',
+		'leave'
 	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
@@ -59,20 +65,35 @@ MCPRunTestsCommand >> deadlineForTimeoutMilliseconds: milliseconds [
 
 { #category : 'executing' }
 MCPRunTestsCommand >> execute [
-	"Every selection is resolved and checked before the deadline starts, then they run until it. Both are the caller's code, since building a class's suite runs its own class-side methods, so both run as it runs anywhere else: at the priority Pharo's own runners run tests at, in a process of their own, outside the request that asked for them, which is the caller's: a test sees none, as it sees none run anywhere else."
+	"Every selection is resolved and checked before the deadline starts, then they run until it. Both are the caller's code, since building a class's suite runs its own class-side methods, so both run as it runs anywhere else: at the priority Pharo's own runners run tests at, in a process of their own, outside the request that asked for them, which is the caller's: a test sees none, as it sees none run anywhere else. When that process was left behind, what it had done by then is the answer, read in a process like it."
 
-	^ self
-		  runForCaller: [
-				  MCP outsideAnyRequestDo: [
-						  self validateSelections.
-						  self runSelectionsUntil: (self deadlineForTimeoutMilliseconds: timeoutMilliseconds) ] ]
-		  named: self class processName
+	| result |
+	result := self
+		          runForCaller: [ :leaving |
+				          leave := leaving.
+				          MCP outsideAnyRequestDo: [
+						          self validateSelections.
+						          self runSelectionsUntil: (self deadlineForTimeoutMilliseconds: timeoutMilliseconds) ] ]
+		          named: self class processName.
+	^ heldAnswer
+		  ifNil: [ result ]
+		  ifNotNil: [ :answer | self runForCaller: [ MCP outsideAnyRequestDo: answer ] named: self class processName ]
 ]
 
 { #category : 'private - timeout' }
 MCPRunTestsCommand >> hasTimedOutAt: deadline [
 
 	^ (self millisecondsRemainingUntil: deadline) <= 0
+]
+
+{ #category : 'private - held' }
+MCPRunTestsCommand >> heldLocationIn: aProcess of: aTestCase [
+	"Where the test held in aProcess calls the library: the first context below those of Pharo's own way of calling one, unless that is the test method."
+
+	| context |
+	context := aProcess suspendedContext.
+	[ context isNotNil and: [ self isLibraryCallContext: context ] ] whileTrue: [ context := context sender ].
+	^ context ifNotNil: [ self locationOf: context in: aTestCase ]
 ]
 
 { #category : 'initialization' }
@@ -98,12 +119,53 @@ MCPRunTestsCommand >> interruptedTearDownTimeLimit [
 	^ 1 second
 ]
 
+{ #category : 'private - held' }
+MCPRunTestsCommand >> isLeft [
+	"Whether the call answers without the process that runs the tests."
+
+	^ heldAnswer isNotNil
+]
+
+{ #category : 'private - held' }
+MCPRunTestsCommand >> isLibraryCallContext: aContext [
+	"Whether aContext belongs to Pharo's own way of calling a library, the ensure: that it runs a call in included."
+
+	| package |
+	aContext receiver isBlock ifTrue: [ ^ true ].
+	package := aContext compiledCode method package ifNil: [ ^ false ].
+	^ #( 'ThreadedFFI' 'UnifiedFFI' ) anySatisfy: [ :each | package name beginsWith: each ]
+]
+
 { #category : 'private - validation' }
 MCPRunTestsCommand >> isTestSelector: aSelector in: aTestClass [
 	"Whether a test_run selection that names aSelector in aTestClass runs it as a test: the class answers it, and the class's suite holds a case of it. A class that uses a trait can leave out the trait's test, and a trait's helper is no test anywhere."
 
 	^ (aTestClass lookupSelector: aSelector) isNotNil and: [
 		  (suites casesOf: aTestClass) anySatisfy: [ :each | each selector == aSelector ] ]
+]
+
+{ #category : 'private - held' }
+MCPRunTestsCommand >> leaveAnswering: aBlock [
+	"The process that runs the tests cannot be stopped now, so the call answers what aBlock does, and leaves that process to end by itself. It runs in the process of a time limit, above the tests, so it only notes aBlock."
+
+	self isLeft ifTrue: [ ^ self ].
+	heldAnswer := aBlock.
+	leave value
+]
+
+{ #category : 'private - held' }
+MCPRunTestsCommand >> leaveTest: aTestCase heldIn: aProcess [
+
+	| location |
+	location := self heldLocationIn: aProcess of: aTestCase.
+	self leaveAnswering: [ self resultWith: (MCPTestOutcome held: aTestCase location: location) ]
+]
+
+{ #category : 'private - held' }
+MCPRunTestsCommand >> libraryCallTimeLimit [
+	"How long a call to a library has to return after the time given to what made it, before the call answers without it. Most calls that take long, such as the clone of a repository, return in that time."
+
+	^ 5 seconds
 ]
 
 { #category : 'private - timeout' }
@@ -159,6 +221,15 @@ MCPRunTestsCommand >> notRunSelectionsFor: aSelection testCases: testCases uniqu
 						  ifFalse: [ stream nextPutAll: (self methodSelectionsForTestCases: each value) ] ] ]
 ]
 
+{ #category : 'private' }
+MCPRunTestsCommand >> notingSelectionsWithoutTests: aResult [
+	"The selections that hold no test are said whatever the deadline, since running cannot change that."
+
+	^ aResult
+		  withoutTests: (selections select: [ :each | (self testCasesFor: each) isEmpty ]);
+		  yourself
+]
+
 { #category : 'private - validation' }
 MCPRunTestsCommand >> refusalOf: aSelection [
 	"Nil for a selection that holds tests, or a package; else its sentence and its entry. A test class whose suite holds no case of the method is refused, and so is any class that is not a test class, saying what it is instead."
@@ -200,14 +271,24 @@ MCPRunTestsCommand >> refuseSelectionsThatAreNotTests [
 MCPRunTestsCommand >> resetResource: aResource until: deadline [
 	"Tear the resource down in what is left until the deadline, or in resourceTearDownTimeLimit when less is left. The tests ran whatever a tearDown does, so what goes wrong in it, a failed assertion as much as an error, is a warning. SUnit forgets the resource however its tearDown ends, so the next run sets up its own."
 
-	| milliseconds |
+	| limit milliseconds |
 	milliseconds := (self millisecondsRemainingUntil: deadline) max: self resourceTearDownTimeLimit asMilliSeconds.
+	limit := MCPTimeLimit milliseconds: milliseconds patience: self libraryCallTimeLimit asMilliSeconds.
 	[
 		self resumingEveryNotificationDuring: [
-				[ aResource reset ] valueWithinMilliseconds: milliseconds onTimeout: [
-						warnings add: ('Tearing down test resource {1} was stopped after {2} ms.' format: {
-									 aResource name.
-									 milliseconds }) ] ] ]
+				limit
+					value: [ aResource reset ]
+					onTimeout: [
+							warnings add: ('Tearing down test resource {1} was stopped after {2} ms.' format: {
+										 aResource name.
+										 milliseconds }) ]
+					onHeld: [
+							warnings add:
+								('Tearing down test resource {1} could not be stopped after {2} ms: a call to a library holds it, or it is suspended. It is stopped once it goes on.'
+									 format: {
+											 aResource name.
+											 milliseconds }).
+							self leaveAnswering: [ self resultWith: nil ] ] ] ]
 		on: Exception
 		do: [ :exception |
 				warnings add: ('Tearing down test resource {1} failed: {2}.' format: {
@@ -243,6 +324,31 @@ MCPRunTestsCommand >> resourceTearDownTimeLimit [
 	^ 5 seconds
 ]
 
+{ #category : 'private' }
+MCPRunTestsCommand >> resultAfter: someOutcomes stoppedBy: anOutcome at: anIndex testCases: testCases uniqueTestCases: uniqueTestCases ran: aCount [
+	"The result when anOutcome, of a test that did not finish, ends the run after aCount tests of the selection at anIndex: what is left of that selection and of the later ones is listed to run next."
+
+	| notRun notRunCount |
+	notRun := OrderedCollection withAll: (self
+			           notRunSelectionsFor: (selections at: anIndex)
+			           testCases: testCases
+			           uniqueTestCases: uniqueTestCases
+			           startingAt: aCount + 1).
+	notRunCount := uniqueTestCases size - aCount + (self addNotRunStartingAt: anIndex + 1 to: notRun).
+	^ self
+		  timedOutResultFor: someOutcomes
+		  interruption: (anOutcome isInterrupted ifTrue: [ anOutcome ])
+		  notRun: notRun
+		  notRunCount: notRunCount
+]
+
+{ #category : 'private - held' }
+MCPRunTestsCommand >> resultWith: anOutcomeOrNil [
+	"The result as it stands: what ran by now, with the test that was held, or, when a test resource was, the whole of it."
+
+	^ self notingSelectionsWithoutTests: (resultSoFar value: anOutcomeOrNil)
+]
+
 { #category : 'private - timeout' }
 MCPRunTestsCommand >> resumingNotificationsOf: aTestCase into: aResult during: aBlock [
 	"While a notification is resumed, what its process signals passes over the handlers further in, SUnit's own among them. A time limit of the test that falls then is recorded here, or it would end the whole run."
@@ -254,7 +360,7 @@ MCPRunTestsCommand >> resumingNotificationsOf: aTestCase into: aResult during: a
 
 { #category : 'private' }
 MCPRunTestsCommand >> runEachSelectionUntil: deadline [
-	"Runs the selections in order until the deadline. The first test it stops ends the run, and what is left of its selection and of the later ones is listed to run next."
+	"Runs the selections in order until the deadline. The first test it stops ends the run, and what is left of its selection and of the later ones is listed to run next. The answer is nil once the call left this process, which makes that list itself."
 
 	| allOutcomes |
 	allOutcomes := OrderedCollection new.
@@ -271,52 +377,56 @@ MCPRunTestsCommand >> runEachSelectionUntil: deadline [
 			testCases := self testCasesFor: selection.
 			uniqueTestCases := suites takeNewAmong: testCases.
 			outcomes := OrderedCollection new.
+			resultSoFar := [ :outcome |
+				               self
+					               resultAfter: allOutcomes , outcomes
+					               stoppedBy: outcome
+					               at: index
+					               testCases: testCases
+					               uniqueTestCases: uniqueTestCases
+					               ran: outcomes size ].
 			stopped := self runTestCases: uniqueTestCases until: deadline into: outcomes.
-			allOutcomes addAll: outcomes.
-			stopped ifNotNil: [
-					notRun := OrderedCollection withAll: (self
-							           notRunSelectionsFor: selection
-							           testCases: testCases
-							           uniqueTestCases: uniqueTestCases
-							           startingAt: outcomes size + 1).
-					notRunCount := uniqueTestCases size - outcomes size + (self addNotRunStartingAt: index + 1 to: notRun).
-					^ self
-						  timedOutResultFor: allOutcomes
-						  interruption: (stopped isInterrupted ifTrue: [ stopped ])
-						  notRun: notRun
-						  notRunCount: notRunCount ] ].
+			self isLeft ifTrue: [ ^ nil ].
+			stopped ifNotNil: [ ^ resultSoFar value: stopped ].
+			allOutcomes addAll: outcomes ].
 	^ MCPRunTestsResult outcomes: allOutcomes timedOut: false unrunTests: #(  )
 ]
 
 { #category : 'private' }
 MCPRunTestsCommand >> runSelectionsUntil: deadline [
-	"Runs the selections in order until the deadline, then lists what was not run. The selections that hold no test are said whatever the deadline, since running cannot change that."
+	"Runs the selections in order until the deadline, then lists what was not run. The answer is nil once the call left this process."
 
+	| result |
 	^ [
-		  (self runEachSelectionUntil: deadline)
-			  withoutTests: (selections select: [ :each | (self testCasesFor: each) isEmpty ]);
-			  yourself ] ensure: [ self resetResourcesUntil: deadline ]
+		  (self runEachSelectionUntil: deadline) ifNotNil: [ :ran |
+				  result := self notingSelectionsWithoutTests: ran.
+				  resultSoFar := [ :none | result ].
+				  result ] ] ensure: [ self resetResourcesUntil: deadline ]
 ]
 
 { #category : 'private - timeout' }
 MCPRunTestsCommand >> runTestCase: aTestCase into: aResult deadline: deadline [
-	"The test's outcome. When the deadline falls while it runs, an outcome that says it was interrupted and where it was, its result discarded since it never finished; when the deadline has already passed, one that says it never started. The flag is set before the timeout unwinds the test, so a time limit SUnit enforces during the unwinding cannot undo it. The test's notifications are resumed outside the deadline, whose TimedOut is one, and so reaches its handler first."
+	"The test's outcome. When the deadline falls while it runs, an outcome that says it was interrupted and where it was, its result discarded since it never finished; when the deadline has already passed, one that says it never started. The flag is set before the timeout unwinds the test, so a time limit SUnit enforces during the unwinding cannot undo it. The test's notifications are resumed outside the deadline, whose TimedOut is one, and so reaches its handler first. A test the call left is interrupted too, however it then ends."
 
-	| interrupted location remaining timed |
+	| interrupted limit location process remaining |
 	remaining := self millisecondsRemainingUntil: deadline.
 	remaining <= 0 ifTrue: [ ^ MCPTestOutcome notStarted: aTestCase ].
 	interrupted := false.
-	timed := [
-		         [ aTestCase run: aResult ]
-			         on: TimedOut
-			         do: [ :timeout |
-					         timeout tag == timed ifTrue: [ location := self locationOf: timeout signalerContext in: aTestCase ].
-					         timeout pass ] ].
+	process := Processor activeProcess.
+	limit := MCPTimeLimit milliseconds: remaining patience: self libraryCallTimeLimit asMilliSeconds.
 	self resumingNotificationsOf: aTestCase into: aResult during: [
-			timed valueWithinMilliseconds: remaining onTimeout: [
-					interrupted := true.
-					self shortenTimeLimitOf: aTestCase ] ].
-	^ interrupted
+			limit
+				value: [
+						[ aTestCase run: aResult ]
+							on: TimedOut
+							do: [ :timeout |
+									timeout tag == limit ifTrue: [ location := self locationOf: timeout signalerContext in: aTestCase ].
+									timeout pass ] ]
+				onTimeout: [
+						interrupted := true.
+						self shortenTimeLimitOf: aTestCase ]
+				onHeld: [ self leaveTest: aTestCase heldIn: process ] ].
+	^ (interrupted or: [ self isLeft ])
 		  ifTrue: [ MCPTestOutcome interrupted: aTestCase location: location ]
 		  ifFalse: [ MCPTestOutcome testCase: aTestCase result: aResult ]
 ]

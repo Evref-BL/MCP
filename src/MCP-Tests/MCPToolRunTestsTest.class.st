@@ -46,6 +46,23 @@ MCPToolRunTestsTest >> createTraitNamed: aTraitName [
 ]
 
 { #category : 'private - running' }
+MCPToolRunTestsTest >> heldResultFor: aSelector [
+	"What test_run's operation answers while the test aSelector still waits at the gate, after a test that passed and before a class. The gate opened, that test must end."
+
+	| result target |
+	target := self classNamed: 'MCPToolRunTestsHeldTarget'.
+	target shutGateDuring: [
+			result := (MCPRunTestsCommandTearingDownBriefly
+				           selections: {
+						           (MCPTestSelectionSpec className: 'MCPToolRunTestsHeldTarget' testMethodName: 'testPasses').
+						           (MCPTestSelectionSpec className: 'MCPToolRunTestsHeldTarget' testMethodName: aSelector).
+						           (MCPTestSelectionSpec className: 'MCPToolRunTestsCountingTarget') }
+				           timeoutMilliseconds: 100) execute.
+			self assert: target openGate description: 'The test did not end once it could go on.' ].
+	^ result
+]
+
+{ #category : 'private - running' }
 MCPToolRunTestsTest >> issueLinesFrom: aResult [
 	"The lines that say an issue, in the order the answer says them."
 
@@ -598,6 +615,65 @@ MCPToolRunTestsTest >> testATestFromATraitThatStillHoldsTheRemovedCopyNamesTheTr
 					equals: 'Ran 1 test (1 passed).' ]
 ]
 
+{ #category : 'tests - timeouts' }
+MCPToolRunTestsTest >> testATestHeldByALibraryCallIsAnsweredWithTheResultsSoFar [
+	"The VM holds the process of a test while a callback of the library it called runs, and an exception signalled in it there crashes the VM. The call answers without it."
+
+	self
+		assert: (self summaryForResult: (self heldResultFor: 'testIsHeldByACallback'))
+		equals:
+		'Ran 1 test (1 passed). Timed out after 100 milliseconds, during MCPToolRunTestsHeldTarget>>#testIsHeldByACallback, in MCPToolRunTestsHeldTarget>>sortByVM:count:size:with:. That test could not be stopped: a call to a library holds it, or it is suspended. It is stopped once it goes on. 2 tests not run, listed below as test_run arguments.'
+]
+
+{ #category : 'tests - timeouts' }
+MCPToolRunTestsTest >> testATestHeldByALibraryCallOfAWorkerIsAnsweredWithTheResultsSoFar [
+	"Unwinding a process that waits for the thread of a worker frees what that thread still uses."
+
+	| data |
+	data := (self heldResultFor: 'testIsHeldByAWorker') asDictionary.
+	self assert: (data at: #passedCount) equals: 1.
+	self assert: (data at: #interrupted) equals: {
+			(#test -> 'MCPToolRunTestsHeldTarget>>#testIsHeldByAWorker').
+			(#location -> 'MCPToolRunTestsHeldTarget>>sortByWorker:count:size:with:').
+			(#held -> true) } asDictionary
+]
+
+{ #category : 'tests - timeouts' }
+MCPToolRunTestsTest >> testATestHeldByALibraryCallThatReturnsIsInterruptedThen [
+	"The VM holds the process of a test while a callback of the library it called runs. An exception signalled in it there crashes the VM."
+
+	| data |
+	data := (self commandResultForClasses: #(  ) timeoutMilliseconds: 100) asDictionary.
+	self assert: data isNotNil
+]
+
+{ #category : 'tests - timeouts' }
+MCPToolRunTestsTest >> testATestIsInterruptedInTheDefaultActionOfANotification [
+	"test_run resumes a notification of the test with what its default action answers. The timeout that falls meanwhile is a notification too, and is not resumed with it."
+
+	self assert: ((self heldResultFor: 'testNotifiesForLong') asDictionary at: #interrupted) equals: {
+			(#test -> 'MCPToolRunTestsHeldTarget>>#testNotifiesForLong').
+			(#location -> 'Duration>>wait') } asDictionary
+]
+
+{ #category : 'tests - timeouts' }
+MCPToolRunTestsTest >> testATestIsInterruptedOnceItsLibraryCallReturns [
+	"The deadline falls in the call, and the call returns soon enough for the test to be stopped as any other is."
+
+	self assert: ((self heldResultFor: 'testIsHeldForAWhile') asDictionary at: #interrupted) equals: {
+			(#test -> 'MCPToolRunTestsHeldTarget>>#testIsHeldForAWhile').
+			(#location -> 'Duration>>wait') } asDictionary
+]
+
+{ #category : 'tests - timeouts' }
+MCPToolRunTestsTest >> testATestIsInterruptedOutsideTheLockOfTheSymbolTable [
+	"The timeout falls under the lock, and reading where the test was makes symbols, which would wait for the test itself."
+
+	self assert: ((self heldResultFor: 'testIsLockedForAWhile') asDictionary at: #interrupted) equals: {
+			(#test -> 'MCPToolRunTestsHeldTarget>>#testIsLockedForAWhile').
+			(#location -> 'Duration>>wait') } asDictionary
+]
+
 { #category : 'tests - answers' }
 MCPToolRunTestsTest >> testATestPastItsTimeLimitSaysSo [
 
@@ -605,6 +681,17 @@ MCPToolRunTestsTest >> testATestPastItsTimeLimitSaysSo [
 		assert: (self issueLinesFrom: (self runTests: { (#classes -> #( 'MCPToolRunTestsTimeLimitTarget' )) }))
 		equals:
 		#( 'error MCPToolRunTestsTimeLimitTarget>>#testWaitsTooLong (TestTookTooMuchTime): took longer than its time limit of 100 milliseconds' )
+]
+
+{ #category : 'tests - answers' }
+MCPToolRunTestsTest >> testATestPastItsTimeLimitUnderTheLockOfTheSymbolTableLeavesTheOtherResults [
+	"SUnit signals its limit there, and reading the issue makes symbols, which would wait for the test itself."
+
+	| result |
+	result := self runTests: { (#classes -> #( 'MCPToolRunTestsSymbolLockTarget' )) }.
+	self assert: (self summaryFrom: result) equals: 'Ran 2 tests (1 passed). 1 error.'.
+	self assert: ((self issueLinesFrom: result) first beginsWith:
+			 'error MCPToolRunTestsSymbolLockTarget>>#testWaitsTooLongUnderTheLock (TestTookTooMuchTime): took longer than its time limit of 100 milliseconds')
 ]
 
 { #category : 'tests - answers' }
@@ -657,6 +744,18 @@ MCPToolRunTestsTest >> testATestThatStillHoldsTheRemovedCopyOfAClassMadeAgainNam
 				assert: (self summaryFrom: (self runTests: { (#classes -> #( 'MCPToolRunTestsRemovedTargetTest' )) }))
 				equals:
 				'Ran 2 tests (1 passed). 1 error. MCPToolRunTestsRemovedTargetTest>>#testBreaks and MCPToolRunTestsRemovedTargetTest>>#testPasses refer to MCPToolRunTestsRemovedTarget, a removed class, so they ran the obsolete copy of MCPToolRunTestsRemovedTarget. MCPToolRunTestsRemovedTarget exists again, but MCPToolRunTestsRemovedTargetTest>>#testBreaks and MCPToolRunTestsRemovedTargetTest>>#removedInstance still refer to its removed copy: compile those methods again with method_compile, unchanged, and they will refer to the current MCPToolRunTestsRemovedTarget.' ]
+]
+
+{ #category : 'tests - timeouts' }
+MCPToolRunTestsTest >> testATestThatSuspendedItselfIsAnsweredWithTheResultsSoFar [
+
+	| data |
+	data := (self heldResultFor: 'testIsSuspended') asDictionary.
+	self assert: (data at: #passedCount) equals: 1.
+	self assert: ((data at: #interrupted) at: #held).
+	self assert: (data at: #notRun) equals: {
+			(#classes -> #( 'MCPToolRunTestsCountingTarget' )).
+			(#methods -> #( 'MCPToolRunTestsHeldTarget>>#testIsSuspended' )) } asDictionary
 ]
 
 { #category : 'tests - timeouts' }
@@ -836,6 +935,33 @@ MCPToolRunTestsTest >> testAnUnexpectedPassIsAFailureThatSaysSo [
 	self assert: (byName at: 'testFailsAsExpected') outcome equals: 'passed'.
 	self assertEmpty: (byName at: 'testFailsAsExpected') issues.
 	self assert: (byName at: 'testPassesUnexpectedly') outcome equals: 'failure'
+]
+
+{ #category : 'tests - resources' }
+MCPToolRunTestsTest >> testAnswersWithoutAResourceWhoseTearDownIsHeld [
+	"Every test ran, so the answer holds them all, and a warning names the resource. The other resource is torn down once that tearDown goes on."
+
+	| command data held resource troubled |
+	self timeLimit: 10 seconds.
+	resource := self classNamed: 'MCPToolRunTestsResource'.
+	troubled := self classNamed: 'MCPToolRunTestsTroubledResource'.
+	resource forgetEvents.
+	command := MCPRunTestsCommandTearingDownBriefly
+		           selections: { (MCPTestSelectionSpec className: 'MCPToolRunTestsTwoResourcesTarget') }
+		           timeoutMilliseconds: 500.
+	data := (troubled
+		         tearDownDoing: [
+				         held := Processor activeProcess.
+				         held suspend ]
+		         during: [ command execute ]) asDictionary.
+	held resume.
+	self assert: (data at: #runCount) equals: 1.
+	self deny: (data includesKey: #timedOut).
+	self assert: command warnings size equals: 1.
+	self assert:
+		(command warnings first beginsWith: 'Tearing down test resource MCPToolRunTestsTroubledResource could not be stopped after ').
+	[ held isTerminated ] whileFalse: [ 10 milliSeconds wait ].
+	self assert: resource events asArray equals: #( #setUp #tearDown )
 ]
 
 { #category : 'tests - generated cases' }
