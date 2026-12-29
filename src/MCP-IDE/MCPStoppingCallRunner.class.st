@@ -84,3 +84,10 @@ MCPStoppingCallRunner >> invokeFunction: aFunction withArguments: aCollection [
 	self class holdIfStopped: Processor activeProcess.
 	^ super invokeFunction: aFunction withArguments: aCollection
 ]
+
+{ #category : 'private' }
+MCPStoppingCallRunner >> primitivePerformWorkerCall: aFunction withArguments: anArray withReturnHolder: aReturnHolder usingSemaphore: anInteger [
+	"TFRunner leaves this to its subclasses, but the one that runs the calls of the VM's own thread does not define it, and nothing sends it."
+
+	^ self shouldNotImplement
+]
