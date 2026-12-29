@@ -258,6 +258,22 @@ MCPToolRunCritiquesTest >> testALaterPageOfAnUncountedScopeGoesOnWithTheRun [
 ]
 
 { #category : 'tests' }
+MCPToolRunCritiquesTest >> testAMethodNamedBesideItsClassIsCheckedOnce [
+
+	| data |
+	data := self dataForArguments: {
+			        (#scope -> {
+				         (#classes -> { self fixtureClassName }).
+				         (#methods -> { (self fixtureClassName , '>>assignmentInBlockProbe') }) } asDictionary).
+			        (#ruleClasses -> {
+				         ReAssignmentInBlockRule name.
+				         ReNoClassCommentRule name }) } asDictionary.
+	self assert: ((data at: #rules) collect: [ :each | (each at: #ruleClass) -> (each at: #hits) size ] as: Array) equals: {
+			(ReAssignmentInBlockRule name -> 2).
+			(ReNoClassCommentRule name -> 1) }
+]
+
+{ #category : 'tests' }
 MCPToolRunCritiquesTest >> testARuleClassThatNamesNoRuleIsSaidByTheLookup [
 	"A misspelt rule suggests the rules critique_run runs; a global variable and a class that runs no critique each say what they are not."
 
@@ -881,6 +897,33 @@ MCPToolRunCritiquesTest >> testRunsClassCritiqueWithClassHit [
 ]
 
 { #category : 'tests' }
+MCPToolRunCritiquesTest >> testRunsOnTheMethodsNamed [
+	"After a small change, a caller asks about that method alone. The rules on its class are about more than the method, so they do not run."
+
+	| data result |
+	self
+		ensureMethodSource: 'classSideProbe
+
+	| value |
+	[ value := 3 ] ensure: [  ].
+	^ value'
+		protocol: 'tests'
+		on: self fixtureClass class.
+	result := self callCritiqueRunWithArguments: { (#scope -> { (#methods -> {
+			            (self fixtureClassName , '>>assignmentInBlockProbe').
+			            (self fixtureClassName , ' class>>#classSideProbe') }) } asDictionary) } asDictionary.
+	self assertEmpty: (self warningsFrom: result).
+	data := self dataFrom: result.
+	self assert: ((self ruleClassNamesFromData: data) includes: ReAssignmentInBlockRule name).
+	self deny: ((self ruleClassNamesFromData: data) includes: ReNoClassCommentRule name).
+	self
+		assert: (((data at: #rules) flatCollect: [ :each | each at: #hits ]) collect: [ :each | each at: #method ] as: Set)
+		equals: {
+				(self fixtureClassName , '>>assignmentInBlockProbe').
+				(self fixtureClassName , ' class>>classSideProbe') } asSet
+]
+
+{ #category : 'tests' }
 MCPToolRunCritiquesTest >> testRunsSelectedNodeCritiqueAndGroupsHitsByRule [
 
 	| data hit hits rule rules |
@@ -946,6 +989,27 @@ MCPToolRunCritiquesTest >> testScopeWarningsNameTheirKey [
 		assertCollection: warnings
 		hasSameElements:
 		#( 'Class Zzqxw does not exist, so scope.classes skipped it.' 'Package Zzqxw-Package does not exist, so scope.packages skipped it.' )
+]
+
+{ #category : 'tests' }
+MCPToolRunCritiquesTest >> testSkipsAMethodThatDoesNotExist [
+	"A method that is misspelt, or of a class that is, leaves the others to be checked."
+
+	| result |
+	result := self callCritiqueRunWithArguments: {
+			          (#scope -> { (#methods -> {
+				            (self fixtureClassName , '>>assignmentInBlockProbe').
+				            (self fixtureClassName , '>>printOn:').
+				            'Zzqxw>>probe'.
+				            'probe' }) } asDictionary).
+			          (#ruleClasses -> { ReAssignmentInBlockRule name }) } asDictionary.
+	self assert:
+		((self summaryFrom: result) beginsWith: ('1 critique hit in {1}>>assignmentInBlockProbe.' format: { self fixtureClassName })).
+	self assertCollection: (self warningsFrom: result) hasSameElements: {
+			('Method {1}>>printOn: does not exist. {1} inherits Object>>printOn:. scope.methods skipped it.' format:
+				 { self fixtureClassName }).
+			'Class Zzqxw does not exist, so scope.methods skipped it.'.
+			'Could not read ''probe'' as a method. Write a method as Class>>selector, or Class class>>selector for the class side. scope.methods skipped it.' }
 ]
 
 { #category : 'tests' }

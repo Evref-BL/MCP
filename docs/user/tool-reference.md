@@ -38,6 +38,10 @@ gives no total: it stops when its page is full, and that page is shorter. A
 later page goes on with the run of the page before, as long as no code changed
 since. After a change, the rules run again from the start.
 
+After a small change, name the methods it touched in `scope.methods`, each as
+`Class>>selector`, to run the rules on them alone. The rules on classes and
+packages do not run for them.
+
 `critique_run` answers within a minute. When its time limit stops the rules
 first, the page holds the hits found by then and says how many rules are done.
 The next page goes on from there. When there is no hit yet, the call is refused,
