@@ -156,6 +156,29 @@ MCPRepositoryCommand >> commitIdRegisteredBy: aRepository [
 			  (commit isUnknownCommit and: [ commit id isEmptyOrNil not ]) ifTrue: [ commit id asString ] ]
 ]
 
+{ #category : 'private - class names' }
+MCPRepositoryCommand >> currentClassNamesIn: filesSnapshot [
+	"The name that the class of a method gives itself, by the method's definition, for each method that the files give another. A class that the files define has the name they give it, whatever the image knows by that name."
+
+	| defined names |
+	names := IdentityDictionary new.
+	defined := filesSnapshot definitions select: [ :each | each isClassDefinition ] thenCollect: [ :each | each className ].
+	filesSnapshot definitions do: [ :each |
+			(each isMethodDefinition and: [ (defined includes: each className) not ]) ifTrue: [
+				(self currentNameOfClassNamed: each className) ifNotNil: [ :name | names at: each put: name ] ] ].
+	^ names
+]
+
+{ #category : 'private - class names' }
+MCPRepositoryCommand >> currentNameOfClassNamed: aName [
+	"The name its class gives itself, when the image also knows that class as aName, or nil. Pharo keeps the old name of a class it renamed this way, for the code that still uses it."
+
+	| class |
+	class := self class environment at: aName ifAbsent: [ ^ nil ].
+	(class isClass and: [ class name ~= aName ]) ifFalse: [ ^ nil ].
+	^ class name
+]
+
 { #category : 'private - source format' }
 MCPRepositoryCommand >> declaredSourceFormatFor: aRepository [
 	"The format id the checkout writes in its .properties, or nil when it names
@@ -166,13 +189,24 @@ MCPRepositoryCommand >> declaredSourceFormatFor: aRepository [
 		  do: [ nil ]
 ]
 
+{ #category : 'private - class names' }
+MCPRepositoryCommand >> definition: aMethodDefinition inClassNamed: aName [
+	"The definition may be the image's own, so a copy takes the name."
+
+	^ aMethodDefinition copy
+		  instVarNamed: #className put: aName;
+		  instVarNamed: #sortKey put: nil;
+		  yourself
+]
+
 { #category : 'private - loading' }
 MCPRepositoryCommand >> definitionsAbsentFrom: expectedSnapshot inPackage: aPackage [
 	"What the image holds of the package and the files do not define. A definition is known by what it defines, its description, as Monticello's patches know it: a class definition's hash disagrees with its equality when the image and the files order its variables differently."
 
 	| expectedDescriptions |
 	expectedDescriptions := expectedSnapshot definitions collect: [ :each | each description ] as: Set.
-	^ aPackage snapshot definitions reject: [ :definition | expectedDescriptions includes: definition description ]
+	^ (self snapshot: aPackage snapshot namedAs: expectedSnapshot) definitions reject: [ :definition |
+		  expectedDescriptions includes: definition description ]
 ]
 
 { #category : 'private - paths' }
@@ -220,6 +254,25 @@ MCPRepositoryCommand >> file: aFileReference says: contents [
 	^ [ (STON fromString: aFileReference contents) = (STON fromString: contents asByteArray utf8Decoded) ]
 		  on: Error
 		  do: [ false ]
+]
+
+{ #category : 'private - class names' }
+MCPRepositoryCommand >> formerClassNamesIn: filesSnapshot [
+	"The class name of each method that the files define under another name than its class gives itself, by the description that the image has of the method. A method that the files define under both names has the class's own."
+
+	| current described names |
+	names := Dictionary new.
+	current := self currentClassNamesIn: filesSnapshot.
+	current ifEmpty: [ ^ names ].
+	described := filesSnapshot definitions collect: [ :each | each description ] as: Set.
+	current keysAndValuesDo: [ :definition :name |
+			| description |
+			description := {
+				               name.
+				               definition selector.
+				               definition classIsMeta }.
+			(described includes: description) ifFalse: [ names at: description put: definition className ] ].
+	^ names
 ]
 
 { #category : 'private - git' }
@@ -316,7 +369,7 @@ MCPRepositoryCommand >> loadVersionsReplacingImageChanges: versions [
 	loader := versions size > 1
 		          ifTrue: [ MCMultiPackageLoader new ]
 		          ifFalse: [ MCPackageLoader new ].
-	versions do: [ :version | loader updatePackage: version package withSnapshot: version snapshot ].
+	versions do: [ :version | loader updatePackage: version package withSnapshot: (self snapshotToLoadFrom: version snapshot) ].
 	loader load.
 	self unloadDefinitionsAbsentFromLoadedVersions: versions.
 	versions do: [ :version | version workingCopy loaded: version ].
@@ -658,6 +711,43 @@ MCPRepositoryCommand >> signalUnsupportedSourceFormat: formatId for: aRepository
 				(#repository -> aRepository name).
 				(#format -> formatId asString).
 				(#supportedFormats -> self supportedSourceFormatIds) } asDictionary
+]
+
+{ #category : 'private - class names' }
+MCPRepositoryCommand >> snapshot: aSnapshot namedAs: filesSnapshot [
+	"What the image holds of a package, with the class of each method named as the files name it. The image knows a class it renamed by both names, and gives the method the new one: compared as it is, or written, the method would be another than that of the files, though nothing changed it."
+
+	| names |
+	names := self formerClassNamesIn: filesSnapshot.
+	names ifEmpty: [ ^ aSnapshot ].
+	^ MCSnapshot fromDefinitions: (aSnapshot definitions collect: [ :each |
+			   names at: each description ifPresent: [ :name | self definition: each inClassNamed: name ] ifAbsent: [ each ] ])
+]
+
+{ #category : 'private - class names' }
+MCPRepositoryCommand >> snapshotOf: anIcePackage namedAs: filesSnapshot [
+	"What the image holds of the package, as snapshot:namedAs: names it."
+
+	^ self snapshot: (MCPackage named: anIcePackage name) snapshot namedAs: filesSnapshot
+]
+
+{ #category : 'private - class names' }
+MCPRepositoryCommand >> snapshotToLoadFrom: filesSnapshot [
+	"What the files hold of a package, with the class of each method named as it names itself. Monticello takes a method the files give a class under its former name for another than the one the image has. It would load the first, then remove the second, which is the same method. Of a method that the files define under both names, the one under the class's own is loaded."
+
+	| current former |
+	current := self currentClassNamesIn: filesSnapshot.
+	current ifEmpty: [ ^ filesSnapshot ].
+	former := self formerClassNamesIn: filesSnapshot.
+	^ MCSnapshot fromDefinitions: (Array streamContents: [ :stream |
+				   filesSnapshot definitions do: [ :each |
+						   current
+							   at: each
+							   ifPresent: [ :name |
+									   | renamed |
+									   renamed := self definition: each inClassNamed: name.
+									   (former includesKey: renamed description) ifTrue: [ stream nextPut: renamed ] ]
+							   ifAbsent: [ stream nextPut: each ] ] ])
 ]
 
 { #category : 'converting' }

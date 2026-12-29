@@ -134,7 +134,7 @@ MCPExportSinceBaseCommand >> filesHoldOtherwise: anIcePackage [
 		  (self
 			   readFilesOf: { anIcePackage }
 			   thenCollect: [ :package :snapshot |
-				   (head definitionsOf: (MCPackage named: package name) snapshot) ~= (head definitionsOf: snapshot) ]) first ]
+			   (head definitionsOf: (self snapshotOf: package namedAs: snapshot)) ~= (head definitionsOf: snapshot) ]) first ]
 		  on: Error
 		  do: [ true ]
 ]
@@ -223,10 +223,13 @@ MCPExportSinceBaseCommand >> mergeOf: anIcePackage with: aSnapshot [
 	| exported |
 	exported := self exportedSnapshotsOf: repository.
 	^ MCPPackageMerge
-		  image: (head definitionsOf: (MCPackage named: anIcePackage name) snapshot)
+		  image: (head definitionsOf: (self snapshotOf: anIcePackage namedAs: aSnapshot))
 		  base: (head definitionsOf: (head snapshotOf: anIcePackage at: self baseCommit))
 		  files: (head definitionsOf: aSnapshot)
-		  known: (exported at: anIcePackage name asString ifPresent: [ :snapshot | head definitionsOf: snapshot ] ifAbsent: [ nil ])
+		  known: (exported
+				   at: anIcePackage name asString
+				   ifPresent: [ :snapshot | head definitionsOf: (self snapshot: snapshot namedAs: aSnapshot) ]
+				   ifAbsent: [ nil ])
 ]
 
 { #category : 'accessing' }

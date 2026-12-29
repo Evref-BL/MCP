@@ -363,6 +363,36 @@ MCPToolRepositoryOperationTest >> temporaryRepositoryRoot [
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAClassOfTwoNamesIsNoChange [
+
+	self withClassOfTwoNamesInFilesDo: [ :repositoryName :location |
+			self assertEmpty: (self changeListNamesUnder: #imageModifiedPackages of: repositoryName).
+			self
+				assert: (self summaryFrom: (self exportRepositoryNamed: repositoryName))
+				equals: 'Exported repository ' , repositoryName , ': nothing to write, its files already hold what the image has.'.
+			self assertEmpty: (self uncommittedPathsIn: location) ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAClassTheFilesDefineHasTheNameTheyGiveIt [
+	"The image can know another class by that name, as Pharo does for a class it renamed. The files then define a class of their own, not an extension of the other."
+
+	self withClassOfTwoNamesInFilesDo: [ :repositoryName :location |
+			| command defined extension |
+			command := MCPRepositoryCommand new.
+			extension := ((MCPackage named: 'MCPTwoNamesPackage') snapshot definitions select: [ :each | each isMethodDefinition ])
+				             collect: [ :each | command definition: each inClassNamed: #MCPTwoNamesOld ].
+			self assert: extension size equals: 2.
+			(command snapshotToLoadFrom: (MCSnapshot fromDefinitions: extension)) definitions do: [ :each |
+				self assert: each className equals: #MCPTwoNamesNew ].
+			defined := (self classNamed: 'MCPTwoNamesOther') asClassDefinition copy
+				           instVarNamed: #name put: #MCPTwoNamesOld;
+				           yourself.
+			(command snapshotToLoadFrom: (MCSnapshot fromDefinitions: (extension copyWith: defined))) definitions do: [ :each |
+				self assert: each className equals: #MCPTwoNamesOld ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testACreatedRepositoryReattachesWithItsPackages [
 	"Once exported and committed, a repository create made is attached again with the packages its files hold, read in Tonel. Once where the location did not exist, once where it was an empty Git repository."
 
@@ -2728,6 +2758,25 @@ MCPToolRepositoryOperationTest >> testExportKeepsTheFiletreeOfACheckoutOlderThan
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportKeepsTheFormerNameTheFilesGiveAClass [
+	"Pharo keeps the former name of a class it renamed. The files may use that name, and a change elsewhere in the package is no reason to rename their file."
+
+	self withClassOfTwoNamesInFilesDo: [ :repositoryName :location |
+			| former |
+			former := 'src/MCPTwoNamesPackage/MCPTwoNamesOld.extension.st'.
+			self compile: 'other' answering: '3' in: 'MCPTwoNamesOther'.
+			self
+				assert: ((self dataFrom: (self exportRepositoryNamed: repositoryName)) at: #written) asArray
+				equals: #( 'src/MCPTwoNamesPackage/MCPTwoNamesOther.class.st' ).
+			self assert: (self uncommittedPathsIn: location) asArray equals: #( 'src/MCPTwoNamesPackage/MCPTwoNamesOther.class.st' ).
+			self commitAllIn: location message: 'Take the change'.
+			(self classNamed: 'MCPTwoNamesNew') compile: 'probe ^ 22' classified: '*MCPTwoNamesPackage'.
+			self exportRepositoryNamed: repositoryName.
+			self assert: (self uncommittedPathsIn: location) asArray equals: { former }.
+			self assert: ((location resolveString: former) contents includesSubstring: 'MCPTwoNamesOld >> probe') ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testExportKeepsTheMarkOfAChangeHeadLacks [
 	"Export writes files and moves neither the image nor the commit it refers to, so what the image holds and HEAD lacks stays marked."
 
@@ -3304,6 +3353,27 @@ MCPToolRepositoryOperationTest >> testExportSaysNothingOfAPackageItsBaselineDecl
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportSinceABaseKeepsTheFormerNameTheFilesGiveAClass [
+	"The image was built from the commit, and exports only what it changed since."
+
+	self withClassOfTwoNamesInFilesDo: [ :repositoryName :location |
+			| former |
+			former := 'src/MCPTwoNamesPackage/MCPTwoNamesOld.extension.st'.
+			MCPRepositoryCommand new
+				keepBaseCommitId: (self git: 'rev-parse HEAD' in: location) trimBoth
+				of: (IceRepository repositories detect: [ :each | each name asString = repositoryName ]).
+			self compile: 'other' answering: '3' in: 'MCPTwoNamesOther'.
+			self exportRepositoryNamed: repositoryName.
+			self assert: (self uncommittedPathsIn: location) asArray equals: #( 'src/MCPTwoNamesPackage/MCPTwoNamesOther.class.st' ).
+			(self classNamed: 'MCPTwoNamesNew') compile: 'probe ^ 22' classified: '*MCPTwoNamesPackage'.
+			self exportRepositoryNamed: repositoryName.
+			self assertCollection: (self uncommittedPathsIn: location) hasSameElements: {
+					former.
+					'src/MCPTwoNamesPackage/MCPTwoNamesOther.class.st' }.
+			self assert: ((location resolveString: former) contents includesSubstring: 'MCPTwoNamesOld >> probe') ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testExportToACheckoutThatSaysNoFormatWritesTonel [
 	"Nothing in the checkout is in FileTree, so its packages take the format Iceberg gives a new project."
 
@@ -3678,6 +3748,19 @@ MCPToolRepositoryOperationTest >> testReloadKeepsAClassWithASharedPoolAndAShared
 					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
 					self assert: (self class environment includesKey: className asSymbol).
 					self deny: ((self dataFrom: result) includesKey: #removed) ] ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testReloadKeepsTheMethodsOfAClassTheFilesGiveItsFormerName [
+	"The methods it loads belong to the class under its new name. The files do not define them there, and yet they are theirs."
+
+	self withClassOfTwoNamesInFilesDo: [ :repositoryName :location |
+			| class result |
+			class := self classNamed: 'MCPTwoNamesNew'.
+			result := self callToolNamed: 'repository_reload' withArguments: { (#repository -> repositoryName) } asDictionary.
+			self deny: ((self dataFrom: result) includesKey: #removed).
+			self assert: (class class includesSelector: #probe).
+			self assert: (class includesSelector: #probe) ]
 ]
 
 { #category : 'tests' }
@@ -4367,6 +4450,40 @@ MCPToolRepositoryOperationTest >> withCheckoutOfTwoVersionsOfProject: aProjectNa
 			Metacello registry
 				baseline: aProjectName;
 				unregister ]
+]
+
+{ #category : 'private' }
+MCPToolRepositoryOperationTest >> withClassOfTwoNamesInFilesDo: aBlock [
+	"Evaluate aBlock with the name and the location of a repository whose files extend a class by its former name, as those of a project do that is older than the name. The image knows the class by both, and holds what the files do."
+
+	| className formerName location packageName repositoryName |
+	repositoryName := 'MCP Two Names Test'.
+	packageName := 'MCPTwoNamesPackage'.
+	className := 'MCPTwoNamesNew'.
+	formerName := 'MCPTwoNamesOld'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestTwoNames'.
+	self withExportPackageNamed: packageName className: 'MCPTwoNamesOther' do: [
+			self withExportPackageNamed: 'MCPTwoNamesClassPackage' className: className do: [
+					self withCleanRepositoryNamed: repositoryName location: location do: [
+							| extension former |
+							(self classNamed: className) class compile: 'probe ^ 1' classified: '*' , packageName.
+							(self classNamed: className) compile: 'probe ^ 2' classified: '*' , packageName.
+							self
+								createRepositoryNamed: repositoryName
+								location: location
+								subdirectory: 'src'
+								packages: { packageName }.
+							self exportRepositoryNamed: repositoryName.
+							extension := location / 'src' / packageName / (className , '.extension.st').
+							former := extension contents copyReplaceAll: className with: formerName.
+							extension delete.
+							self write: former to: extension parent / (formerName , '.extension.st').
+							self commitAllIn: location message: 'Hold files older than the name'.
+							[
+								self class environment at: formerName asSymbol put: (self classNamed: className).
+								self deny: (self resultIndicatesError:
+										 (self callToolNamed: 'repository_reload' withArguments: { (#repository -> repositoryName) } asDictionary)).
+								aBlock value: repositoryName value: location ] ensure: [ self class environment removeKey: formerName asSymbol ] ] ] ]
 ]
 
 { #category : 'private' }
