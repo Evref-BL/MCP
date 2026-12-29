@@ -9,10 +9,10 @@ Class {
 }
 
 { #category : 'private' }
-MCPToolEvaluateTest >> assertHeldAnswerFor: aSelector in: frameName [
-	"The answer to an evaluation still in a call to a library, whose callback waits at the gate, when its limit and the time the call has to return are over. The gate opened, that evaluation must end."
+MCPToolEvaluateTest >> assertHeldAnswerFor: aSelector in: frameStart [
+	"The answer to an evaluation still in a call to a library, whose callback waits at the gate, when its limit and the time the call has to return are over. The name of the frame it waits in begins with frameStart. The gate opened, that evaluation must end."
 
-	| actions result target text |
+	| actions lines result target |
 	target := self classNamed: 'MCPToolRunTestsHeldTarget'.
 	actions := OrderedCollection new.
 	target shutGateDuring: [
@@ -23,13 +23,13 @@ MCPToolEvaluateTest >> assertHeldAnswerFor: aSelector in: frameName [
 				          deferringInto: actions.
 			actions do: [ :each | each value ].
 			self assert: target openGate description: 'The evaluation did not end once its call returned.' ].
-	text := result content first text.
-	self assert: (text lines first: 4) equals: {
+	lines := result content first text lines.
+	self assert: (lines first: 3) equals: {
 			('Evaluation could not be stopped yet. It passed its time limit of {1} s in a call to a library, where a stop could crash the image. It is stopped once that call returns.'
 				 format: { self stopLimitSeconds printString }).
 			'What it changes until then stays changed.'.
-			'Running in:'.
-			frameName }
+			'Running in:' }.
+	self assert: ((lines at: 4) beginsWith: frameStart) description: 'The evaluation waits in ' , (lines at: 4)
 ]
 
 { #category : 'private' }
@@ -307,10 +307,10 @@ MCPToolEvaluateTest >> testEvaluateAnswersWhileAForkHoldsItsPriority [
 
 { #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateAnswersWhileALibraryCallHoldsTheCode [
-	"The VM holds the process of the code while a callback of the library it called runs, and crashes when that process was terminated there. Such a crash comes after several of these stops, so there are five. The call answers without stopping the code."
+	"The VM holds the process of the code while a callback of the library it called runs, and crashes when that process was terminated there. Such a crash comes after several of these stops, so there are five. The call answers without stopping the code. The frame that calls the library is of TFSameThreadCall up to Pharo 10, and of TFSameThreadRunner after."
 
 	self timeLimit: 60 seconds.
-	5 timesRepeat: [ self assertHeldAnswerFor: 'sortCallingBack:' in: 'TFSameThreadRunner>>invokeFunction:withArguments:' ]
+	5 timesRepeat: [ self assertHeldAnswerFor: 'sortCallingBack:' in: 'TFSameThread' ]
 ]
 
 { #category : 'tests' }
