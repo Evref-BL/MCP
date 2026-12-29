@@ -16,6 +16,13 @@ Class {
 	#tag : 'Utilities'
 }
 
+{ #category : 'event handling' }
+MCPRewrittenSenders class >> codeRemoved: anAnnouncement [
+	"Reading rewrittenMethods drops the methods removed. A later class of the same name, or a later method, could otherwise be taken for one of them."
+
+	self rewrittenMethods
+]
+
 { #category : 'class initialization' }
 MCPRewrittenSenders class >> initialize [
 
@@ -69,7 +76,10 @@ MCPRewrittenSenders class >> rewrittenMethodsOfPackagesNamed: packageNames [
 MCPRewrittenSenders class >> subscribe [
 
 	SystemAnnouncer uniqueInstance unsubscribe: self.
-	SystemAnnouncer uniqueInstance weak when: MethodModified send: #methodModified: to: self
+	SystemAnnouncer uniqueInstance weak
+		when: MethodModified send: #methodModified: to: self;
+		when: MethodRemoved send: #codeRemoved: to: self;
+		when: ClassRemoved send: #codeRemoved: to: self
 ]
 
 { #category : 'reporting' }

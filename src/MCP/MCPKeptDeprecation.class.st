@@ -31,7 +31,14 @@ MCPKeptDeprecation >> context: aContext [
 MCPKeptDeprecation >> rewritesFirst [
 	"Before Pharo 13, the rule may still come, and Pharo then sends me transform instead of signal."
 
-	^ MCPKeptSenders rewritingClass == Deprecation or: [ context homeMethod hasPragmaNamed: #transform:to: ]
+	^ MCPKeptSenders rewritingClass == Deprecation or: [ self rulePragma isNotNil ]
+]
+
+{ #category : 'private' }
+MCPKeptDeprecation >> rulePragma [
+	"The pragma of the deprecated method that holds the rule for its senders, or nil."
+
+	^ context compiledCode method pragmaAt: #transform:to:
 ]
 
 { #category : 'signaling' }
@@ -45,7 +52,7 @@ MCPKeptDeprecation >> signal [
 { #category : 'private' }
 MCPKeptDeprecation >> takeRuleOfPragma [
 
-	(context homeMethod pragmaAt: #transform:to:) ifNotNil: [ :pragma | self rule: pragma arguments first -> pragma arguments second ]
+	self rulePragma ifNotNil: [ :pragma | self rule: pragma arguments first -> pragma arguments second ]
 ]
 
 { #category : 'handling' }

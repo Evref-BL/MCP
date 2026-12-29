@@ -9,6 +9,23 @@ Class {
 }
 
 { #category : 'tests' }
+MCPRewrittenSendersTest >> testAMethodOfARemovedClassIsNotTakenForOneOfALaterClassOfThatName [
+	"A method finds its class by name, so one of a removed class answers a later class of the same name."
+
+	self withRewrittenSenderDo: [ :class |
+			| laterClass rewrittenSource |
+			rewrittenSource := (class >> #sender) sourceCode.
+			self removeClassNamed: class name.
+			laterClass := self
+				              createClassNamed: 'MCPRewrittenSenderFixture'
+				              superclassName: 'Object'
+				              slots: #(  )
+				              classSlots: #(  ).
+			self ensureMethodSource: rewrittenSource protocol: 'tests' on: laterClass.
+			self deny: (MCPRewrittenSenders rewrittenMethods anySatisfy: [ :each | each methodClass == laterClass ]) ]
+]
+
+{ #category : 'tests' }
 MCPRewrittenSendersTest >> testAMethodPharoRewroteIsKnownAfterItsClassGetsASlot [
 	"Pharo then compiles each method of the class again, from the same source."
 
@@ -48,6 +65,17 @@ MCPRewrittenSendersTest >> testAMethodSomebodyGivesTheSameSourceAgainIsNotTakenF
 			| rewrittenSource |
 			rewrittenSource := (class >> #sender) sourceCode.
 			self ensureMethodSource: self senderOfDeprecatedNameSource protocol: 'tests' on: class.
+			self ensureMethodSource: rewrittenSource protocol: 'tests' on: class.
+			self deny: (MCPRewrittenSenders rewrittenMethods anySatisfy: [ :each | each methodClass == class ]) ]
+]
+
+{ #category : 'tests' }
+MCPRewrittenSendersTest >> testAMethodSomebodyRemovedIsNotTakenForOnePharoRewrote [
+
+	self withRewrittenSenderDo: [ :class |
+			| rewrittenSource |
+			rewrittenSource := (class >> #sender) sourceCode.
+			class removeSelector: #sender.
 			self ensureMethodSource: rewrittenSource protocol: 'tests' on: class.
 			self deny: (MCPRewrittenSenders rewrittenMethods anySatisfy: [ :each | each methodClass == class ]) ]
 ]
