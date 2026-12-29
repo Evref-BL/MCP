@@ -184,7 +184,7 @@ MCPToolMutation >> executeMutationAction: action force: forceRequested requested
 						                              requestedContext: requestedContext ]
 					                              on: Warning
 					                              do: [ :warning |
-							                              resumedWarnings addIfNotPresent: (MCPRefactoringText singleLine: warning messageText).
+							                              resumedWarnings addIfNotPresent: (MCPRefactoringText singleLine: warning mcpResumedText).
 							                              warning pass ].
 				          executionOutcome at: #stoppedResult ifAbsent: [ successBlock value: (executionOutcome at: #warnings) ] ] ]
 		          on: Exception
@@ -285,7 +285,7 @@ MCPToolMutation >> impactMessagesForRefactoringWarning: aWarning [
 					message := self impactMessageForRefactoringCondition: each.
 					message isEmpty ifFalse: [ impactMessages add: message ] ] ].
 	impactMessages ifEmpty: [
-			primaryMessage := MCPRefactoringText singleLine: aWarning messageText.
+			primaryMessage := MCPRefactoringText singleLine: aWarning mcpResumedText.
 			primaryMessage isEmpty ifTrue: [ primaryMessage := aWarning class name asString ].
 			impactMessages add: primaryMessage ].
 	^ impactMessages asArray

@@ -21,3 +21,10 @@ AutomaticRewriting >> mcpResumedDescription [
 	self mcpKeepSenderSource.
 	^ super mcpResumedDescription
 ]
+
+{ #category : '*MCP-IDE-Compatibility-From13' }
+AutomaticRewriting >> mcpResumedText [
+
+	self mcpKeepSenderSource.
+	^ super mcpResumedText
+]

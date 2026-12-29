@@ -21,3 +21,10 @@ Deprecation >> mcpResumedDescription [
 	self mcpKeepSenderSource.
 	^ super mcpResumedDescription
 ]
+
+{ #category : '*MCP-IDE-Compatibility-Before13' }
+Deprecation >> mcpResumedText [
+
+	self mcpKeepSenderSource.
+	^ super mcpResumedText
+]

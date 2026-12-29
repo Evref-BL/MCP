@@ -29,6 +29,13 @@ Notification >> mcpResumedDescription [
 ]
 
 { #category : '*MCP' }
+Notification >> mcpResumedText [
+	"As mcpResumedDescription, without the name of my class."
+
+	^ self mcpTextFrom: [ self messageText ]
+]
+
+{ #category : '*MCP' }
 Notification >> mcpResumesAtToolBoundary [
 	"A notification is not a failed call, so the boundary around a tool call resumes it."
 
