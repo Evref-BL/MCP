@@ -1,7 +1,7 @@
 "
 Exports to a checkout that holds the commit the image was built from, and most often newer ones: an image of Pharo and a checkout of Pharo. The image cannot reload such packages as those of a project, so it stays older than the files, and writing its packages whole would undo what others changed since.
 
-I compare each package with that commit, the base, and write only what the image changed. An MCPPackageMerge says what that is, definition by definition. Only the files that hold it change.
+I compare each package with that commit, the base, and write only what the image changed. An MCPPackageMerge says what that is, definition by definition. Only the files that hold it change. When the files alone changed a package, I leave it, and I say that they hold other code than the image.
 
 A sparse checkout lacks the files of most packages. I read those of a package as HEAD holds them, whether the checkout has none of its files or some, and write only the ones the image changed. git does not look for a file it left out, so I have it look for each one the image removed.
 
@@ -15,10 +15,11 @@ Class {
 	#name : 'MCPExportSinceBaseCommand',
 	#superclass : 'MCPExportRepositoryCommand',
 	#instVars : [
-		'merges',
+		'comparisons',
 		'head',
 		'leftOutPaths',
-		'deletedLeftOutPaths'
+		'deletedLeftOutPaths',
+		'packageNamesFilesHoldOtherwise'
 	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
@@ -55,6 +56,14 @@ MCPExportSinceBaseCommand >> acceptWhatHeadBrought [
 ]
 
 { #category : 'accessing' }
+MCPExportSinceBaseCommand >> agreementText [
+
+	^ self packageNamesFilesHoldOtherwise
+		  ifEmpty: [ super agreementText ]
+		  ifNotEmpty: [ 'its files hold all that the image changed' ]
+]
+
+{ #category : 'accessing' }
 MCPExportSinceBaseCommand >> baseCommit [
 
 	^ repository lookupCommit: (self baseCommitIdOf: repository)
@@ -73,6 +82,13 @@ MCPExportSinceBaseCommand >> baseMissingMessage [
 			  << (self isShallow
 					   ifTrue: [ '--depth 2 ' ]
 					   ifFalse: [ '' ]) << 'origin ' << commitId << '.' ]
+]
+
+{ #category : 'private' }
+MCPExportSinceBaseCommand >> comparisons [
+	"Each package the image may have changed, with its merge."
+
+	^ comparisons ifNil: [ comparisons := self readComparisons ]
 ]
 
 { #category : 'accessing' }
@@ -108,6 +124,19 @@ MCPExportSinceBaseCommand >> directoryHoldingAllOf: anIcePackage in: aDirectory 
 			file parent ensureCreateDirectory.
 			self write: bytes to: file ].
 	^ copy resolveString: (self pathFromRoot: aDirectory in: repository)
+]
+
+{ #category : 'private' }
+MCPExportSinceBaseCommand >> filesHoldOtherwise: anIcePackage [
+	"A package whose files cannot be read counts: nothing shows the two equal."
+
+	^ [
+		  (self
+			   readFilesOf: { anIcePackage }
+			   thenCollect: [ :package :snapshot |
+				   (head definitionsOf: (MCPackage named: package name) snapshot) ~= (head definitionsOf: snapshot) ]) first ]
+		  on: Error
+		  do: [ true ]
 ]
 
 { #category : 'private - sparse checkout' }
@@ -204,7 +233,7 @@ MCPExportSinceBaseCommand >> mergeOf: anIcePackage with: aSnapshot [
 MCPExportSinceBaseCommand >> merges [
 	"Each package the image changed, with its merge."
 
-	^ merges ifNil: [ merges := self readMerges ]
+	^ self comparisons reject: [ :each | each value isEmpty ]
 ]
 
 { #category : 'private' }
@@ -227,15 +256,27 @@ MCPExportSinceBaseCommand >> note [
 						  << ', not HEAD, so only what it changed since is exported: the files keep everything else.' ] ]
 ]
 
+{ #category : 'accessing' }
+MCPExportSinceBaseCommand >> nothingToWriteText [
+	"The files can hold other code than the image all the same."
+
+	^ 'nothing to write, its files already hold what the image changed.'
+]
+
+{ #category : 'accessing' }
+MCPExportSinceBaseCommand >> otherCodeInFilesText [
+
+	^ self packageNamesFilesHoldOtherwise ifEmpty: [ '' ] ifNotEmpty: [ :names |
+		  String streamContents: [ :stream |
+			  stream << ' The files hold other code than the image in ' << (self textNamingFirstOf: names)
+				  << ', which an export leaves as it is.' ] ]
+]
+
 { #category : 'private - signaling' }
 MCPExportSinceBaseCommand >> overwrittenMessageFor: names [
 
 	^ String streamContents: [ :stream |
-			  | named |
-			  named := names first: (5 min: names size).
-			  stream << 'The image and the files both changed ' << (', ' join: named).
-			  names size > named size ifTrue: [ stream << ' and ' << (names size - named size) printString << ' more' ].
-			  stream << ' since commit ' << self shortBaseId
+		  stream << 'The image and the files both changed ' << (self textNamingFirstOf: names) << ' since commit ' << self shortBaseId
 			  <<
 			  ', which the image was built from. An export would undo what the files changed, so it refuses. Compile in the image what both should hold, then repository_head_adopt, after which the image''s is written.' ]
 ]
@@ -249,6 +290,25 @@ MCPExportSinceBaseCommand >> overwrittenNames [
 				   merge := each value.
 				   keys := merge overwrittenKeys , (self undoneKeysOf: each key in: merge).
 				   self namesOfDefinitions: (keys collect: [ :key | merge definitionAt: key ] as: Array) ])
+]
+
+{ #category : 'accessing' }
+MCPExportSinceBaseCommand >> packageNamesFilesHoldOtherwise [
+	"The packages in which only the files hold changes. An export leaves them alone, though the image does not match its files."
+
+	^ packageNamesFilesHoldOtherwise ifNil: [ packageNamesFilesHoldOtherwise := self readPackageNamesFilesHoldOtherwise ]
+]
+
+{ #category : 'private' }
+MCPExportSinceBaseCommand >> packagesChangedInFiles [
+	"Those that git sees changed in the checkout, and those that HEAD changed since the commit Iceberg compares the image with. Nothing marks either."
+
+	| edited |
+	edited := self packagesEditedInFilesOf: repository.
+	(self referenceCommitLagsHeadIn: repository) ifFalse: [ ^ edited ].
+	^ edited asSet
+		  addAll: (head packagesHeadChangedSince: (self commitIdFrom: (self referenceCommitFor: repository)));
+		  yourself
 ]
 
 { #category : 'private - merging' }
@@ -267,24 +327,44 @@ MCPExportSinceBaseCommand >> packagesToWrite [
 ]
 
 { #category : 'private' }
-MCPExportSinceBaseCommand >> readMerges [
-	"A package that the files hold nothing of has no version there."
+MCPExportSinceBaseCommand >> readComparisons [
+
+	^ self
+		  readFilesOf: self packagesToCompare asArray
+		  thenCollect: [ :package :snapshot | package -> (self mergeOf: package with: snapshot) ]
+]
+
+{ #category : 'private' }
+MCPExportSinceBaseCommand >> readFilesOf: packages thenCollect: aBlock [
+	"aBlock takes each package and the snapshot of what the files hold of it. A package that they hold nothing of has no version there."
 
 	| directory |
+	packages ifEmpty: [ ^ #(  ) ].
 	directory := self sourceDirectoryAtHeadOf: repository.
 	^ self withoutLeavingFiletreeMarkerIn: directory do: [
-			  | writerClass |
-			  writerClass := self sourceWriterClassFor: repository.
-			  self packagesToCompare asArray
-				  collect: [ :each |
-						  | sourceRepository version |
-						  sourceRepository := self
-							                      sourceRepositoryFor: repository
-							                      writer: writerClass
-							                      at: (self directoryHoldingAllOf: each in: directory writer: writerClass).
-						  version := self versionIn: sourceRepository for: each writer: writerClass.
-						  each -> (self mergeOf: each with: (version ifNil: [ MCSnapshot empty ] ifNotNil: [ version snapshot ])) ]
-				  thenReject: [ :each | each value isEmpty ] ]
+		  | writerClass |
+		  writerClass := self sourceWriterClassFor: repository.
+		  packages collect: [ :each |
+			  | sourceRepository version |
+			  sourceRepository := self
+				                      sourceRepositoryFor: repository
+				                      writer: writerClass
+				                      at: (self directoryHoldingAllOf: each in: directory writer: writerClass).
+			  version := self versionIn: sourceRepository for: each writer: writerClass.
+			  aBlock value: each value: (version ifNil: [ MCSnapshot empty ] ifNotNil: [ version snapshot ]) ] ]
+]
+
+{ #category : 'private' }
+MCPExportSinceBaseCommand >> readPackageNamesFilesHoldOtherwise [
+
+	| compared left unmarked |
+	self lacksBase ifTrue: [ ^ #(  ) ].
+	compared := self comparisons collect: [ :each | each key ].
+	left := self comparisons
+		        select: [ :each | each value isEmpty and: [ each value filesHoldTheImage not ] ]
+		        thenCollect: [ :each | each key ].
+	unmarked := self packagesChangedInFiles select: [ :each | (compared includes: each) not and: [ self filesHoldOtherwise: each ] ].
+	^ self sortedStringsFrom: (left , unmarked asArray collect: [ :each | each name ])
 ]
 
 { #category : 'private' }
@@ -317,6 +397,17 @@ MCPExportSinceBaseCommand >> takeHead [
 	self lacksBase ifTrue: [ ^ self signalBaseMissing ].
 	self refuseClassesBelowRemovedOnes.
 	self overwrittenNames ifNotEmpty: [ :names | self signalOverwrittenNames: names ]
+]
+
+{ #category : 'private - signaling' }
+MCPExportSinceBaseCommand >> textNamingFirstOf: names [
+	"There may be hundreds: name a few, and count the others."
+
+	| named |
+	named := names first: (5 min: names size).
+	^ String streamContents: [ :stream |
+		  stream << (', ' join: named).
+		  names size > named size ifTrue: [ stream << ' and ' << (names size - named size) printString << ' more' ] ]
 ]
 
 { #category : 'private' }

@@ -988,7 +988,7 @@ MCPToolLostChangesTest >> testRepositoryChangeListSaysWhatItsPackagesLost [
 		              location: FileLocator imageDirectory
 		              packageNames: { self generatedPackageName }.
 	self
-		assert: (MCPToolListRepositoryChanges new summaryForChangesOf: repository imageModifiedPackages: #(  ) modifiedPaths: #(  ))
+		assert: (MCPToolListRepositoryChanges new summaryForChangesOf: repository imageModifiedPackages: #(  ) modifiedPaths: #(  ) export: (MCPExportRepositoryCommand repository: repository))
 		equals:
 			'Repository MCP Lost Change Notice Repository has no uncommitted changes: the image matches its files and git sees none.'
 			, (self noticeOfOneChangeTo: self generatedPackageName)

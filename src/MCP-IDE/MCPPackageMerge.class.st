@@ -103,6 +103,13 @@ MCPPackageMerge >> fileDefinitions [
 	^ inFiles
 ]
 
+{ #category : 'testing' }
+MCPPackageMerge >> filesHoldTheImage [
+	"Whether the files hold the package as the image does. When they do not, and the merge is empty, the files alone changed."
+
+	^ inImage = inFiles
+]
+
 { #category : 'private' }
 MCPPackageMerge >> imageChanged: aKey [
 

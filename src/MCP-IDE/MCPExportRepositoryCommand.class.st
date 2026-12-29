@@ -30,6 +30,13 @@ MCPExportRepositoryCommand class >> repository: aRepository [
 		  initializeRepository: aRepository
 ]
 
+{ #category : 'accessing' }
+MCPExportRepositoryCommand >> agreementText [
+	"How the image and the files stand once the image has nothing to write."
+
+	^ 'the image matches its files'
+]
+
 { #category : 'private' }
 MCPExportRepositoryCommand >> classesBelowRemovedOnes [
 	"The classes to write whose superclass was removed from the image. Pharo leaves them below its obsolete copy, which no other image has."
@@ -214,6 +221,19 @@ MCPExportRepositoryCommand >> newDirectoryPaths [
 { #category : 'accessing' }
 MCPExportRepositoryCommand >> note [
 	"What the caller should know of how the packages were written, or an empty string."
+
+	^ ''
+]
+
+{ #category : 'accessing' }
+MCPExportRepositoryCommand >> nothingToWriteText [
+
+	^ 'nothing to write, its files already hold what the image has.'
+]
+
+{ #category : 'accessing' }
+MCPExportRepositoryCommand >> otherCodeInFilesText [
+	"A sentence, after a blank, on what the files hold otherwise than the image and an export leaves as it is, or an empty string."
 
 	^ ''
 ]

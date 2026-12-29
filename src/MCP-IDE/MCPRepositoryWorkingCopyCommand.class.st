@@ -347,18 +347,26 @@ MCPRepositoryWorkingCopyCommand >> packageNamesForPaths: paths in: aRepository [
 ]
 
 { #category : 'private - diff' }
+MCPRepositoryWorkingCopyCommand >> packagesEditedInFilesOf: aRepository [
+	"The loaded packages with a file that git sees changed. None when git fails."
+
+	| names |
+	names := self
+		         packageNamesForPaths:
+		         (self gitPathsFrom: [ self modifiedPathsFromGitStatusIn: aRepository ] ifFailed: [ :warning | #(  ) ])
+		         in: aRepository.
+	^ aRepository workingCopy loadedPackages select: [ :each | names includes: each name asString ]
+]
+
+{ #category : 'private - diff' }
 MCPRepositoryWorkingCopyCommand >> packagesThatMayDifferFromFilesOf: aRepository [
 	"Iceberg marks what differs from the commit the image refers to, a mark staying over an edit undone. The files hold that commit, but for what git sees changed in them: the image may lack such an edit, and nothing marks its package. All the packages may differ when git moved HEAD away from that commit, since the files then hold another. When git fails, the marks are all there is."
 
-	| editedNames marked |
+	| edited marked |
 	(self referenceCommitLagsHeadIn: aRepository) ifTrue: [ ^ self loadedPackagesAtHeadOf: aRepository ].
 	marked := aRepository modifiedPackages.
-	editedNames := self
-		               packageNamesForPaths:
-		               (self gitPathsFrom: [ self modifiedPathsFromGitStatusIn: aRepository ] ifFailed: [ :warning | #(  ) ])
-		               in: aRepository.
-	^ aRepository workingCopy loadedPackages select: [ :each |
-		  (marked includes: each) or: [ editedNames includes: each name asString ] ]
+	edited := self packagesEditedInFilesOf: aRepository.
+	^ aRepository workingCopy loadedPackages select: [ :each | (marked includes: each) or: [ edited includes: each ] ]
 ]
 
 { #category : 'private - paths' }
