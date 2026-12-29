@@ -205,15 +205,17 @@ name the code assigns without declaring is a variable of that one call; a name
 it only reads stays undeclared.
 
 A method that sends a deprecated name stays as it is, where Pharo by itself may
-rewrite it: an export would write that change. `test_run` keeps to this too, and
-it holds in the processes that the code forks. To have the method rewritten from
-Pharo 13 on, handle `Deprecation` with `resume: deprecation defaultAction` in
-the code. Before Pharo 13, Pharo rewrites the method before it signals anything,
-so MCP turns the setting `Deprecation activateTransformations` off while the
-code runs, and puts it back after. To have the method rewritten there, turn the
-setting on in the code. A process that still runs after the call is then not
-covered. When Pharo did rewrite a method, `repository_change_list`,
-`repository_export` and `repository_commit` name it.
+rewrite it: an export would write that change. Every tool keeps to this, so
+`test_run` does, and `repository_reload` when a class it loads initializes
+itself. It also holds in the processes that the code forks, even after the call.
+The settings of the image for deprecations stay as they are. During a call,
+Pharo therefore signals a deprecation before it rewrites, where it may
+otherwise rewrite without a signal: a handler of the code then hears one it
+would not hear without a tool. To have the method rewritten from Pharo 13 on,
+handle `Deprecation` with `resume: deprecation defaultAction` in the code.
+Before Pharo 13, put the code in `MCPKeptSenders value: nil during: [ ... ]`.
+When Pharo did rewrite a method, `repository_change_list`, `repository_export`
+and `repository_commit` name it, as long as its source is the one Pharo wrote.
 
 Code can bring a class and use it in the same call. A class name that nothing
 has yet is looked up when the code reaches it, in two cases: the code wrote the

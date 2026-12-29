@@ -80,6 +80,20 @@ MCPToolAPITestCase >> ensureDeprecatedNameFixtureIn: aClass [
 		ensureMethodSource: self senderOfDeprecatedNameSource protocol: 'tests' on: aClass
 ]
 
+{ #category : 'private - fixtures' }
+MCPToolAPITestCase >> ensurePragmaRuleFixtureIn: aClass [
+	"As ensureDeprecatedNameFixtureIn:, with the rule in a pragma of the deprecated method."
+
+	self
+		ensureDeprecatedNameFixtureIn: aClass;
+		ensureMethodSource: 'formerName
+
+	<transform: ''`@receiver formerName'' to: ''`@receiver newName''>
+	self deprecated: ''Use #newName instead.''.
+	^ 42'
+		protocol: 'tests' on: aClass
+]
+
 { #category : 'private - results' }
 MCPToolAPITestCase >> entryForReference: aReference in: methods [
 
@@ -263,7 +277,7 @@ MCPToolAPITestCase >> warningsFrom: aResult [
 
 { #category : 'private' }
 MCPToolAPITestCase >> withSenderRewritingDuring: aBlock [
-	"Pharo rewrites the senders of deprecated names by itself, unless the image is set not to, as the one that runs these tests for a build may be."
+	"Pharo rewrites the senders of deprecated names by itself, unless the image is set not to, as the one that runs these tests for a build may be, or a tool call keeps it from that, as the one that runs these tests may."
 
 	| classes previous |
 	classes := #( #Deprecation #BackwardCompatibility )
@@ -272,5 +286,6 @@ MCPToolAPITestCase >> withSenderRewritingDuring: aBlock [
 	previous := classes collect: [ :each | each activateTransformations ].
 	^ [
 		  classes do: [ :each | each activateTransformations: true ].
-		  aBlock value ] ensure: [ classes with: previous do: [ :each :wasActive | each activateTransformations: wasActive ] ]
+		  MCPKeptSenders value: nil during: aBlock ] ensure: [
+			  classes with: previous do: [ :each :wasActive | each activateTransformations: wasActive ] ]
 ]

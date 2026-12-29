@@ -3800,6 +3800,42 @@ MCPToolRepositoryOperationTest >> testReloadKeepsTheMethodsOfAClassTheFilesGiveI
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testReloadLeavesTheSenderOfADeprecatedNameAsTheFilesHoldIt [
+	"A load runs the class-side initialize of a class it brings. Pharo would rewrite the sender of the deprecated name there, over what the files hold, and the next export would write that. The answer names the deprecation instead."
+
+	| className location packageName repositoryName |
+	repositoryName := 'MCP Reload Deprecated Name Test'.
+	packageName := 'MCPToolRepositoryOperationReloadDeprecatedPackage'.
+	className := 'MCPToolRepositoryOperationReloadDeprecatedClass'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestReloadDeprecated'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationReloadDeprecatedOtherClass' do: [
+			[
+				| class |
+				class := self createClassNamed: className inPackageNamed: packageName.
+				self ensureDeprecatedNameFixtureIn: class.
+				self ensureMethodSource: 'initialize
+
+	self new sender' protocol: 'class initialization' on: class class.
+				self withCleanRepositoryNamed: repositoryName location: location do: [
+						| result warnings |
+						self
+							createRepositoryNamed: repositoryName
+							location: location
+							subdirectory: 'src'
+							packages: { packageName }.
+						self exportRepositoryNamed: repositoryName.
+						self commitRepositoryNamed: repositoryName message: 'Write the package'.
+						self removeClassNamed: className.
+						self withSenderRewritingDuring: [
+							result := self callToolNamed: 'repository_reload' withArguments: { (#repository -> repositoryName) } asDictionary ].
+						self assert: ((self classNamed: className) >> #sender) sourceCode equals: self senderOfDeprecatedNameSource.
+						warnings := (self warningsFrom: result) select: [ :each | each includesSubstring: '#sender' ].
+						self assert: warnings size equals: 1.
+						self assert: (warnings first includesSubstring: 'Use #newName instead.').
+						self deny: (warnings first includesSubstring: 'Automatic') ] ] ensure: [ self removeClassNamed: className ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testReloadMarksAPackageWhoseFilesHeadLacks [
 	"Reloading files git has not committed leaves the image equal to the files and different from HEAD, which Iceberg marks."
 

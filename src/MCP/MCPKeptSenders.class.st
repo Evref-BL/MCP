@@ -1,16 +1,20 @@
 "
-Pharo rewrites the sender of a deprecated name when no one handles the deprecation. While I hold a value, the processes that the running process forks resume a deprecation as a tool call does, which rewrites nothing, and so do those that they fork in turn. A tool sets me around the code of its caller, because that code may leave a process running after the call.
+Pharo rewrites the method that sends a deprecated name. While I hold a value, a deprecation signals before it does so: see MCPKeptDeprecation. A tool call then handles it and has nothing rewritten.
 
-The process of the call itself needs nothing of me: the call handles the deprecations there.
+A tool call sets me for all it does. The processes that the running process forks have me too, and those that they fork in turn, because code may leave a process running after the call. No call handles the deprecations there, so I put a handler in each.
 
 	MCPKeptSenders value: true during: [ [ self runTheCode ] fork ]
+
+Before Pharo 13, code that wants its senders rewritten takes my value away:
+
+	MCPKeptSenders value: nil during: [ self runTheCode ]
 "
 Class {
 	#name : 'MCPKeptSenders',
 	#superclass : 'DynamicVariable',
-	#category : 'MCP-IDE-Utilities',
-	#package : 'MCP-IDE',
-	#tag : 'Utilities'
+	#category : 'MCP-Tools',
+	#package : 'MCP',
+	#tag : 'Tools'
 }
 
 { #category : 'testing' }
@@ -18,6 +22,13 @@ MCPKeptSenders class >> isInheritable [
 	"A process that has me gives me to those it forks."
 
 	^ true
+]
+
+{ #category : 'accessing' }
+MCPKeptSenders class >> rewritingClass [
+	"The class of the deprecations that rewrite, which is Deprecation itself before Pharo 13."
+
+	^ self environment at: #AutomaticRewriting ifAbsent: [ Deprecation ]
 ]
 
 { #category : 'inheriting' }
@@ -31,7 +42,7 @@ MCPKeptSenders >> installValue: anObject intoForked: newProcess from: ownerProce
 	start sender ifNotNil: [ ^ self ].
 	(start receiver isClosure or: [ start receiver == newProcess ]) ifFalse: [ ^ self ].
 	newProcess
-		on: MCPRewrittenSenders rewritingClass
+		on: self class rewritingClass
 		do: [ :deprecation | self resume: deprecation ]
 ]
 

@@ -578,6 +578,18 @@ MCPToolEvaluateTest >> testEvaluateForgetsItsVariablesAfterTheCall [
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateHandsTheCodeADeprecationOfTheClassItKnows [
+	"A tool call makes a deprecation signal before it rewrites. A handler of the code must not see the difference."
+
+	self withDeprecatedNameFixtureDo: [ :class |
+			| code |
+			code := '[ {1} new sender ] on: Deprecation do: [ :deprecation | deprecation return: deprecation class name ]' format: { class name }.
+			self assert: (self evaluatedPrintStringOf: code) equals: #Deprecation printString.
+			self ensurePragmaRuleFixtureIn: class.
+			self assert: (self evaluatedPrintStringOf: code) equals: #Deprecation printString ]
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateIsMarkedAsAdvancedEscapeHatch [
 
 	| description |
@@ -651,7 +663,7 @@ MCPToolEvaluateTest >> testEvaluateLeavesTheSenderOfADeprecatedNameAsItIs [
 
 { #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateLeavesTheSenderOfADeprecatedNameAsItIsInAFork [
-	"No handler of the call is around the code there. Pharo before 13 rewrites the sender before it signals anything, so the call turns that off while it runs."
+	"No handler of the call is around the code there."
 
 	self withDeprecatedNameFixtureDo: [ :class |
 			self
@@ -665,7 +677,6 @@ MCPToolEvaluateTest >> testEvaluateLeavesTheSenderOfADeprecatedNameAsItIsInAFork
 MCPToolEvaluateTest >> testEvaluateLeavesTheSenderOfADeprecatedNameAsItIsInAForkThatOutlivesIt [
 	"Work that takes long runs in such a process, which has no call around it any more when it sends the name."
 
-	SystemVersion current major < 13 ifTrue: [ ^ self skip: 'Before Pharo 13, the sender is rewritten before anything is signalled.' ].
 	self withDeprecatedNameFixtureDo: [ :class |
 			MCPEvaluateTestProbe reset.
 			self evaluatedPrintStringOf:
@@ -695,6 +706,43 @@ MCPToolEvaluateTest >> testEvaluateLeavesTheSenderOfANameKeptForCompatibilityAsI
 				protocol: 'tests'
 				on: class.
 			self assert: (self evaluatedPrintStringOf: class name , ' new sender') equals: '42' ]
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateLeavesTheSenderOfANameWithItsRuleInAPragmaAsItIs [
+	"Pharo applies the rule of the pragma before it signals anything, in every version."
+
+	self withDeprecatedNameFixtureDo: [ :class |
+			| result warnings |
+			self ensurePragmaRuleFixtureIn: class.
+			result := self callToolNamed: 'evaluate' withArguments: { (#code -> (class name , ' new sender')) } asDictionary.
+			warnings := (self warningsFrom: result) select: [ :each | each includesSubstring: '#sender' ].
+			self assert: ((self dataFrom: result) at: #resultPrintString) equals: '42'.
+			self assert: warnings size equals: 1.
+			self assert: (warnings first beginsWith: 'Deprecation: ').
+			self assert: (warnings first includesSubstring: 'Use #newName instead.').
+			self deny: (warnings first includesSubstring: 'Automatic') ]
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateLeavesTheSenderOfANameWithItsRuleInAPragmaAsItIsInAFork [
+
+	self withDeprecatedNameFixtureDo: [ :class |
+			self ensurePragmaRuleFixtureIn: class.
+			self
+				assert: (self evaluatedPrintStringOf:
+						 ('| answer done | done := Semaphore new. [ answer := {1} new sender. done signal ] fork. done waitTimeoutSeconds: 10. answer'
+							  format: { class name }))
+				equals: '42' ]
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateLeavesTheSettingOfDeprecationsAsTheCodeSetIt [
+	"The code may turn the rewriting off for good, and the call must not turn it on again."
+
+	self withSenderRewritingDuring: [
+			self evaluatedPrintStringOf: 'Deprecation activateTransformations: false'.
+			self deny: Deprecation activateTransformations ]
 ]
 
 { #category : 'tests' }
