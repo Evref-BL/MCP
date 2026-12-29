@@ -29,12 +29,14 @@ MCPSaveImageCommand >> currentSession [
 
 { #category : 'executing' }
 MCPSaveImageCommand >> execute [
-	"The snapshot runs in a process above every other, as Pharo's does, so that an image started from the file starts cleanly, and the startup actions run in this one once it is over, however it ended. An image started from the file has a new session, and its startup actions are told so."
+	"The snapshot runs in a process above every other, as Pharo's does, so that an image started from the file starts cleanly, and the startup actions run in this one once it is over, however it ended. An image started from the file has a new session, and its startup actions are told so. The snapshot runs without what a tool call sets for its senders, because the processes it starts again outlive the call."
 
 	| done session |
 	session := self currentSession.
 	done := Semaphore new.
-	[ [ failure := self snapshot ] ensure: [ done signal ] ] forkAt: Processor timingPriority - 1.
+	MCPKeptSenders
+		value: nil
+		during: [ [ [ failure := self snapshot ] ensure: [ done signal ] ] forkAt: Processor timingPriority - 1 ].
 	done wait.
 	self executeDeferredStartupActions: self currentSession ~~ session
 ]

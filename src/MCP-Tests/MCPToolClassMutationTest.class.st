@@ -1206,6 +1206,27 @@ MCPToolClassMutationTest >> testSeveralUpdatesSayEachChange [
 ]
 
 { #category : 'tests - update' }
+MCPToolClassMutationTest >> testUpdateAddingASlotCutsTheTextOfAWarningThatPrintsALargeCollection [
+
+	self
+		withInstanceOf: 'MCPToolClassMutationTestGenerated'
+		under: 'Object'
+		readingItsSlotBy: 'read: anObject Warning signal: ''Read '' , (1 to: 5000) asArray printString , '' while migrating.''. ^ super read: anObject'
+		do: [ :instance |
+				| warnings |
+				warnings := self warningsFrom: (self callToolNamed: 'class_update' withArguments: (self
+							                     updateRequestArgumentsForSlotAction: 'add'
+							                     className: instance class name
+							                     slotName: 'extra'
+							                     classSide: false)).
+				self assert: warnings size equals: 1.
+				self assert: (warnings first beginsWith: 'Read ').
+				self assert: (warnings first includesSubstring: '[cut: ').
+				self assert: (warnings first endsWith: ' while migrating.').
+				self assert: warnings first size < (MCPFailureText characterLimit * 2) ]
+]
+
+{ #category : 'tests - update' }
 MCPToolClassMutationTest >> testUpdateAddingASlotResumesAndReportsAWarningRaisedWhileMigratingInstances [
 	"Pharo migrates the instances partway through the change. A warning raised there is resumed as at the boundary of the call, the change goes on, and the answer says what it warned of."
 

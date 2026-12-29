@@ -2914,6 +2914,42 @@ MCPToolRepositoryOperationTest >> testExportLeavesOutFilesItDidNotWrite [
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testExportNamesAMethodThatPharoRewrote [
+	"Pharo rewrote the sender of a deprecated name because the code said to. The change is written with the others, so the answer names the method, once, and how to put it back."
+
+	| class expected packageName repositoryName |
+	repositoryName := 'MCP Export Rewritten Test'.
+	packageName := 'MCPToolRepositoryOperationRewrittenPackage'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationRewrittenClass' do: [
+			| location |
+			class := self classNamed: 'MCPToolRepositoryOperationRewrittenClass'.
+			self ensureDeprecatedNameFixtureIn: class.
+			location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestExportRewritten'.
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self
+						createRepositoryNamed: repositoryName
+						location: location
+						subdirectory: 'src'
+						packages: { packageName }.
+					self assertEmpty: (self warningsFrom: (self exportRepositoryNamed: repositoryName)).
+					self commitRepositoryNamed: repositoryName message: 'Write the package'.
+					self withSenderRewritingDuring: [
+							[ class new perform: #sender ]
+								on: Deprecation
+								do: [ :deprecation | deprecation resume: deprecation defaultAction ] ].
+					self assert: ((class >> #sender) sourceCode includesSubstring: 'newName').
+					expected := { ('Pharo itself rewrote {1}, because the code sent a deprecated name while it ran. method_restore puts a method back as it was.'
+						             format: { (class >> #sender) printString }) }.
+					self
+						assert:
+							(self warningsFrom:
+								 (self callToolNamed: 'repository_change_list' withArguments: { (#repository -> repositoryName) } asDictionary)) asArray
+						equals: expected.
+					self assert: (self warningsFrom: (self exportRepositoryNamed: repositoryName)) asArray equals: expected.
+					self assertEmpty: (self warningsFrom: (self exportRepositoryNamed: repositoryName)) ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testExportNamesTheFilesItDeleted [
 	"The writer writes a package's directory again from what the image holds, so the file of a class the image no longer has is deleted, and export names it."
 
@@ -3761,6 +3797,42 @@ MCPToolRepositoryOperationTest >> testReloadKeepsTheMethodsOfAClassTheFilesGiveI
 			self deny: ((self dataFrom: result) includesKey: #removed).
 			self assert: (class class includesSelector: #probe).
 			self assert: (class includesSelector: #probe) ]
+]
+
+{ #category : 'tests' }
+MCPToolRepositoryOperationTest >> testReloadLeavesTheSenderOfADeprecatedNameAsTheFilesHoldIt [
+	"A load runs the class-side initialize of a class it brings. Pharo would rewrite the sender of the deprecated name there, over what the files hold, and the next export would write that. The answer names the deprecation instead."
+
+	| className location packageName repositoryName |
+	repositoryName := 'MCP Reload Deprecated Name Test'.
+	packageName := 'MCPToolRepositoryOperationReloadDeprecatedPackage'.
+	className := 'MCPToolRepositoryOperationReloadDeprecatedClass'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestReloadDeprecated'.
+	self withExportPackageNamed: packageName className: 'MCPToolRepositoryOperationReloadDeprecatedOtherClass' do: [
+			[
+				| class |
+				class := self createClassNamed: className inPackageNamed: packageName.
+				self ensureDeprecatedNameFixtureIn: class.
+				self ensureMethodSource: 'initialize
+
+	self new sender' protocol: 'class initialization' on: class class.
+				self withCleanRepositoryNamed: repositoryName location: location do: [
+						| result warnings |
+						self
+							createRepositoryNamed: repositoryName
+							location: location
+							subdirectory: 'src'
+							packages: { packageName }.
+						self exportRepositoryNamed: repositoryName.
+						self commitRepositoryNamed: repositoryName message: 'Write the package'.
+						self removeClassNamed: className.
+						self withSenderRewritingDuring: [
+							result := self callToolNamed: 'repository_reload' withArguments: { (#repository -> repositoryName) } asDictionary ].
+						self assert: ((self classNamed: className) >> #sender) sourceCode equals: self senderOfDeprecatedNameSource.
+						warnings := (self warningsFrom: result) select: [ :each | each includesSubstring: '#sender' ].
+						self assert: warnings size equals: 1.
+						self assert: (warnings first includesSubstring: 'Use #newName instead.').
+						self deny: (warnings first includesSubstring: 'Automatic') ] ] ensure: [ self removeClassNamed: className ] ]
 ]
 
 { #category : 'tests' }

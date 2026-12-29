@@ -38,6 +38,10 @@ gives no total: it stops when its page is full, and that page is shorter. A
 later page goes on with the run of the page before, as long as no code changed
 since. After a change, the rules run again from the start.
 
+After a small change, name the methods it touched in `scope.methods`, each as
+`Class>>selector`, to run the rules on them alone. The rules on classes and
+packages do not run for them.
+
 `critique_run` answers within a minute. When its time limit stops the rules
 first, the page holds the hits found by then and says how many rules are done.
 The next page goes on from there. When there is no hit yet, the call is refused,
@@ -89,6 +93,11 @@ Pharo signals a notification for a remark rather than a fault, and every
 have produced and the call proceeds, so a deprecated send, or an undeclared
 variable during a load, does not fail it.
 
+The code a call runs may have handlers of its own, and they come first, as
+without a tool. This includes what the image does with a notification that
+nobody handles: an error or another notification it signals then goes to the
+handlers of the code, and to the tool only when none of them takes it.
+
 `RBRefactoringWarning` is the exception, and so is `class_remove`'s refusal of a
 class something still needs. They report a change that breaks something, so
 they stop the call; the message names every impact and says whether `force`
@@ -96,6 +105,11 @@ gets past it, and with structured content the error also carries
 `impactMessages`, `howToProceed` and `forceSupported`. Send the same request
 with `force: true` only when the impacts are acceptable; forced warnings come
 back in the normal `warnings`.
+
+The text of an error or a warning can print a whole collection, as a wrong
+index does. A long one keeps its beginning and its end, and says between them
+how many characters it leaves out: `[cut: ... characters left out]`. The code
+that needs the whole text handles the error itself and reads it there.
 
 A method can compile and still answer critiques. They are review evidence about
 code that now exists, not a transport failure. Their line numbers count the
@@ -185,13 +199,25 @@ in the image it would lose, and the packages loaded together with it; the rest
 of the load goes on, and the warning says so. To load over the changes, handle
 `MCMergeOrLoadWarning` with `load` in the code. A package that had no unsaved
 change when the call began is loaded: a load marks a package as changed when
-another package takes a class from it. A method that uses a deprecated name
-stays as it is, where Pharo by itself may rewrite it: an export would write that
-change. To have it rewritten, handle `Deprecation` with
-`resume: deprecation defaultAction` in the code. Code that ends on the
+another package takes a class from it. Code that ends on the
 Transcript itself answers only what it wrote. As in a Playground, a lowercase
 name the code assigns without declaring is a variable of that one call; a name
 it only reads stays undeclared.
+
+A method that sends a deprecated name stays as it is, where Pharo by itself may
+rewrite it: an export would write that change. Every tool keeps to this, so
+`test_run` does, and `repository_reload` when a class it loads initializes
+itself. It also holds in the processes that the code forks, even after the call.
+It does not hold in the processes that Pharo and the servers start again when the
+image is saved, by `save` or by the code: those run as they do without a tool.
+The settings of the image for deprecations stay as they are. During a call,
+Pharo therefore signals a deprecation before it rewrites, where it may
+otherwise rewrite without a signal: a handler of the code then hears one it
+would not hear without a tool. To have the method rewritten from Pharo 13 on,
+handle `Deprecation` with `resume: deprecation defaultAction` in the code.
+Before Pharo 13, put the code in `MCPKeptSenders value: nil during: [ ... ]`.
+When Pharo did rewrite a method, `repository_change_list`, `repository_export`
+and `repository_commit` name it, as long as its source is the one Pharo wrote.
 
 Code can bring a class and use it in the same call. A class name that nothing
 has yet is looked up when the code reaches it, in two cases: the code wrote the

@@ -101,7 +101,7 @@ MCPSlotSpec >> slot [
 	slot := [
 	        Smalltalk compiler evaluate: (String streamContents: [ :stream | stream << '#' << self name << ' => ' << self kindText ]) ]
 		        on: Error
-		        do: [ :error | self signalInvalid: error messageText ].
+		        do: [ :error | self signalInvalid: (error mcpTextFrom: [ error messageText ]) ].
 	(slot isKindOf: Slot) ifFalse: [
 		self signalInvalid: (String streamContents: [ :stream | stream << 'it answers ' << slot printString << ', which is no slot' ]) ].
 	^ slot

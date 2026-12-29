@@ -95,6 +95,13 @@ Exception >> mcpMessageText [
 ]
 
 { #category : '*MCP' }
+Exception >> mcpResumesAtToolBoundary [
+	"Whether the boundary around a tool call goes on past me, rather than failing the call."
+
+	^ false
+]
+
+{ #category : '*MCP' }
 Exception >> mcpSignalerContext [
 
 	^ self signalerContext

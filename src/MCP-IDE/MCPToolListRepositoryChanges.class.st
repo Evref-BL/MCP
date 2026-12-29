@@ -50,7 +50,7 @@ MCPToolListRepositoryChanges >> failureSummaryPrefixFor: request [
 
 { #category : 'private - execution' }
 MCPToolListRepositoryChanges >> mutateWith: request [
-	"Compare the packages that may differ with the checkout's files and read the checkout's git status. When an export would refuse, say so. When git fails, answer what the image has changed, and say that the rest is unknown."
+	"Compare the packages that may differ with the checkout's files and read the checkout's git status. When an export would refuse, say so, and name the methods Pharo rewrote by itself that it would write. When git fails, answer what the image has changed, and say that the rest is unknown."
 
 	| gitWarnings headWarnings imageModifiedPackageNames modifiedPaths repository summary |
 	gitWarnings := #(  ).
@@ -74,7 +74,7 @@ MCPToolListRepositoryChanges >> mutateWith: request [
 			  self
 				  successResultText: summary
 				  data: (self dataForImageModifiedPackages: imageModifiedPackageNames modifiedPaths: (modifiedPaths ifNil: [ #(  ) ]))
-				  warnings: warnings , gitWarnings , headWarnings ]
+				  warnings: (MCPRewrittenSenders warningsForPackagesNamed: imageModifiedPackageNames) , warnings , gitWarnings , headWarnings ]
 ]
 
 { #category : 'private - results' }

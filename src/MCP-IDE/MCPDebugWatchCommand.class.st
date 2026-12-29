@@ -67,13 +67,11 @@ MCPDebugWatchCommand >> compiledExpression [
 
 { #category : 'private - executing' }
 MCPDebugWatchCommand >> descriptionOf: anError [
-	"Its class, then its message, if it has one that can be read."
+	"Its class, then its message, if it has one."
 
 	^ String streamContents: [ :stream |
 			  stream << anError class name.
-			  ([ anError messageText ]
-				   on: Error
-				   do: [ :ignored | '' ]) asString ifNotEmpty: [ :text | stream << ': ' << text ] ]
+			  (anError mcpTextFrom: [ anError messageText ]) ifNotEmpty: [ :text | stream << ': ' << text ] ]
 ]
 
 { #category : 'private - probes' }

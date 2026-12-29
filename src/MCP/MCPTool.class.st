@@ -1018,10 +1018,10 @@ MCPTool >> result: aResult afterRunning: deferredActions [
 
 { #category : 'private - execution' }
 MCPTool >> resumingNotificationsDuring: aBlock [
-	"Every Warning and Notification is an Exception, so notifications are resumed here instead of failing the call."
+	"Every Warning and Notification is an Exception, so notifications are resumed here instead of failing the call, and so is what the default action of a warning raises. Whatever the call runs, as the class-side initialize of a class it loads, Pharo rewrites no sender of a deprecated name meanwhile."
 
-	^ aBlock
-		  on: Notification
+	^ [ MCPKeptSenders value: true during: aBlock ]
+		  on: Notification , UnhandledError
 		  do: [ :notification |
 				  notification mcpResumesAtToolBoundary
 					  ifTrue: [ notification mcpResume ]

@@ -184,7 +184,7 @@ MCPToolMutation >> executeMutationAction: action force: forceRequested requested
 						                              requestedContext: requestedContext ]
 					                              on: Warning
 					                              do: [ :warning |
-							                              resumedWarnings addIfNotPresent: (MCPRefactoringText singleLine: warning messageText).
+							                              resumedWarnings addIfNotPresent: (MCPRefactoringText singleLine: warning mcpResumedText).
 							                              warning pass ].
 				          executionOutcome at: #stoppedResult ifAbsent: [ successBlock value: (executionOutcome at: #warnings) ] ] ]
 		          on: Exception
@@ -285,7 +285,7 @@ MCPToolMutation >> impactMessagesForRefactoringWarning: aWarning [
 					message := self impactMessageForRefactoringCondition: each.
 					message isEmpty ifFalse: [ impactMessages add: message ] ] ].
 	impactMessages ifEmpty: [
-			primaryMessage := MCPRefactoringText singleLine: aWarning messageText.
+			primaryMessage := MCPRefactoringText singleLine: aWarning mcpResumedText.
 			primaryMessage isEmpty ifTrue: [ primaryMessage := aWarning class name asString ].
 			impactMessages add: primaryMessage ].
 	^ impactMessages asArray
@@ -334,18 +334,13 @@ MCPToolMutation >> mutationFailureCauseFor: anError [
 { #category : 'private - errors' }
 MCPToolMutation >> normalizedCauseMessageForMutationError: anError [
 
-	| cause descriptionText message |
+	| cause |
 	cause := self mutationFailureCauseFor: anError.
 	(self undeclaredVariableNameFor: cause) ifNotNil: [ :name | ^ 'Undeclared variable: ' , name ].
 	(self readOnlyAssignmentCauseMessageFor: cause) ifNotNil: [ :readOnlyMessage | ^ readOnlyMessage ].
-	message := cause messageText.
-	message ifNil: [ message := '' ].
-	message := message asString.
-	message isEmpty ifFalse: [ ^ message ].
-	descriptionText := cause description.
-	descriptionText ifNotNil: [
-			descriptionText := descriptionText asString.
-			descriptionText isEmpty ifFalse: [ ^ descriptionText ] ].
+	{
+		[ cause messageText ].
+		[ cause description ] } do: [ :each | (cause mcpTextFrom: each) ifNotEmpty: [ :text | ^ text ] ].
 	^ cause class name asString
 ]
 

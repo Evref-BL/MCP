@@ -57,6 +57,18 @@ MCPToolDebugSearchTest >> testAnswersAMatchingDebuggerWithItsExceptionAndStackUn
 ]
 
 { #category : 'tests' }
+MCPToolDebugSearchTest >> testCutsTheMessageOfAnExceptionThatPrintsALargeCollection [
+
+	| debugger text |
+	debugger := self debuggerNamed: 'MCP large message ' , (1 to: 5000) asArray printString.
+	[
+		text := (((self dataFrom: (self searchWith: Dictionary new)) at: #debuggers) detect: [ :each |
+			         (each at: #exception) includesSubstring: 'MCP large message' ]) at: #exception.
+		self assert: (text includesSubstring: ' characters left out] ').
+		self assert: text size < 5000 ] ensure: [ debugger close ]
+]
+
+{ #category : 'tests' }
 MCPToolDebugSearchTest >> testDebugResultDoesNotRepeatItsWarnings [
 
 	| contentText |

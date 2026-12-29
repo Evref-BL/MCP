@@ -104,5 +104,6 @@ MCPToolCommitRepository >> warningsForCommit: aCommit of: aRepository [
 					                    stream << 'Repository ' << aRepository name
 					                    << ' has no packages, so this commit holds only what git saw in its checkout.' ]) } ]
 		                   ifFalse: [ #(  ) ].
-	^ aCommit headWarnings , withoutPackages , (self warningsForUnloadedPackages: aCommit unloadedPackageNames of: aRepository)
+	^ (MCPRewrittenSenders warningsForWrittenPackagesNamed: aCommit packageNames) , aCommit headWarnings , withoutPackages
+	  , (self warningsForUnloadedPackages: aCommit unloadedPackageNames of: aRepository)
 ]

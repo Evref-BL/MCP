@@ -76,7 +76,7 @@ MCPToolRunCritiques >> buildInputSchema [
 
 	^ MCPStructureInputSchema
 		  properties: {
-				  self methodSearchScopeSchemaProperty.
+				  self scopeSchemaProperty.
 				  self ruleClassesSchemaProperty.
 				  self offsetInputProperty }
 		  required: #(  )
@@ -495,7 +495,20 @@ MCPToolRunCritiques >> runToGoOnWithFor: criteria offset: offset [
 { #category : 'private - template' }
 MCPToolRunCritiques >> scopeQueryFromRequest: request [
 
-	^ self methodScopeQueryFromRequest: request
+	^ (self scopeQuery: MCPCritiqueScopeQuery new fromRequest: request)
+		  methodNames: (self searchScopeStringCollectionNamed: 'methods' fromRequest: request);
+		  side: (self searchScopeSideFromRequest: request);
+		  yourself
+]
+
+{ #category : 'private - schema' }
+MCPToolRunCritiques >> scopeSchemaProperty [
+	"The scope of the method tools, and single methods, for a caller that changed only those."
+
+	^ self searchScopeSchemaPropertyWith: { (self
+			   stringArraySchemaNamed: 'methods'
+			   description: 'These methods, as Class>>selector, without the rules on their classes.'
+			   itemDescription: nil) } , self methodSearchScopeSchemaProperties
 ]
 
 { #category : 'private - results' }

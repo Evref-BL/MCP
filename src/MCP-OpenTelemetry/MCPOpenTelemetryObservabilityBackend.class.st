@@ -1568,7 +1568,7 @@ MCPOpenTelemetryObservabilityBackend >> withoutFailingTheCall: aBlock [
 
 	^ [
 		  aBlock
-			  on: Warning
+			  on: Warning , UnhandledError
 			  do: [ :warning | warning mcpResume ] ]
 		  on: Error
 		  do: [ :error | error return: nil ]

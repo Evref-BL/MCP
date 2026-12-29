@@ -57,12 +57,9 @@ MCPToolDebugSearch >> exceptionTextFor: anException [
 	"Some exceptions print a fixed description and keep what actually happened in messageText."
 
 	anException ifNil: [ ^ 'none' ].
-	^ [
-		  anException messageText
-			  ifEmpty: [ anException printString ]
-			  ifNotEmpty: [ :text | String streamContents: [ :stream | stream << anException class name << ': ' << text ] ] ]
-		  on: Error
-		  do: [ :error | anException class name ]
+	^ (anException mcpTextFrom: [ anException messageText ])
+		  ifEmpty: [ anException mcpTextFrom: [ anException printString ] ]
+		  ifNotEmpty: [ :text | String streamContents: [ :stream | stream << anException class name << ': ' << text ] ]
 ]
 
 { #category : 'private - schema' }
