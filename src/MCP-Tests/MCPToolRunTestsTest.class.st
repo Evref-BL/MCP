@@ -10,6 +10,16 @@ Class {
 	#package : 'MCP-Tests'
 }
 
+{ #category : 'private - assertions' }
+MCPToolRunTestsTest >> assertIsInterruptedNotHeld: aSelector [
+	"The place is not asserted: the limit stops the test soon after it could not, and the test may then still be on its way into its next wait."
+
+	| interrupted |
+	interrupted := (self heldResultFor: aSelector) asDictionary at: #interrupted.
+	self assert: (interrupted at: #test) equals: 'MCPToolRunTestsHeldTarget>>#' , aSelector.
+	self deny: (interrupted includesKey: #held)
+]
+
 { #category : 'private - running' }
 MCPToolRunTestsTest >> commandResultFor: someArguments [
 	"What test_run's operation answers, before the tool words it."
@@ -690,18 +700,14 @@ MCPToolRunTestsTest >> testATestIsInterruptedInTheDefaultActionOfANotification [
 MCPToolRunTestsTest >> testATestIsInterruptedOnceItsLibraryCallReturns [
 	"The deadline falls in the call, and the call returns soon enough for the test to be stopped as any other is."
 
-	self assert: ((self heldResultFor: 'testIsHeldForAWhile') asDictionary at: #interrupted) equals: {
-			(#test -> 'MCPToolRunTestsHeldTarget>>#testIsHeldForAWhile').
-			(#location -> 'Duration>>wait') } asDictionary
+	self assertIsInterruptedNotHeld: 'testIsHeldForAWhile'
 ]
 
 { #category : 'tests - timeouts' }
 MCPToolRunTestsTest >> testATestIsInterruptedOutsideTheLockOfTheSymbolTable [
 	"The timeout falls under the lock, and reading where the test was makes symbols, which would wait for the test itself."
 
-	self assert: ((self heldResultFor: 'testIsLockedForAWhile') asDictionary at: #interrupted) equals: {
-			(#test -> 'MCPToolRunTestsHeldTarget>>#testIsLockedForAWhile').
-			(#location -> 'Duration>>wait') } asDictionary
+	self assertIsInterruptedNotHeld: 'testIsLockedForAWhile'
 ]
 
 { #category : 'tests - answers' }
