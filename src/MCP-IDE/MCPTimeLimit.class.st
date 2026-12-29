@@ -102,7 +102,8 @@ MCPTimeLimit >> value: aBlock onTimeout: timeoutBlock onHeld: heldBlock [
 	milliseconds <= 0 ifTrue: [ ^ timeoutBlock value ].
 	process := Processor activeProcess.
 	done := Semaphore new.
-	[ (done waitTimeoutMilliseconds: milliseconds) ifTrue: [ self interrupt: process onHeld: heldBlock ] ]
+	"Every supported Pharo has this wait, and not the one in milliseconds."
+	[ (done waitTimeoutSeconds: milliseconds / 1000) ifTrue: [ self interrupt: process onHeld: heldBlock ] ]
 		forkAt: Processor timingPriority - 1
 		named: 'MCP time limit'.
 	^ [
