@@ -208,6 +208,8 @@ A method that sends a deprecated name stays as it is, where Pharo by itself may
 rewrite it: an export would write that change. Every tool keeps to this, so
 `test_run` does, and `repository_reload` when a class it loads initializes
 itself. It also holds in the processes that the code forks, even after the call.
+It does not hold in the processes that Pharo and the servers start again when the
+image is saved, by `save` or by the code: those run as they do without a tool.
 The settings of the image for deprecations stay as they are. During a call,
 Pharo therefore signals a deprecation before it rewrites, where it may
 otherwise rewrite without a signal: a handler of the code then hears one it

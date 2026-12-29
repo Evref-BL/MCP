@@ -1,5 +1,5 @@
 "
-Test-only save command that does not write the image: its snapshot answers the outcome it was given, may replace the session as an image started from the saved file has a new one, and records the priority it ran at and what the startup actions it runs afterwards were told.
+Test-only save command that does not write the image: its snapshot answers the outcome it was given, may replace the session as an image started from the saved file has a new one, and records the priority it ran at, what MCPKeptSenders held, and what the startup actions it runs afterwards were told.
 "
 Class {
 	#name : 'MCPRecordingSaveImageCommand',
@@ -9,7 +9,8 @@ Class {
 		'session',
 		'sessionAfterSnapshot',
 		'snapshotPriority',
-		'startupActionsStarting'
+		'startupActionsStarting',
+		'keptSenders'
 	],
 	#category : 'MCP-Tests-Resources',
 	#package : 'MCP-Tests-Resources'
@@ -45,13 +46,22 @@ MCPRecordingSaveImageCommand >> failWith: anError [
 MCPRecordingSaveImageCommand >> initialize [
 
 	super initialize.
-	session := Object new
+	session := Object new.
+	keptSenders := #none
+]
+
+{ #category : 'accessing' }
+MCPRecordingSaveImageCommand >> keptSenders [
+	"What MCPKeptSenders held during the snapshot, or #none before one."
+
+	^ keptSenders
 ]
 
 { #category : 'private' }
 MCPRecordingSaveImageCommand >> snapshot [
 
 	snapshotPriority := Processor activePriority.
+	keptSenders := MCPKeptSenders value.
 	sessionAfterSnapshot ifNotNil: [ :newSession | session := newSession ].
 	outcome == #endsItsProcess ifTrue: [ Processor activeProcess terminate ].
 	^ outcome

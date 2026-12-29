@@ -5,6 +5,8 @@ A tool call sets me for all it does. The processes that the running process fork
 
 	MCPKeptSenders value: true during: [ [ self runTheCode ] fork ]
 
+A save of the image is different. It stops the processes of Pharo and of the servers and starts them again, and they last as long as the image, or as one started from the file. They do not have me, whether the save tool or the code of a call saves.
+
 Before Pharo 13, code that wants its senders rewritten takes my value away:
 
 	MCPKeptSenders value: nil during: [ self runTheCode ]
@@ -33,9 +35,10 @@ MCPKeptSenders class >> rewritingClass [
 
 { #category : 'inheriting' }
 MCPKeptSenders >> installValue: anObject intoForked: newProcess from: ownerProcess [
-	"SUnit puts a handler of its own under a process that a test forks, and leaves alone one that does not start with a block. So does this. It also takes a process that SUnit has changed, whose first frame then belongs to the process itself."
+	"SUnit puts a handler of its own under a process that a test forks, and leaves alone one that does not start with a block. So does this. It also takes a process that SUnit has changed, whose first frame then belongs to the process itself. A process that a save starts gets nothing."
 
 	| start |
+	self isForkedForASession ifTrue: [ ^ self ].
 	super installValue: anObject intoForked: newProcess from: ownerProcess.
 	anObject ifNil: [ ^ self ].
 	start := newProcess suspendedContext.
@@ -44,6 +47,16 @@ MCPKeptSenders >> installValue: anObject intoForked: newProcess from: ownerProce
 	newProcess
 		on: self class rewritingClass
 		do: [ :deprecation | self resume: deprecation ]
+]
+
+{ #category : 'testing' }
+MCPKeptSenders >> isForkedForASession [
+	"Whether Pharo forks the process to save the image, or to start something again after that. The class of each method is compared, and no receiver is asked anything: it may be any object."
+
+	^ (thisContext findContextSuchThat: [ :each |
+			   | class |
+			   class := each compiledCode method methodClass.
+			   class == SessionManager or: [ class == WorkingSession ] ]) isNotNil
 ]
 
 { #category : 'private' }

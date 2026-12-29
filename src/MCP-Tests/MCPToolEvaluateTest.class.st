@@ -746,6 +746,26 @@ MCPToolEvaluateTest >> testEvaluateLeavesTheSettingOfDeprecationsAsTheCodeSetIt 
 ]
 
 { #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateLeavesWhatASaveStartsUnmarked [
+	"The code may save the image, as Smalltalk saveSession does. The processes that Pharo then starts again are not the code's."
+
+	self
+		assert: (self evaluatedPrintStringOf:
+				 '| manager | manager := MCPRecordingSessionManager new. manager snapshot: true andQuit: false. manager keptSenders')
+		equals: 'nil'
+]
+
+{ #category : 'tests' }
+MCPToolEvaluateTest >> testEvaluateLeavesWhatTheEndOfASaveStartsUnmarked [
+	"The session starts some servers in the process that asked for the save, once the snapshot is over."
+
+	self
+		assert: (self evaluatedPrintStringOf:
+				 '| session kept done | session := SessionManager default currentSession. kept := #none. done := Semaphore new. session addDeferredStartupAction: [ [ kept := MCPKeptSenders value. done signal ] fork ]. session executeDeferredStartupActions: false. done waitTimeoutSeconds: 10. kept')
+		equals: 'nil'
+]
+
+{ #category : 'tests' }
 MCPToolEvaluateTest >> testEvaluateLetsASaveFinish [
 	"Stopped between the snapshot and the restart of the listener that follows it, a save would leave the image without its listener. Neither process is resumed, so nothing is saved."
 

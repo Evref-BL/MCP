@@ -29,6 +29,14 @@ MCPSaveImageCommandTest >> testASaveRestartsWhatItStopped [
 ]
 
 { #category : 'tests' }
+MCPSaveImageCommandTest >> testASaveStartsProcessesThatNoToolCallMarks [
+	"The snapshot starts the processes of Pharo and of the servers again. They outlive the call, in this image and in one started from the file, and their deprecations are not the call's to answer."
+
+	MCPKeptSenders value: true during: [ command execute ].
+	self assert: command keptSenders isNil
+]
+
+{ #category : 'tests' }
 MCPSaveImageCommandTest >> testASaveThatFailedKeepsItsErrorAndRestartsWhatItStopped [
 	"Pharo reports a failed save its own way on each version, losing the image or its listener; the command keeps the error and restarts the servers as after any save."
 
