@@ -285,6 +285,14 @@ Before it answers, `test_run` tears down the test resources its tests set up,
 each within what is left of its `timeoutSeconds`, or a few seconds when less is
 left.
 
+A test can change code and leave it changed: a method it compiled in a class of
+the project, for example. The next export writes that. So `test_run` and
+`test_coverage_run` name the classes and methods that changed while the tests
+ran and did not change back, when a registered repository with a checkout holds
+their package. What a test puts back is not named. A class that a test removed
+and made again is named, even when it has the same code. A class that a test
+only moved to another package is not.
+
 The code can call the tools: `MCP callTool: 'class_get' with: { #name ->
 'Object' }` answers the tool's result, whose `structuredContent` holds its
 summary and data, or its error, and whose `isError` says which. The call goes

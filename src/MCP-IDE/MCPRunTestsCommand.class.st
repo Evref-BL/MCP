@@ -65,19 +65,13 @@ MCPRunTestsCommand >> deadlineForTimeoutMilliseconds: milliseconds [
 
 { #category : 'executing' }
 MCPRunTestsCommand >> execute [
-	"Every selection is resolved and checked before the deadline starts, then they run until it. Both are the caller's code, since building a class's suite runs its own class-side methods, so both run as it runs anywhere else: at the priority Pharo's own runners run tests at, in a process of their own, outside the request that asked for them, which is the caller's: a test sees none, as it sees none run anywhere else. When that process was left behind, what it had done by then is the answer, read in a process like it."
+	"The result, with a warning that names the code the tests changed and left so."
 
-	| result |
-	result := self
-		          runForCaller: [ :leaving |
-				          leave := leaving.
-				          MCP outsideAnyRequestDo: [
-						          self validateSelections.
-						          self runSelectionsUntil: (self deadlineForTimeoutMilliseconds: timeoutMilliseconds) ] ]
-		          named: self class processName.
-	^ heldAnswer
-		  ifNil: [ result ]
-		  ifNotNil: [ :answer | self runForCaller: [ MCP outsideAnyRequestDo: answer ] named: self class processName ]
+	| changes result |
+	changes := MCPChangesLeftBehind new.
+	result := changes recordDuring: [ self runTests ].
+	warnings addAll: changes warnings.
+	^ result
 ]
 
 { #category : 'private - timeout' }
@@ -448,6 +442,23 @@ MCPRunTestsCommand >> runTestCases: someTestCases until: deadline into: outcomes
 			outcome isFinished ifFalse: [ ^ outcome ].
 			outcomes add: outcome ].
 	^ nil
+]
+
+{ #category : 'private' }
+MCPRunTestsCommand >> runTests [
+	"Every selection is resolved and checked before the deadline starts, then they run until it. Both are the caller's code, since building a class's suite runs its own class-side methods, so both run as it runs anywhere else: at the priority Pharo's own runners run tests at, in a process of their own, outside the request that asked for them, which is the caller's: a test sees none, as it sees none run anywhere else. When that process was left behind, what it had done by then is the answer, read in a process like it."
+
+	| result |
+	result := self
+		          runForCaller: [ :leaving |
+				          leave := leaving.
+				          MCP outsideAnyRequestDo: [
+						          self validateSelections.
+						          self runSelectionsUntil: (self deadlineForTimeoutMilliseconds: timeoutMilliseconds) ] ]
+		          named: self class processName.
+	^ heldAnswer
+		  ifNil: [ result ]
+		  ifNotNil: [ :answer | self runForCaller: [ MCP outsideAnyRequestDo: answer ] named: self class processName ]
 ]
 
 { #category : 'private - not run' }
