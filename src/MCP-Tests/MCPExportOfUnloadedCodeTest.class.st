@@ -262,15 +262,17 @@ MCPExportOfUnloadedCodeTest >> testExportSinceTheBaseKeepsTheFilesOfWhatTheImage
 
 { #category : 'tests' }
 MCPExportOfUnloadedCodeTest >> testExportToASparseCheckoutDeletesTheFilesOfWhatTheImageRemoved [
-	"The file of the class was left out, and that of the method another package adds to it was not."
+	"The file of the class was left out, and that of the method another package adds to it was not. The method is removed first: before Pharo 12, the removal of its class alone does not mark the other package as changed."
 
 	self withCheckoutDo: [ :repositoryName :location |
-			| result |
-			(self classNamed: 'MCPLineEndsBeta') compile: 'three ^ 3' classified: '*MCPLineEnds-A'.
+			| class result |
+			class := self classNamed: 'MCPLineEndsBeta'.
+			class compile: 'three ^ 3' classified: '*MCPLineEnds-A'.
 			self deny: (self resultIndicatesError: (self commitRepositoryNamed: repositoryName message: 'Extend a class')).
 			self takeHeadAsBaseOf: repositoryName at: location.
 			self git: 'sparse-checkout set --cone src/MCPLineEnds-A' in: location.
 			self deny: (self betaFileIn: location) exists.
+			class removeSelector: #three.
 			self removeClassNamed: 'MCPLineEndsBeta'.
 			result := self exportRepositoryNamed: repositoryName.
 			self assert: ((self dataFrom: result) at: #deleted ifAbsent: [ #(  ) ]) asArray equals: {

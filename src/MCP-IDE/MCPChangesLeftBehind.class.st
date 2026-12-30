@@ -97,7 +97,7 @@ MCPChangesLeftBehind >> changes [
 { #category : 'event handling' }
 MCPChangesLeftBehind >> classAdded: anAnnouncement [
 
-	self noteClass: nil named: anAnnouncement classAdded name
+	self isBuildingAClassAgain ifFalse: [ self noteClass: nil named: anAnnouncement classAdded name ]
 ]
 
 { #category : 'event handling' }
@@ -169,6 +169,15 @@ MCPChangesLeftBehind >> is: aMethodOrNil in: aProtocolName theSameAs: anotherMet
 	aMethodOrNil ifNil: [ ^ anotherMethodOrNil isNil ].
 	anotherMethodOrNil ifNil: [ ^ false ].
 	^ aProtocolName = anotherProtocolName and: [ aMethodOrNil sourceCode = anotherMethodOrNil sourceCode ]
+]
+
+{ #category : 'private' }
+MCPChangesLeftBehind >> isBuildingAClassAgain [
+	"Pharo 12 and 13 announce a class as added also when they build it again, as for a new slot. The announcement comes in the process that builds, so that the installer is on its stack."
+
+	^ (thisContext findContextSuchThat: [ :each | each receiver class == ShiftClassInstaller ])
+		  ifNil: [ false ]
+		  ifNotNil: [ :context | context receiver oldClass isNotNil ]
 ]
 
 { #category : 'private' }
