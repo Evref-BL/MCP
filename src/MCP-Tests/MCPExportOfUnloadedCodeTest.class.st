@@ -25,6 +25,18 @@ MCPExportOfUnloadedCodeTest >> assertAChangeIn: aRepositoryName at: aLocation le
 		self assert: ((self summaryFrom: result) includesSubstring: each) description: (self summaryFrom: result) ]
 ]
 
+{ #category : 'asserting' }
+MCPExportOfUnloadedCodeTest >> assertAChangeOfBetaKeepsTheOrphanIn: aRepositoryName at: aLocation [
+
+	| result |
+	self deny: (self class environment includesKey: self orphanName asSymbol).
+	self compile: 'one' answering: '11' in: 'MCPLineEndsBeta'.
+	self assert: (self keptIn: (self changeListOf: aRepositoryName)) equals: { self orphanName }.
+	result := self exportRepositoryNamed: aRepositoryName.
+	self assert: (self keptIn: result) equals: { self orphanName }.
+	self assert: (self uncommittedPathsIn: aLocation) asArray equals: { self betaPath }
+]
+
 { #category : 'helpers' }
 MCPExportOfUnloadedCodeTest >> changeListOf: aRepositoryName [
 
@@ -61,6 +73,13 @@ MCPExportOfUnloadedCodeTest >> keptNames [
 	^ {
 		  (self missingClassName , '>>three').
 		  self orphanName }
+]
+
+{ #category : 'helpers' }
+MCPExportOfUnloadedCodeTest >> loadThroughIceberg: aRepositoryName [
+	"As the Iceberg browser does, beside the tools."
+
+	((self repositoryNamed: aRepositoryName) workingCopy packageNamed: 'MCPLineEnds-B') reload
 ]
 
 { #category : 'helpers' }
@@ -149,6 +168,51 @@ MCPExportOfUnloadedCodeTest >> testCommitKeepsTheFilesOfWhatTheImageCouldNotLoad
 ]
 
 { #category : 'tests' }
+MCPExportOfUnloadedCodeTest >> testExportDeletesTheFileOfAClassWhoseBaseLeftWithItsPackage [
+	"class_remove removes a package with its last class. The files still define the base, and the image removed it."
+
+	self withCheckoutDo: [ :repositoryName :location |
+			[
+				| result |
+				self createClassNamed: 'MCPLineEndsRoot' inPackageNamed: 'MCPLineEnds-A'.
+				self createClassNamed: 'MCPLineEndsLeaf' inPackageNamed: 'MCPLineEnds-B'.
+				self reparent: 'MCPLineEndsLeaf' under: 'MCPLineEndsRoot'.
+				self deny: (self resultIndicatesError: (self commitRepositoryNamed: repositoryName message: 'Add two classes')).
+				#( 'MCPLineEndsLeaf' 'MCPLineEndsRoot' 'MCPLineEndsAlpha' ) do: [ :each |
+						self deny: (self resultIndicatesError: (self callToolNamed: 'class_remove' withArguments: {
+										  (#name -> each).
+										  (#force -> true) } asDictionary)) ].
+				self
+					assert: (MCPRepositoryCommand new loadedPackageNamesOf: (self repositoryNamed: repositoryName)) asArray
+					equals: #( 'MCPLineEnds-B' ).
+				result := self exportRepositoryNamed: repositoryName.
+				self
+					assert: ((self dataFrom: result) at: #deleted ifAbsent: [ #(  ) ]) asArray
+					equals: #( 'src/MCPLineEnds-B/MCPLineEndsLeaf.class.st' ).
+				self assertEmpty: (self keptIn: result) ] ensure: [
+				#( 'MCPLineEndsLeaf' 'MCPLineEndsRoot' ) do: [ :each | self removeClassNamed: each ] ] ]
+]
+
+{ #category : 'tests' }
+MCPExportOfUnloadedCodeTest >> testExportDeletesTheFilesOfWhatTheImageLoadedAndRemovedSince [
+	"The image got the class that was missing, loaded the rest beside the tools, and removed it."
+
+	self withOrphanIn: #tonel do: [ :repositoryName :location |
+			| result |
+			self createMissingClass.
+			self assert: (self keptIn: (self changeListOf: repositoryName)) equals: self keptNames.
+			self loadThroughIceberg: repositoryName.
+			self assert: ((self classNamed: self orphanName) includesSelector: #one).
+			self removeClassNamed: self orphanName.
+			(self classNamed: self missingClassName) removeSelector: #three.
+			result := self exportRepositoryNamed: repositoryName.
+			self assert: ((self dataFrom: result) at: #deleted ifAbsent: [ #(  ) ]) asArray equals: {
+					('src/MCPLineEnds-B/{1}.extension.st' format: { self missingClassName }).
+					('src/MCPLineEnds-B/{1}.class.st' format: { self orphanName }) }.
+			self assertEmpty: (self keptIn: result) ]
+]
+
+{ #category : 'tests' }
 MCPExportOfUnloadedCodeTest >> testExportDeletesTheFilesOfWhatTheImageRemoved [
 	"A class and what other packages of the repository have on it, beside what the image could not load."
 
@@ -168,6 +232,21 @@ MCPExportOfUnloadedCodeTest >> testExportDeletesTheFilesOfWhatTheImageRemoved [
 						   'src/MCPLineEnds-B/MCPLineEndsRoot.extension.st' ).
 				self assert: (self keptIn: result) equals: self keptNames ] ensure: [
 				#( 'MCPLineEndsLeaf' 'MCPLineEndsRoot' ) do: [ :each | self removeClassNamed: each ] ] ]
+]
+
+{ #category : 'tests' }
+MCPExportOfUnloadedCodeTest >> testExportKeepsAClassWhoseSlotClassIsMissing [
+	"A slot such as a relation of Famix. The class has a method, so that the reload fails where it compiles it."
+
+	self withSlottedOrphanDo: [ :repositoryName :location |
+			self callToolNamed: 'repository_reload' withArguments: { (#repository -> repositoryName) } asDictionary.
+			self assertAChangeOfBetaKeepsTheOrphanIn: repositoryName at: location ]
+]
+
+{ #category : 'tests' }
+MCPExportOfUnloadedCodeTest >> testExportKeepsAClassWhoseSlotClassIsMissingWithoutAReload [
+
+	self withSlottedOrphanDo: [ :repositoryName :location | self assertAChangeOfBetaKeepsTheOrphanIn: repositoryName at: location ]
 ]
 
 { #category : 'tests' }
@@ -229,6 +308,19 @@ MCPExportOfUnloadedCodeTest >> testExportKeepsTheFilesOfWhatTheImageCouldNotLoad
 	self
 		withOrphanIn: #tonel
 		do: [ :repositoryName :location | self assertAChangeIn: repositoryName at: location leavesTheOrphanAnd: self betaPath ]
+]
+
+{ #category : 'tests' }
+MCPExportOfUnloadedCodeTest >> testExportKeepsWhatAFailedReloadLeftOut [
+	"The image has all the classes that the slot names, but cannot make the slot: only the failed load tells."
+
+	self
+		withOrphanFileHaving: '''#width => InstanceVariableSlot nowhere: 3'''
+		insteadOf: '''width'''
+		do: [ :repositoryName :location |
+				self assert: (self resultIndicatesError:
+						 (self callToolNamed: 'repository_reload' withArguments: { (#repository -> repositoryName) } asDictionary)).
+				self assertAChangeOfBetaKeepsTheOrphanIn: repositoryName at: location ]
 ]
 
 { #category : 'tests' }
@@ -301,6 +393,27 @@ MCPExportOfUnloadedCodeTest >> testExportToFiletreeKeepsTheFilesOfWhatTheImageCo
 ]
 
 { #category : 'helpers' }
+MCPExportOfUnloadedCodeTest >> withOrphanFileHaving: newText insteadOf: oldText do: aBlock [
+	"The second package has a class with a slot and a method, committed with that change of its file. The image does not hold it."
+
+	self withCheckoutDo: [ :repositoryName :location |
+			[
+				| file |
+				self buildClassWith: ((self classCreationNamed: self orphanName superclassName: 'Object')
+						 packageName: 'MCPLineEnds-B';
+						 slots: #( 'width' );
+						 yourself).
+				self compile: 'one' answering: '1' in: self orphanName.
+				self deny: (self resultIndicatesError: (self commitRepositoryNamed: repositoryName message: 'Add an orphan')).
+				file := location / 'src' / 'MCPLineEnds-B' / (self orphanName , '.class.st').
+				self write: (file contents copyReplaceAll: oldText with: newText) to: file.
+				self commitAllIn: location message: 'Need what the image lacks'.
+				self adoptHeadOf: repositoryName.
+				self removeClassNamed: self orphanName.
+				aBlock value: repositoryName value: location ] ensure: [ self removeOrphan ] ]
+]
+
+{ #category : 'helpers' }
 MCPExportOfUnloadedCodeTest >> withOrphanIn: aFormatId do: aBlock [
 	"The second package has a class whose superclass the image lacks, and a method of that superclass. Both are committed. The image does not hold them: it reloads the package, which leaves them out."
 
@@ -313,6 +426,16 @@ MCPExportOfUnloadedCodeTest >> withOrphanIn: aFormatId do: aBlock [
 				self reload: repositoryName.
 				self deny: (self class environment includesKey: self orphanName asSymbol).
 				aBlock value: repositoryName value: location ] ensure: [ self removeOrphan ] ]
+]
+
+{ #category : 'helpers' }
+MCPExportOfUnloadedCodeTest >> withSlottedOrphanDo: aBlock [
+	"The image lacks the class of the slot, and what the slot's definition names by a symbol, which it can do without."
+
+	self
+		withOrphanFileHaving: ('''#width => {1} type: #MCPLineEndsNowhere opposite: #height''' format: { self missingClassName })
+		insteadOf: '''width'''
+		do: aBlock
 ]
 
 { #category : 'helpers' }

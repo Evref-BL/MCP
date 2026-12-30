@@ -191,8 +191,8 @@ each method's source before and after.
 ## Code The Image Could Not Load
 
 The files of a repository can define code that the image cannot load: a class
-whose superclass or trait it lacks, or a method that extends such a class. The
-image then does not hold that code, but nobody removed it.
+whose superclass, trait or slot class it lacks, or a method that extends such a
+class. The image then does not hold that code, but nobody removed it.
 `repository_export` and `repository_commit` keep it in the files as it is, and
 `repository_change_list` does not count it as a change of the image. All three
 say so in the summary, with what is missing, and name the code under `kept` in

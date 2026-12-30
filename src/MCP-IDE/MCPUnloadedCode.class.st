@@ -3,7 +3,9 @@ What the files of a repository define and the image could not load, such as a cl
 
 A definition that the image lacks counts when the image also lacks what it needs. What it needs can be missing because the image removed it. The files of the repository's packages say so: they define it, and nothing is missing to load it. The definition then went with it, and does not count.
 
-This no longer says enough once the image gets what was missing, or when the image has another version of the class. So repository_reload records what it could not load, and whatever I find is recorded too. A record counts while the files hold the same definition, and the image what it held then.
+This no longer says enough once the image gets what was missing, or when the image has another version of the class. So repository_reload records what it could not load, and whatever I find is recorded too. A record counts while the files hold the same definition, and the image what it held then. It goes once the image gets the definition by any means: a later removal is then a removal.
+
+An empty package can leave the image with its last class, and its files are then those of a package the image never had, for all that the image tells. So I listen to what Pharo announces, and keep the names of the classes removed from the packages of a repository.
 
 	code := MCPUnloadedCode in: aRepository.
 	code definitionsOf: aPackage in: definitionsInFiles lackedBy: definitionsInImage
@@ -22,12 +24,38 @@ Class {
 		'leftOutPaths'
 	],
 	#classVars : [
-		'Records'
+		'Records',
+		'RemovedNames'
 	],
 	#category : 'MCP-IDE-Utilities',
 	#package : 'MCP-IDE',
 	#tag : 'Utilities'
 }
+
+{ #category : 'event handling' }
+MCPUnloadedCode class >> classAdded: anAnnouncement [
+	"The image has the class now, so its record goes, with those of its methods. A method that extends a class of another package stays recorded until the image has it."
+
+	| className |
+	className := anAnnouncement classAdded name asSymbol.
+	self removedNames do: [ :each | each remove: className ifAbsent: [ ] ].
+	self recordsOfPackagesDo: [ :records |
+			(self isAbsent: { className } in: records) ifTrue: [
+					(records keys select: [ :each | each first = className and: [ self isAbsent: each in: records ] ]) do: [ :each |
+						records removeKey: each ] ] ]
+]
+
+{ #category : 'event handling' }
+MCPUnloadedCode class >> classRemoved: anAnnouncement [
+	"The class is obsolete by now, and before Pharo 12 it no longer knows its package."
+
+	| packageName |
+	packageName := (anAnnouncement packageAffected ifNil: [ ^ self ]) name asString.
+	IceRepository repositories
+		select: [ :each |
+		each mcpHasCheckout and: [ each workingCopy packageNames anySatisfy: [ :other | other asString = packageName ] ] ]
+		thenDo: [ :each | (self removedNames at: each ifAbsentPut: [ Set new ]) add: anAnnouncement classRemoved originalName asSymbol ]
+]
 
 { #category : 'instance creation' }
 MCPUnloadedCode class >> in: aRepository [
@@ -35,11 +63,67 @@ MCPUnloadedCode class >> in: aRepository [
 	^ self new initializeRepository: aRepository
 ]
 
+{ #category : 'class initialization' }
+MCPUnloadedCode class >> initialize [
+
+	self subscribe
+]
+
+{ #category : 'private' }
+MCPUnloadedCode class >> isAbsent: aKey in: records [
+	"Whether it is recorded as something of which the image held nothing."
+
+	^ records at: aKey ifPresent: [ :record | record last isNil ] ifAbsent: [ false ]
+]
+
+{ #category : 'event handling' }
+MCPUnloadedCode class >> methodAdded: anAnnouncement [
+	"The key is what Monticello answers for the description of a method."
+
+	| method key |
+	method := anAnnouncement methodAdded.
+	key := {
+		       method methodClass instanceSide name asSymbol.
+		       method selector.
+		       method methodClass isClassSide }.
+	self recordsOfPackagesDo: [ :records | (self isAbsent: key in: records) ifTrue: [ records removeKey: key ] ]
+]
+
 { #category : 'private' }
 MCPUnloadedCode class >> records [
 	"By repository, then by package name and by what each defines: the definition the files held, with what the image held instead, or nil."
 
 	^ Records ifNil: [ Records := WeakIdentityKeyDictionary new ]
+]
+
+{ #category : 'private' }
+MCPUnloadedCode class >> recordsOfPackagesDo: aBlock [
+
+	self records do: [ :packages | packages do: aBlock ]
+]
+
+{ #category : 'private' }
+MCPUnloadedCode class >> removedNames [
+	"By repository, the classes that the image removed from its packages and does not have again."
+
+	^ RemovedNames ifNil: [ RemovedNames := WeakIdentityKeyDictionary new ]
+]
+
+{ #category : 'class initialization' }
+MCPUnloadedCode class >> subscribe [
+
+	SystemAnnouncer uniqueInstance unsubscribe: self.
+	SystemAnnouncer uniqueInstance weak
+		when: ClassAdded send: #classAdded: to: self;
+		when: ClassRemoved send: #classRemoved: to: self;
+		when: MethodAdded send: #methodAdded: to: self
+]
+
+{ #category : 'private - files' }
+MCPUnloadedCode >> absentPackages [
+	"Those the repository registers and the image does not have, or no longer."
+
+	^ repository workingCopy packages reject: [ :each | each isLoaded ]
 ]
 
 { #category : 'accessing' }
@@ -81,11 +165,17 @@ MCPUnloadedCode >> directoryOf: anIcePackage [
 
 { #category : 'private - files' }
 MCPUnloadedCode >> fileDefinitionOfClassNamed: aName [
-	"nil when the files of no package that the image has define it."
+	"nil when the files of no package that the image has define it. A package that the image lacks counts only for a class that the image removed: it may never have had the others."
 
-	fileDefinitions do: [ :each | each at: { aName asSymbol } ifPresent: [ :definition | ^ definition ] ].
-	self packages do: [ :each |
-			(self filesOf: each mayDefineClassNamed: aName) ifTrue: [
+	^ (self fileDefinitionOfClassNamed: aName among: self packages) ifNil: [
+		  (self hasRemovedClassNamed: aName) ifTrue: [ self fileDefinitionOfClassNamed: aName among: self absentPackages ] ]
+]
+
+{ #category : 'private - files' }
+MCPUnloadedCode >> fileDefinitionOfClassNamed: aName among: somePackages [
+
+	somePackages do: [ :each |
+			((fileDefinitions includesKey: each name asString) or: [ self filesOf: each mayDefineClassNamed: aName ]) ifTrue: [
 				(self fileDefinitionsOf: each) at: { aName asSymbol } ifPresent: [ :definition | ^ definition ] ] ].
 	^ nil
 ]
@@ -132,6 +222,12 @@ MCPUnloadedCode >> hasLoaded: aDefinition [
 					   ifTrue: [ class classSide ]
 					   ifFalse: [ class instanceSide ]) includesSelector: aDefinition selector ]
 		  ifAbsent: [ false ]
+]
+
+{ #category : 'private - testing' }
+MCPUnloadedCode >> hasRemovedClassNamed: aName [
+
+	^ (self class removedNames at: repository ifAbsent: [ ^ false ]) includes: aName asSymbol
 ]
 
 { #category : 'initialization' }
@@ -264,7 +360,7 @@ MCPUnloadedCode >> record: aDictionary of: aPackageName [
 
 { #category : 'recording' }
 MCPUnloadedCode >> recordLoadOf: versions [
-	"The versions were just loaded: record what they define and the image does not have. A class it has stays as it was when the superclass or a trait of the new definition is missing."
+	"A load of the versions just ended, or failed: record what they define and the image does not have. A class it has stays as it was when the superclass or a trait of the new definition is missing."
 
 	versions do: [ :version |
 			| inFiles inImage records |
@@ -289,11 +385,26 @@ MCPUnloadedCode >> recordsOf: aPackageName [
 
 { #category : 'private - requirements' }
 MCPUnloadedCode >> requiredNamesOf: aDefinition [
-	"A class also needs its traits, which Monticello leaves out."
+	"A class also needs its traits and the classes of its slots, which Monticello leaves out."
 
 	aDefinition isClassDefinition ifFalse: [ ^ aDefinition requirements ].
 	^ aDefinition requirements , (self traitNamesIn: aDefinition traitCompositionString)
-	  , (self traitNamesIn: aDefinition classTraitCompositionString)
+	  , (self traitNamesIn: aDefinition classTraitCompositionString) , (self slotClassNamesOf: aDefinition)
+]
+
+{ #category : 'private - requirements' }
+MCPUnloadedCode >> slotClassNamesOf: aClassDefinition [
+	"A slot that is more than a name is defined by code, such as #width => ObservableSlot. Read as such, so that a symbol in it is not taken for a class."
+
+	| definitions |
+	definitions := aClassDefinition variables
+		               select: [ :each | each name asString includesSubstring: '=>' ]
+		               thenCollect: [ :each | each name asString ].
+	^ definitions flatCollect: [ :each |
+			  (OCParser parseExpression: each onError: [ :message :position | nil ]) ifNil: [ #(  ) ] ifNotNil: [ :node |
+					  node allChildren
+						  select: [ :child | child isVariable and: [ child name first isUppercase ] ]
+						  thenCollect: [ :child | child name asString ] ] ]
 ]
 
 { #category : 'private - files' }
