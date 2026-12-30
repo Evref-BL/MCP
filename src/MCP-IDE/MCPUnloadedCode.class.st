@@ -3,7 +3,7 @@ What the files of a repository define and the image could not load, such as a cl
 
 A definition that the image lacks counts when the image also lacks what it needs. What it needs can be missing because the image removed it. The files of the repository's packages say so: they define it, and nothing is missing to load it. The definition then went with it, and does not count.
 
-This no longer says enough once the image gets what was missing, or when the image has another version of the class. So repository_reload records what it could not load, and whatever I find is recorded too. A record counts while the files hold the same definition, and the image what it held then. It goes once the image gets the definition by any means: a later removal is then a removal.
+This no longer says enough once the image gets what was missing, or when the image has another version of the class. So what could not be loaded is recorded: at the end of each load, whether repository_reload, Metacello or Iceberg runs it, and when a repository is attached or gets packages, for what was loaded before I listened. Whatever I find later is recorded too. The records go by package, since a load can come before any repository. A record counts while the files hold the same definition, and the image what it held then. It goes once the image gets the definition by any means: a later removal is then a removal.
 
 An empty package can leave the image with its last class, and its files are then those of a package the image never had, for all that the image tells. So I listen to what Pharo announces, and keep the names of the classes removed from the packages of a repository.
 
@@ -39,7 +39,7 @@ MCPUnloadedCode class >> classAdded: anAnnouncement [
 	| className |
 	className := anAnnouncement classAdded name asSymbol.
 	self removedNames do: [ :each | each remove: className ifAbsent: [ ] ].
-	self recordsOfPackagesDo: [ :records |
+	self records do: [ :records |
 			(self isAbsent: { className } in: records) ifTrue: [
 					(records keys select: [ :each | each first = className and: [ self isAbsent: each in: records ] ]) do: [ :each |
 						records removeKey: each ] ] ]
@@ -86,20 +86,14 @@ MCPUnloadedCode class >> methodAdded: anAnnouncement [
 		       method methodClass instanceSide name asSymbol.
 		       method selector.
 		       method methodClass isClassSide }.
-	self recordsOfPackagesDo: [ :records | (self isAbsent: key in: records) ifTrue: [ records removeKey: key ] ]
+	self records do: [ :records | (self isAbsent: key in: records) ifTrue: [ records removeKey: key ] ]
 ]
 
 { #category : 'private' }
 MCPUnloadedCode class >> records [
-	"By repository, then by package name and by what each defines: the definition the files held, with what the image held instead, or nil."
+	"By package name, then by what each defines: the definitions that files gave and the image could not load, with what the image held instead, or nil. The image has a package once, whatever checkouts hold it, and can have it before any is attached."
 
-	^ Records ifNil: [ Records := WeakIdentityKeyDictionary new ]
-]
-
-{ #category : 'private' }
-MCPUnloadedCode class >> recordsOfPackagesDo: aBlock [
-
-	self records do: [ :packages | packages do: aBlock ]
+	^ Records ifNil: [ Records := Dictionary new ]
 ]
 
 { #category : 'private' }
@@ -116,7 +110,17 @@ MCPUnloadedCode class >> subscribe [
 	SystemAnnouncer uniqueInstance weak
 		when: ClassAdded send: #classAdded: to: self;
 		when: ClassRemoved send: #classRemoved: to: self;
-		when: MethodAdded send: #methodAdded: to: self
+		when: MethodAdded send: #methodAdded: to: self;
+		when: MCVersionLoaderStopped send: #versionsLoaded: to: self
+]
+
+{ #category : 'event handling' }
+MCPUnloadedCode class >> versionsLoaded: anAnnouncement [
+	"Every load of Monticello ends here, also those of Metacello and Iceberg, and those that failed. When a package has changes that the load would lose, whoever runs it can refuse it. The changes are then still there, and what they removed is not what the image could not load."
+
+	| versions |
+	versions := anAnnouncement versionLoader versions.
+	(versions anySatisfy: [ :each | each package workingCopy modified ]) ifFalse: [ self new recordLoadOf: versions ]
 ]
 
 { #category : 'private - files' }
@@ -146,13 +150,7 @@ MCPUnloadedCode >> definitionsOf: aPackage in: inFiles lackedBy: inImage [
 				             among: records
 				             countsIn: inFiles
 				             and: inImage) or: [ (inImage includesKey: each key) not and: [ (self missingNamesFor: each value) isNotEmpty ] ] ].
-	(unloaded isEmpty and: [ records isEmpty ]) ifFalse: [
-			self
-				record: (unloaded associations collect: [ :each |
-							 each key -> {
-								 each value.
-								 (inImage at: each key ifAbsent: [ nil ]) } ]) asDictionary
-				of: name ].
+	self record: unloaded of: name heldAs: inImage.
 	^ unloaded
 ]
 
@@ -209,6 +207,13 @@ MCPUnloadedCode >> hasClassNamed: aName [
 ]
 
 { #category : 'private - testing' }
+MCPUnloadedCode >> hasGitCheckout [
+	"In a linked worktree, .git is a file."
+
+	^ repository mcpHasCheckout and: [ (repository location asFileReference / '.git') exists ]
+]
+
+{ #category : 'private - testing' }
 MCPUnloadedCode >> hasLoaded: aDefinition [
 	"Whether nothing kept the image from loading it. Another package can hold it, and the image can give it otherwise than the files do."
 
@@ -231,12 +236,19 @@ MCPUnloadedCode >> hasRemovedClassNamed: aName [
 ]
 
 { #category : 'initialization' }
+MCPUnloadedCode >> initialize [
+
+	super initialize.
+	steps := MCPTakeHeadCommand new.
+	fileDefinitions := Dictionary new.
+	missingNames := Dictionary new
+]
+
+{ #category : 'initialization' }
 MCPUnloadedCode >> initializeRepository: aRepository [
 
 	repository := aRepository.
-	steps := MCPTakeHeadCommand repository: aRepository.
-	fileDefinitions := Dictionary new.
-	missingNames := Dictionary new
+	steps := MCPTakeHeadCommand repository: aRepository
 ]
 
 { #category : 'private - files' }
@@ -256,7 +268,7 @@ MCPUnloadedCode >> isPathLeftOut: aPath [
 MCPUnloadedCode >> isRecordedClassNamed: aName [
 	"Whether a class the image lacks is known never to have been loaded."
 
-	^ (self class records at: repository ifAbsent: [ ^ false ]) anySatisfy: [ :records | records includesKey: { aName asSymbol } ]
+	^ self class records anySatisfy: [ :records | self class isAbsent: { aName asSymbol } in: records ]
 ]
 
 { #category : 'private - requirements' }
@@ -284,10 +296,10 @@ MCPUnloadedCode >> leftOutPaths [
 
 { #category : 'testing' }
 MCPUnloadedCode >> mayHoldSomeOf: anIcePackage [
-	"Whether the names of the package's files are enough to say that there is something to read them for."
+	"Whether the names of the package's files are enough to say that there is something to read them for. Those that a sparse checkout left out are not there to say it."
 
 	| directory |
-	(self recordsOf: anIcePackage name asString) ifNotEmpty: [ ^ true ].
+	((self recordsOf: anIcePackage name asString) isNotEmpty or: [ self isLeftOut: anIcePackage ]) ifTrue: [ ^ true ].
 	directory := self directoryOf: anIcePackage.
 	^ directory isDirectory and: [
 			  directory children anySatisfy: [ :each |
@@ -340,8 +352,8 @@ MCPUnloadedCode >> record: aKey among: records countsIn: inFiles and: inImage [
 
 	| classKey record |
 	record := records at: aKey ifAbsent: [ ^ false ].
-	((inFiles at: aKey ifAbsent: [ nil ]) = record first and: [ (inImage at: aKey ifAbsent: [ nil ]) = record last ]) ifFalse: [
-		^ false ].
+	((record first includes: (inFiles at: aKey ifAbsent: [ nil ])) and: [ (inImage at: aKey ifAbsent: [ nil ]) = record last ])
+		ifFalse: [ ^ false ].
 	classKey := { aKey first }.
 	^ aKey = classKey or: [
 			  (records includesKey: classKey) not or: [
@@ -353,9 +365,22 @@ MCPUnloadedCode >> record: aKey among: records countsIn: inFiles and: inImage [
 ]
 
 { #category : 'private - records' }
-MCPUnloadedCode >> record: aDictionary of: aPackageName [
+MCPUnloadedCode >> record: definitions of: aPackageName heldAs: inImage [
+	"Add the definitions to what is known of the package. Another checkout can define the same code otherwise, so what it defines stays. What the image holds otherwise than when it was recorded has changed since, and goes."
 
-	(self class records at: repository ifAbsentPut: [ Dictionary new ]) at: aPackageName put: aDictionary
+	| records |
+	records := (self recordsOf: aPackageName) associationsSelect: [ :each |
+		           (inImage at: each key ifAbsent: [ nil ]) = each value last ].
+	definitions keysAndValuesDo: [ :key :definition |
+			| known |
+			known := records at: key ifPresent: [ :record | record first ] ifAbsent: [ #(  ) ].
+			(known includes: definition) ifFalse: [
+					records at: key put: {
+							(known copyWith: definition).
+							(inImage at: key ifAbsent: [ nil ]) } ] ].
+	records
+		ifEmpty: [ self class records removeKey: aPackageName ifAbsent: [ ] ]
+		ifNotEmpty: [ self class records at: aPackageName put: records ]
 ]
 
 { #category : 'recording' }
@@ -363,24 +388,35 @@ MCPUnloadedCode >> recordLoadOf: versions [
 	"A load of the versions just ended, or failed: record what they define and the image does not have. A class it has stays as it was when the superclass or a trait of the new definition is missing."
 
 	versions do: [ :version |
-			| inFiles inImage records |
-			inFiles := steps definitionsOf: version snapshot.
-			inImage := steps definitionsOf: (steps snapshotOf: version package namedAs: version snapshot).
-			records := Dictionary new.
-			inFiles keysAndValuesDo: [ :key :definition |
-					| held |
-					held := inImage at: key ifAbsent: [ nil ].
-					(held = definition or: [ self hasLoaded: definition ]) ifFalse: [
-							records at: key put: {
-									definition.
-									held } ] ].
-			self record: records of: version package name asString ]
+			| inImage lacked name |
+			name := version package name asString.
+			lacked := (steps definitionsOf: version snapshot) reject: [ :each | self hasLoaded: each ].
+			(lacked isEmpty and: [ (self recordsOf: name) isEmpty ]) ifFalse: [
+					inImage := steps definitionsOf: (steps snapshotOf: version package namedAs: version snapshot).
+					self
+						record: (lacked associationsSelect: [ :each | (inImage at: each key ifAbsent: [ nil ]) ~= each value ])
+						of: name
+						heldAs: inImage ] ]
+]
+
+{ #category : 'recording' }
+MCPUnloadedCode >> recordWhatTheImageLacks [
+	"The files define it, and the image still lacks what it needs. Asked when a repository gets packages: the image can have loaded them before I listened, and can get what is missing before anything else looks at the files. A registration can have no checkout, or a location that Git does not know."
+
+	self hasGitCheckout ifFalse: [ ^ self ].
+	(self packages select: [ :each | self mayHoldSomeOf: each ]) do: [ :each |
+			| inFiles |
+			inFiles := self fileDefinitionsOf: each.
+			self
+				definitionsOf: each
+				in: inFiles
+				lackedBy: (steps definitionsOf: (steps snapshotOf: each namedAs: (MCSnapshot fromDefinitions: inFiles values))) ]
 ]
 
 { #category : 'private - records' }
 MCPUnloadedCode >> recordsOf: aPackageName [
 
-	^ (self class records at: repository ifAbsent: [ ^ Dictionary new ]) at: aPackageName ifAbsent: [ Dictionary new ]
+	^ self class records at: aPackageName ifAbsent: [ Dictionary new ]
 ]
 
 { #category : 'private - requirements' }

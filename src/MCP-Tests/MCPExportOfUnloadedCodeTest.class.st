@@ -38,6 +38,13 @@ MCPExportOfUnloadedCodeTest >> assertAChangeOfBetaKeepsTheOrphanIn: aRepositoryN
 ]
 
 { #category : 'helpers' }
+MCPExportOfUnloadedCodeTest >> attachAgain: aRepositoryName at: aLocation [
+
+	(self repositoryNamed: aRepositoryName) forget.
+	self attachRepositoryNamed: aRepositoryName location: aLocation pathString packages: #(  )
+]
+
+{ #category : 'helpers' }
 MCPExportOfUnloadedCodeTest >> changeListOf: aRepositoryName [
 
 	^ self callToolNamed: 'repository_change_list' withArguments: { (#repository -> aRepositoryName) } asDictionary
@@ -59,6 +66,13 @@ MCPExportOfUnloadedCodeTest >> createOrphan [
 	self compile: 'one' answering: '1' in: self orphanName.
 	(self classNamed: self orphanName) class compile: 'two ^ 2' classified: 'accessing'.
 	(self classNamed: self missingClassName) compile: 'three ^ 3' classified: '*MCPLineEnds-B'
+]
+
+{ #category : 'helpers' }
+MCPExportOfUnloadedCodeTest >> forgetLoads [
+	"As in an image that got MCP after the package."
+
+	MCPUnloadedCode records removeKey: 'MCPLineEnds-B' ifAbsent: [ ]
 ]
 
 { #category : 'helpers' }
@@ -123,6 +137,14 @@ MCPExportOfUnloadedCodeTest >> takeHeadAsBaseOf: aRepositoryName at: aLocation [
 	MCPRepositoryCommand new keepBaseCommitId: (self git: 'rev-parse HEAD' in: aLocation) of: (self repositoryNamed: aRepositoryName)
 ]
 
+{ #category : 'running' }
+MCPExportOfUnloadedCodeTest >> tearDown [
+	"The packages of the next test have the same names."
+
+	self forgetLoads.
+	super tearDown
+]
+
 { #category : 'tests' }
 MCPExportOfUnloadedCodeTest >> testChangeListNamesWhatTheImageCouldNotLoad [
 	"It is no change of the image, which an export would write. Once the image has what was missing, only a reload is left to do."
@@ -165,6 +187,30 @@ MCPExportOfUnloadedCodeTest >> testCommitKeepsTheFilesOfWhatTheImageCouldNotLoad
 			self assert: (self resultIndicatesError: result).
 			self assert: ((self summaryFrom: result) includesSubstring: self orphanName) description: (self summaryFrom: result).
 			self assertEmpty: (self uncommittedPathsIn: location) ]
+]
+
+{ #category : 'tests' }
+MCPExportOfUnloadedCodeTest >> testExportDeletesTheFileOfAClassThatARefusedLoadDidNotBringBack [
+	"The image removed the class, and whoever loads the package again keeps that change."
+
+	self withCheckoutDo: [ :repositoryName :location |
+			[
+				| package result version |
+				self createClassNamed: 'MCPLineEndsLeaf' inPackageNamed: 'MCPLineEnds-B'.
+				self deny: (self resultIndicatesError: (self commitRepositoryNamed: repositoryName message: 'Add a class')).
+				package := (self repositoryNamed: repositoryName) workingCopy packageNamed: 'MCPLineEnds-B'.
+				version := ((self repositoryNamed: repositoryName) headCommit versionFor: package) mcVersion.
+				self removeClassNamed: 'MCPLineEndsLeaf'.
+				version package workingCopy modified: true.
+				[ version load ]
+					on: MCMergeOrLoadWarning
+					do: [ :warning | warning cancel ].
+				self deny: (self class environment includesKey: #MCPLineEndsLeaf).
+				result := self exportRepositoryNamed: repositoryName.
+				self
+					assert: ((self dataFrom: result) at: #deleted ifAbsent: [ #(  ) ]) asArray
+					equals: #( 'src/MCPLineEnds-B/MCPLineEndsLeaf.class.st' ).
+				self assertEmpty: (self keptIn: result) ] ensure: [ self removeClassNamed: 'MCPLineEndsLeaf' ] ]
 ]
 
 { #category : 'tests' }
@@ -324,11 +370,34 @@ MCPExportOfUnloadedCodeTest >> testExportKeepsWhatAFailedReloadLeftOut [
 ]
 
 { #category : 'tests' }
+MCPExportOfUnloadedCodeTest >> testExportKeepsWhatALoadBeforeTheAttachLeftOut [
+	"The image already has the class that was missing when the checkout is attached."
+
+	self withOrphanIn: #tonel do: [ :repositoryName :location |
+			self forgetLoads.
+			self loadThroughIceberg: repositoryName.
+			self createMissingClass.
+			self attachAgain: repositoryName at: location.
+			self assertAChangeIn: repositoryName at: location leavesTheOrphanAnd: self betaPath ]
+]
+
+{ #category : 'tests' }
+MCPExportOfUnloadedCodeTest >> testExportKeepsWhatALoadBesideTheToolsLeftOut [
+	"The image gets the class that was missing before a tool looks at the repository."
+
+	self withOrphanIn: #tonel do: [ :repositoryName :location |
+			self forgetLoads.
+			self loadThroughIceberg: repositoryName.
+			self createMissingClass.
+			self assertAChangeIn: repositoryName at: location leavesTheOrphanAnd: self betaPath ]
+]
+
+{ #category : 'tests' }
 MCPExportOfUnloadedCodeTest >> testExportKeepsWhatAnImageAttachedToTheCheckoutLacks [
 	"Only the state of the image and of the files tells: nothing was reloaded."
 
 	self withOrphanIn: #tonel do: [ :repositoryName :location |
-			MCPUnloadedCode records removeKey: (self repositoryNamed: repositoryName).
+			self forgetLoads.
 			self assertAChangeIn: repositoryName at: location leavesTheOrphanAnd: self betaPath ]
 ]
 
@@ -342,6 +411,31 @@ MCPExportOfUnloadedCodeTest >> testExportKeepsWhatTheImageCouldLoadSince [
 			self reload: repositoryName.
 			self assert: (self classNamed: self orphanName) superclass name asString equals: self missingClassName.
 			self assertEmpty: (self keptIn: (self changeListOf: repositoryName)) ]
+]
+
+{ #category : 'tests' }
+MCPExportOfUnloadedCodeTest >> testExportKeepsWhatTheImageLackedWhenItsPackageWasAdded [
+	"The repository did not register the package when it was attached."
+
+	self withOrphanIn: #tonel do: [ :repositoryName :location |
+			#( #removePackages #addPackages ) do: [ :each |
+					self forgetLoads.
+					self deny: (self resultIndicatesError: (self callToolNamed: 'repository_update' withArguments: {
+									  (#repository -> repositoryName).
+									  (each -> #( 'MCPLineEnds-B' )) } asDictionary)) ].
+			self createMissingClass.
+			self assertAChangeIn: repositoryName at: location leavesTheOrphanAnd: self betaPath ]
+]
+
+{ #category : 'tests' }
+MCPExportOfUnloadedCodeTest >> testExportKeepsWhatTheImageLackedWhenTheCheckoutWasAttached [
+	"The package was loaded before MCP. The image gets the class that was missing right after the attach."
+
+	self withOrphanIn: #tonel do: [ :repositoryName :location |
+			self forgetLoads.
+			self attachAgain: repositoryName at: location.
+			self createMissingClass.
+			self assertAChangeIn: repositoryName at: location leavesTheOrphanAnd: self betaPath ]
 ]
 
 { #category : 'tests' }
@@ -379,6 +473,19 @@ MCPExportOfUnloadedCodeTest >> testExportToASparseCheckoutKeepsTheFilesOfWhatThe
 	self withOrphanIn: #tonel do: [ :repositoryName :location |
 			self takeHeadAsBaseOf: repositoryName at: location.
 			self git: 'sparse-checkout set --cone src/MCPLineEnds-A' in: location.
+			self assertAChangeIn: repositoryName at: location leavesTheOrphanAnd: self betaPath ]
+]
+
+{ #category : 'tests' }
+MCPExportOfUnloadedCodeTest >> testExportToAnAttachedSparseCheckoutKeepsWhatTheImageLacked [
+	"The files that define it were left out, and nothing was reloaded."
+
+	self withOrphanIn: #tonel do: [ :repositoryName :location |
+			self forgetLoads.
+			self git: 'sparse-checkout set --cone src/MCPLineEnds-A' in: location.
+			self attachAgain: repositoryName at: location.
+			self takeHeadAsBaseOf: repositoryName at: location.
+			self createMissingClass.
 			self assertAChangeIn: repositoryName at: location leavesTheOrphanAnd: self betaPath ]
 ]
 
