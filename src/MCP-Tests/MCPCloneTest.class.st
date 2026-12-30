@@ -161,8 +161,7 @@ MCPCloneTest >> testACloneOfAnotherPharoAttaches [
 MCPCloneTest >> testAPartialCloneAttachesOnceTheAnswerIsFollowed [
 
 	self withTwoCommitsDo: [ :source |
-			self git: 'config uploadpack.allowFilter true' in: source.
-			self withCloneOf: (self urlOf: source) options: '--filter=blob:none --no-checkout' do: [ :location |
+			self withCloneOf: (self urlOf: source) options: self withoutFilesOption , ' --no-checkout' do: [ :location |
 					| result |
 					result := self attach: location.
 					self assert: ((self errorFrom: result) at: #errorCode) equals: 'RepositoryPartialClone'.
@@ -175,7 +174,6 @@ MCPCloneTest >> testAReloadGoesOnWhenACloneLeftFilesOnItsRemote [
 	"The clone fetched a commit without its files, so what HEAD changed in it cannot be read. It is not the checkout reloaded."
 
 	self withCheckoutDo: [ :repositoryName :source |
-			self git: 'config uploadpack.allowFilter true' in: source.
 			self withCloneOf: (self urlOf: source) options: '' do: [ :location |
 					| result |
 					self assertAttached: (self attach: location).
@@ -183,7 +181,7 @@ MCPCloneTest >> testAReloadGoesOnWhenACloneLeftFilesOnItsRemote [
 					self method: 'two' answering: '23' in: source.
 					self commitAllIn: source message: 'Twenty-three'.
 					self git: 'config remote.origin.promisor true' in: location.
-					self git: 'fetch -q --filter=blob:none origin' in: location.
+					self git: 'fetch -q ' , self withoutFilesOption , ' origin' in: location.
 					self git: 'update-ref HEAD FETCH_HEAD' in: location.
 					self callToolNamed: 'repository_update' withArguments: {
 							(#repository -> repositoryName).
@@ -211,8 +209,7 @@ MCPCloneTest >> testASparsePartialCloneAttachesOnceTheAnswersAreFollowed [
 	"libgit2 opens no clone with a configuration for each worktree, before a version that does, and never brings a file that git left on the remote. Each refusal gives the commands that settle it."
 
 	self withTwoCommitsDo: [ :source |
-			self git: 'config uploadpack.allowFilter true' in: source.
-			self withCloneOf: (self urlOf: source) options: '--filter=blob:none --sparse' do: [ :location |
+			self withCloneOf: (self urlOf: source) options: self withoutFilesOption , ' --sparse' do: [ :location |
 					| result |
 					self git: 'sparse-checkout set --cone src/MCPLineEnds-A' in: location.
 					self git: 'config extensions.worktreeConfig true' in: location.
@@ -256,4 +253,11 @@ MCPCloneTest >> withTwoCommitsDo: aBlock [
 			self compile: 'two' answering: '22' in: 'MCPLineEndsAlpha'.
 			self deny: (self resultIndicatesError: (self commitRepositoryNamed: repositoryName message: 'Twenty-two')).
 			aBlock value: location ]
+]
+
+{ #category : 'helpers' }
+MCPCloneTest >> withoutFilesOption [
+	"The options that have git leave the files on the remote, which the remote must allow. It is told on the command line, because on macOS git does not read the configuration of a remote whose path has an accent."
+
+	^ '--filter=blob:none --upload-pack=' , (self shellQuote: 'git -c uploadpack.allowFilter=true upload-pack')
 ]

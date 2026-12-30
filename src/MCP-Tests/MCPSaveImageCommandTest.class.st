@@ -20,12 +20,13 @@ MCPSaveImageCommandTest >> setUp [
 
 { #category : 'tests' }
 MCPSaveImageCommandTest >> testASaveRestartsWhatItStopped [
-	"The startup actions a save defers to its caller restart the servers it stopped, MCP's listener among them. The snapshot runs above every other process, as Pharo's does."
+	"The startup actions a save defers to its caller restart the servers it stopped, MCP's listener among them, before it answers. The snapshot runs above every other process, as Pharo's does."
 
 	command execute.
 	self assert: command failure isNil.
 	self assert: command snapshotPriority equals: Processor timingPriority - 1.
-	self deny: command startupActionsStarting
+	self deny: command startupActionsStarting.
+	self assert: command startupActionsProcess identicalTo: Processor activeProcess
 ]
 
 { #category : 'tests' }
@@ -61,5 +62,17 @@ MCPSaveImageCommandTest >> testAnImageStartedFromTheFileIsToldItStarts [
 
 	command startANewSession.
 	command execute.
+	self deny: (command hasNoStartupActionsAfter: 5).
 	self assert: command startupActionsStarting
+]
+
+{ #category : 'tests' }
+MCPSaveImageCommandTest >> testAnImageStartedFromTheFileStartsApartFromTheCall [
+	"The handlers of the call that asked for the save would take an error of the startup for one of the call, and nothing would say that the image is half started."
+
+	command startANewSession.
+	MCPKeptSenders value: true during: [ command execute ].
+	self deny: (command hasNoStartupActionsAfter: 5).
+	self deny: command startupActionsProcess identicalTo: Processor activeProcess.
+	self assert: command startupActionsKeptSenders isNil
 ]
