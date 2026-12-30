@@ -49,6 +49,13 @@ MCPAttachedRepository >> fileUrlOf: aString [
 	^ (self location asFileReference resolveString: aString) canonicalize asZnUrl printString
 ]
 
+{ #category : 'initialization' }
+MCPAttachedRepository >> initialize [
+
+	super initialize.
+	self workingCopy: (MCPAttachedWorkingCopy repository: self)
+]
+
 { #category : 'testing' }
 MCPAttachedRepository >> mcpIsAttached [
 

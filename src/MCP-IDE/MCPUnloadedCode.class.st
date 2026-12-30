@@ -3,7 +3,11 @@ What the files of a repository define and the image could not load, such as a cl
 
 A definition that the image lacks counts when the image also lacks what it needs. What it needs can be missing because the image removed it. The files of the repository's packages say so: they define it, and nothing is missing to load it. The definition then went with it, and does not count.
 
-This no longer says enough once the image gets what was missing, or when the image has another version of the class. So what could not be loaded is recorded: at the end of each load, whether repository_reload, Metacello or Iceberg runs it, and when a repository is attached or gets packages, for what was loaded before I listened. Whatever I find later is recorded too. The records go by package, since a load can come before any repository. A record counts while the files hold the same definition, and the image what it held then. It goes once the image gets the definition by any means: a later removal is then a removal.
+This no longer says enough once the image gets what was missing, or when the image has another version of the class. So what could not be loaded is recorded at the end of each load that I know of:
+- Monticello announces each load of versions, whether repository_reload, Metacello or Iceberg runs it.
+- Iceberg does not announce that it loads the changes of a pull, a merge, a checkout of a branch or a discard. The working copy of an attached repository records these loads, as MCPAttachedWorkingCopy explains. A repository that Iceberg registered itself has another working copy: what such a load leaves out of it is recorded only when I am next asked about the repository.
+
+What was loaded before I listened is looked for in the files when a repository is attached or gets packages. Whatever I find later is recorded too. The records go by package, since a load can come before any repository. A record counts while the files hold the same definition, and the image what it held then. It goes once the image gets the definition by any means: a later removal is then a removal.
 
 An empty package can leave the image with its last class, and its files are then those of a package the image never had, for all that the image tells. So I listen to what Pharo announces, and keep the names of the classes removed from the packages of a repository.
 
@@ -385,18 +389,35 @@ MCPUnloadedCode >> record: definitions of: aPackageName heldAs: inImage [
 
 { #category : 'recording' }
 MCPUnloadedCode >> recordLoadOf: versions [
-	"A load of the versions just ended, or failed: record what they define and the image does not have. A class it has stays as it was when the superclass or a trait of the new definition is missing."
+	"A load of the versions just ended, or failed: record what they define and the image does not have."
 
-	versions do: [ :version |
-			| inImage lacked name |
-			name := version package name asString.
-			lacked := (steps definitionsOf: version snapshot) reject: [ :each | self hasLoaded: each ].
-			(lacked isEmpty and: [ (self recordsOf: name) isEmpty ]) ifFalse: [
-					inImage := steps definitionsOf: (steps snapshotOf: version package namedAs: version snapshot).
-					self
-						record: (lacked associationsSelect: [ :each | (inImage at: each key ifAbsent: [ nil ]) ~= each value ])
-						of: name
-						heldAs: inImage ] ]
+	versions do: [ :each | self recordLoadOf: each snapshot into: each package ]
+]
+
+{ #category : 'recording' }
+MCPUnloadedCode >> recordLoadOf: aSnapshot into: aPackage [
+	"The package is one of Iceberg or of Monticello. A class it has stays as it was when the superclass or a trait of the new definition is missing. A method that the snapshot gives to a class which the image removed went with that class."
+
+	| inImage lacked name |
+	name := aPackage name asString.
+	lacked := (steps definitionsOf: aSnapshot) reject: [ :each |
+		          (self hasLoaded: each) or: [ each isMethodDefinition and: [ self hasRemovedClassNamed: each className ] ] ].
+	(lacked isEmpty and: [ (self recordsOf: name) isEmpty ]) ifTrue: [ ^ self ].
+	inImage := steps definitionsOf: (steps snapshotOf: aPackage namedAs: aSnapshot).
+	self
+		record: (lacked associationsSelect: [ :each | (inImage at: each key ifAbsent: [ nil ]) ~= each value ])
+		of: name
+		heldAs: inImage
+]
+
+{ #category : 'recording' }
+MCPUnloadedCode >> recordLoadOfTree: aTree [
+	"Iceberg just loaded the changes of the tree, or failed to. It loads those of the packages that the image has."
+
+	| collector |
+	aTree accept: (collector := MCPTreeDefinitionCollector new).
+	repository workingCopy loadedPackages do: [ :each |
+		collector snapshots at: each name asString ifPresent: [ :snapshot | self recordLoadOf: snapshot into: each ] ]
 ]
 
 { #category : 'recording' }

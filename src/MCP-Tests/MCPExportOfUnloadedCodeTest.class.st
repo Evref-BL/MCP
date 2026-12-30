@@ -51,6 +51,15 @@ MCPExportOfUnloadedCodeTest >> changeListOf: aRepositoryName [
 ]
 
 { #category : 'helpers' }
+MCPExportOfUnloadedCodeTest >> checkOut: aBranchName in: aRepositoryName [
+	"As the Iceberg browser does. It warns of what it cannot load."
+
+	[ ((self repositoryNamed: aRepositoryName) branchNamed: aBranchName) checkout ]
+		on: Warning
+		do: [ :warning | warning resume ]
+]
+
+{ #category : 'helpers' }
 MCPExportOfUnloadedCodeTest >> createMissingClass [
 
 	self createClassNamed: self missingClassName inPackageNamed: self missingPackageName
@@ -73,6 +82,14 @@ MCPExportOfUnloadedCodeTest >> forgetLoads [
 	"As in an image that got MCP after the package."
 
 	MCPUnloadedCode records removeKey: 'MCPLineEnds-B' ifAbsent: [ ]
+]
+
+{ #category : 'helpers' }
+MCPExportOfUnloadedCodeTest >> goBackOneCommitIn: aRepositoryName at: aLocation [
+
+	self git: 'reset --hard HEAD~1' in: aLocation.
+	self reload: aRepositoryName.
+	self forgetLoads
 ]
 
 { #category : 'helpers' }
@@ -116,6 +133,31 @@ MCPExportOfUnloadedCodeTest >> orphanName [
 ]
 
 { #category : 'helpers' }
+MCPExportOfUnloadedCodeTest >> pullInto: aRepositoryName at: aLocation [
+
+	self pullInto: aRepositoryName at: aLocation onWarning: [ :warning | warning resume ]
+]
+
+{ #category : 'helpers' }
+MCPExportOfUnloadedCodeTest >> pullInto: aRepositoryName at: aLocation onWarning: aBlock [
+	"Pull the branch 'other' as the Iceberg browser does, from a clone that has it as the branch of the checkout. It warns of what it cannot load."
+
+	| branch origin |
+	branch := self git: 'symbolic-ref --short HEAD' in: aLocation.
+	origin := self temporaryRepositoryLocationNamed: 'MCP origin'.
+	self withCleanRepositoryNamed: 'MCP origin' location: origin do: [
+			| repository |
+			self git: ('clone --bare . "{1}"' format: { origin pathString }) in: aLocation.
+			self git: ('update-ref refs/heads/{1} refs/heads/other' format: { branch }) in: origin.
+			self git: ('remote add origin "{1}"' format: { origin asZnUrl printString }) in: aLocation.
+			repository := self repositoryNamed: aRepositoryName.
+			[ repository pullFrom: (repository remoteNamed: 'origin') ]
+				on: Warning
+				do: aBlock ].
+	self assert: (self git: 'rev-parse HEAD' in: aLocation) equals: (self git: 'rev-parse other' in: aLocation)
+]
+
+{ #category : 'helpers' }
 MCPExportOfUnloadedCodeTest >> reload: aRepositoryName [
 
 	| result |
@@ -129,6 +171,15 @@ MCPExportOfUnloadedCodeTest >> removeOrphan [
 	self removeClassNamed: self orphanName.
 	self removeClassNamed: self missingClassName.
 	self removePackageNamed: self missingPackageName
+]
+
+{ #category : 'helpers' }
+MCPExportOfUnloadedCodeTest >> stopPullInto: aRepositoryName at: aLocation [
+	"Whoever pulls stops the load where it warns of the class that is missing. Before that, Iceberg can warn that the image has changes."
+
+	self pullInto: aRepositoryName at: aLocation onWarning: [ :warning |
+			(warning messageText includesSubstring: self missingClassName) ifTrue: [ warning return ].
+			warning resume ]
 ]
 
 { #category : 'helpers' }
@@ -190,6 +241,27 @@ MCPExportOfUnloadedCodeTest >> testCommitKeepsTheFilesOfWhatTheImageCouldNotLoad
 ]
 
 { #category : 'tests' }
+MCPExportOfUnloadedCodeTest >> testExportDeletesTheFileOfAClassRemovedBeforeAStoppedPull [
+	"The pull changes the class, but the load stops before it. The class is missing because the image removed it."
+
+	self withOrphanOnBranchDo: [ :repositoryName :location |
+			| file result |
+			self git: 'checkout -q other' in: location.
+			file := self betaFileIn: location.
+			self write: (file contents copyReplaceAll: '^ 1' with: '^ 11') to: file.
+			self commitAllIn: location message: 'Change a method'.
+			self git: 'checkout -q -' in: location.
+			[
+				self createClassNamed: 'MCPLineEndsLeaf' inPackageNamed: 'MCPLineEnds-B'.
+				self removeClassNamed: 'MCPLineEndsBeta'.
+				self stopPullInto: repositoryName at: location.
+				self deny: (self class environment includesKey: #MCPLineEndsBeta).
+				result := self exportRepositoryNamed: repositoryName.
+				self assert: ((self dataFrom: result) at: #deleted ifAbsent: [ #(  ) ]) asArray equals: { self betaPath }.
+				self assert: (self keptIn: result) equals: self keptNames ] ensure: [ self removeClassNamed: 'MCPLineEndsLeaf' ] ]
+]
+
+{ #category : 'tests' }
 MCPExportOfUnloadedCodeTest >> testExportDeletesTheFileOfAClassThatARefusedLoadDidNotBringBack [
 	"The image removed the class, and whoever loads the package again keeps that change."
 
@@ -237,6 +309,28 @@ MCPExportOfUnloadedCodeTest >> testExportDeletesTheFileOfAClassWhoseBaseLeftWith
 					equals: #( 'src/MCPLineEnds-B/MCPLineEndsLeaf.class.st' ).
 				self assertEmpty: (self keptIn: result) ] ensure: [
 				#( 'MCPLineEndsLeaf' 'MCPLineEndsRoot' ) do: [ :each | self removeClassNamed: each ] ] ]
+]
+
+{ #category : 'tests' }
+MCPExportOfUnloadedCodeTest >> testExportDeletesTheFilesOfAClassRemovedBeforeAPull [
+	"The pull changes a method that another package adds to the class. The image cannot load it, because it removed the class."
+
+	self withCheckoutDo: [ :repositoryName :location |
+			| result |
+			#( 'three ^ 3' 'three ^ 33' ) do: [ :each |
+					(self classNamed: 'MCPLineEndsBeta') compile: each classified: '*MCPLineEnds-A'.
+					self deny: (self resultIndicatesError: (self commitRepositoryNamed: repositoryName message: each)) ].
+			self git: 'branch other' in: location.
+			self goBackOneCommitIn: repositoryName at: location.
+			(self classNamed: 'MCPLineEndsBeta') removeSelector: #three.
+			self removeClassNamed: 'MCPLineEndsBeta'.
+			self pullInto: repositoryName at: location.
+			self deny: (self class environment includesKey: #MCPLineEndsBeta).
+			result := self exportRepositoryNamed: repositoryName.
+			self assert: ((self dataFrom: result) at: #deleted ifAbsent: [ #(  ) ]) asArray equals: {
+					'src/MCPLineEnds-A/MCPLineEndsBeta.extension.st'.
+					self betaPath }.
+			self assertEmpty: (self keptIn: result) ]
 ]
 
 { #category : 'tests' }
@@ -333,6 +427,29 @@ MCPExportOfUnloadedCodeTest >> testExportKeepsTheBytesOfAFileTheImageCouldNotLoa
 ]
 
 { #category : 'tests' }
+MCPExportOfUnloadedCodeTest >> testExportKeepsTheChangeOfAClassThatAPullLeftOut [
+	"The pull gives a class that the image has a superclass that it lacks, so the image keeps the class as it was."
+
+	self withCheckoutDo: [ :repositoryName :location |
+			[
+				| file result |
+				self createClassNamed: self orphanName inPackageNamed: 'MCPLineEnds-B'.
+				self deny: (self resultIndicatesError: (self commitRepositoryNamed: repositoryName message: 'Add a class')).
+				file := location / 'src' / 'MCPLineEnds-B' / (self orphanName , '.class.st').
+				self write: (file contents copyReplaceAll: 'Object' with: self missingClassName) to: file.
+				self commitAllIn: location message: 'Give it another superclass'.
+				self git: 'branch other' in: location.
+				self goBackOneCommitIn: repositoryName at: location.
+				self pullInto: repositoryName at: location.
+				self createMissingClass.
+				self assert: (self classNamed: self orphanName) superclass equals: Object.
+				self compile: 'one' answering: '11' in: 'MCPLineEndsBeta'.
+				result := self exportRepositoryNamed: repositoryName.
+				self assert: (self keptIn: result) equals: { self orphanName }.
+				self assert: (self uncommittedPathsIn: location) asArray equals: { self betaPath } ] ensure: [ self removeOrphan ] ]
+]
+
+{ #category : 'tests' }
 MCPExportOfUnloadedCodeTest >> testExportKeepsTheFileOfAClassTheImageHasOtherwise [
 	"The image keeps the class it has when the superclass that the files give it is missing. A change of that class in the image is written."
 
@@ -354,6 +471,16 @@ MCPExportOfUnloadedCodeTest >> testExportKeepsTheFilesOfWhatTheImageCouldNotLoad
 	self
 		withOrphanIn: #tonel
 		do: [ :repositoryName :location | self assertAChangeIn: repositoryName at: location leavesTheOrphanAnd: self betaPath ]
+]
+
+{ #category : 'tests' }
+MCPExportOfUnloadedCodeTest >> testExportKeepsWhatACheckoutOfABranchLeftOut [
+
+	self withOrphanOnBranchDo: [ :repositoryName :location |
+			self checkOut: 'other' in: repositoryName.
+			self deny: (self class environment includesKey: self orphanName asSymbol).
+			self createMissingClass.
+			self assertAChangeIn: repositoryName at: location leavesTheOrphanAnd: self betaPath ]
 ]
 
 { #category : 'tests' }
@@ -388,6 +515,27 @@ MCPExportOfUnloadedCodeTest >> testExportKeepsWhatALoadBesideTheToolsLeftOut [
 	self withOrphanIn: #tonel do: [ :repositoryName :location |
 			self forgetLoads.
 			self loadThroughIceberg: repositoryName.
+			self createMissingClass.
+			self assertAChangeIn: repositoryName at: location leavesTheOrphanAnd: self betaPath ]
+]
+
+{ #category : 'tests' }
+MCPExportOfUnloadedCodeTest >> testExportKeepsWhatAPullLeftOut [
+	"Iceberg loads the changes of a pull without announcing it. The image gets the class that was missing before a tool looks at the repository."
+
+	self withOrphanOnBranchDo: [ :repositoryName :location |
+			self pullInto: repositoryName at: location.
+			self deny: (self class environment includesKey: self orphanName asSymbol).
+			self createMissingClass.
+			self assertAChangeIn: repositoryName at: location leavesTheOrphanAnd: self betaPath ]
+]
+
+{ #category : 'tests' }
+MCPExportOfUnloadedCodeTest >> testExportKeepsWhatAStoppedPullLeftOut [
+	"Iceberg refers to the pulled commit all the same."
+
+	self withOrphanOnBranchDo: [ :repositoryName :location |
+			self stopPullInto: repositoryName at: location.
 			self createMissingClass.
 			self assertAChangeIn: repositoryName at: location leavesTheOrphanAnd: self betaPath ]
 ]
@@ -533,6 +681,16 @@ MCPExportOfUnloadedCodeTest >> withOrphanIn: aFormatId do: aBlock [
 				self reload: repositoryName.
 				self deny: (self class environment includesKey: self orphanName asSymbol).
 				aBlock value: repositoryName value: location ] ensure: [ self removeOrphan ] ]
+]
+
+{ #category : 'helpers' }
+MCPExportOfUnloadedCodeTest >> withOrphanOnBranchDo: aBlock [
+	"The branch 'other' has the commit that adds the orphan. The checkout and the image are at the commit before it, and know nothing of it."
+
+	self withOrphanIn: #tonel do: [ :repositoryName :location |
+			self git: 'branch other' in: location.
+			self goBackOneCommitIn: repositoryName at: location.
+			aBlock value: repositoryName value: location ]
 ]
 
 { #category : 'helpers' }
