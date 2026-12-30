@@ -37,6 +37,21 @@ MCPExportOfUnloadedCodeTest >> assertAChangeOfBetaKeepsTheOrphanIn: aRepositoryN
 	self assert: (self uncommittedPathsIn: aLocation) asArray equals: { self betaPath }
 ]
 
+{ #category : 'asserting' }
+MCPExportOfUnloadedCodeTest >> assertAChangeOfTheOrphanKeepsItsSlotIn: aRepositoryName at: aLocation [
+	"The class is loaded, with a slot that stands for the one whose class is missing."
+
+	| file expected result |
+	file := aLocation / 'src' / 'MCPLineEnds-B' / (self orphanName , '.class.st').
+	expected := file contents copyReplaceAll: '^ 1' with: '^ 11'.
+	self compile: 'one' answering: '11' in: self orphanName.
+	result := self exportRepositoryNamed: aRepositoryName.
+	self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+	self assertEmpty: (self keptIn: result).
+	self assert: file contents equals: expected.
+	self assert: (self uncommittedPathsIn: aLocation) size equals: 1
+]
+
 { #category : 'helpers' }
 MCPExportOfUnloadedCodeTest >> attachAgain: aRepositoryName at: aLocation [
 
@@ -376,11 +391,13 @@ MCPExportOfUnloadedCodeTest >> testExportDeletesTheFilesOfWhatTheImageRemoved [
 
 { #category : 'tests' }
 MCPExportOfUnloadedCodeTest >> testExportKeepsAClassWhoseSlotClassIsMissing [
-	"A slot such as a relation of Famix. The class has a method, so that the reload fails where it compiles it."
+	"A slot such as a relation of Famix. Newer builds of Pharo 15 load the class with a slot that stands for the missing one. Elsewhere the reload fails where it compiles the method of the class."
 
 	self withSlottedOrphanDo: [ :repositoryName :location |
 			self callToolNamed: 'repository_reload' withArguments: { (#repository -> repositoryName) } asDictionary.
-			self assertAChangeOfBetaKeepsTheOrphanIn: repositoryName at: location ]
+			(self class environment includesKey: self orphanName asSymbol)
+				ifTrue: [ self assertAChangeOfTheOrphanKeepsItsSlotIn: repositoryName at: location ]
+				ifFalse: [ self assertAChangeOfBetaKeepsTheOrphanIn: repositoryName at: location ] ]
 ]
 
 { #category : 'tests' }
@@ -485,10 +502,10 @@ MCPExportOfUnloadedCodeTest >> testExportKeepsWhatACheckoutOfABranchLeftOut [
 
 { #category : 'tests' }
 MCPExportOfUnloadedCodeTest >> testExportKeepsWhatAFailedReloadLeftOut [
-	"The image has all the classes that the slot names, but cannot make the slot: only the failed load tells."
+	"The image has all the classes that the slot names, but cannot make the slot: only the failed load tells. No Pharo makes a placeholder for this slot, because its definition does not begin with its name."
 
 	self
-		withOrphanFileHaving: '''#width => InstanceVariableSlot nowhere: 3'''
+		withOrphanFileHaving: '''InstanceVariableSlot => #width'''
 		insteadOf: '''width'''
 		do: [ :repositoryName :location |
 				self assert: (self resultIndicatesError:
