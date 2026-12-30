@@ -188,6 +188,21 @@ of this session or an earlier one, `history_entry_list` lists the entries,
 `history_entry_revert` act on the indexes the list prints; the answer shows
 each method's source before and after.
 
+## Code The Image Could Not Load
+
+The files of a repository can define code that the image cannot load: a class
+whose superclass, trait or slot class it lacks, or a method that extends such a
+class. The image then does not hold that code, but nobody removed it.
+`repository_export` and `repository_commit` keep it in the files as it is, and
+`repository_change_list` does not count it as a change of the image. All three
+say so in the summary, with what is missing, and name the code under `kept` in
+`data`. Load what is missing, then call `repository_reload`.
+
+A class that the image removed is deleted from the files, and so is what the
+other packages of the repository built on it. When the missing class belongs to
+no package of the repository, nothing says whether the image removed it: the
+code that needs it is kept. To remove such code, delete it from the files.
+
 ## The Escape Hatch
 
 `evaluate` runs arbitrary Smalltalk. Prefer a dedicated tool when one
@@ -269,6 +284,14 @@ The code is stopped once the call returns.
 Before it answers, `test_run` tears down the test resources its tests set up,
 each within what is left of its `timeoutSeconds`, or a few seconds when less is
 left.
+
+A test can change code and leave it changed: a method it compiled in a class of
+the project, for example. The next export writes that. So `test_run` and
+`test_coverage_run` name the classes and methods that changed while the tests
+ran and did not change back, when a registered repository with a checkout holds
+their package. What a test puts back is not named. A class that a test removed
+and made again is named, even when it has the same code. A class that a test
+only moved to another package is not.
 
 The code can call the tools: `MCP callTool: 'class_get' with: { #name ->
 'Object' }` answers the tool's result, whose `structuredContent` holds its

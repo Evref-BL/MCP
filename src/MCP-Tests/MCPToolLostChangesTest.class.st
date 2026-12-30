@@ -979,16 +979,24 @@ MCPToolLostChangesTest >> testRefusesBringingBackWhatTheImageRemovedSince [
 
 { #category : 'tests' }
 MCPToolLostChangesTest >> testRepositoryChangeListSaysWhatItsPackagesLost [
-	"The image matches the repository's files and git sees no change: what the image lost is on neither side."
+	"The image matches the repository's files and git sees no change: what the image lost is on neither side. The repository has no checkout to compare with, so the export is of one whose packages the image lacks."
 
-	| repository |
+	| export repository |
 	self loseAMethod.
 	repository := self
 		              newRepositoryNamed: 'MCP Lost Change Notice Repository'
 		              location: FileLocator imageDirectory
 		              packageNames: { self generatedPackageName }.
+	export := MCPExportRepositoryCommand repository: (self
+			           newRepositoryNamed: 'MCP Lost Change Notice Export'
+			           location: FileLocator imageDirectory
+			           packageNames: #( 'MCPNoSuchPackage' )).
 	self
-		assert: (MCPToolListRepositoryChanges new summaryForChangesOf: repository imageModifiedPackages: #(  ) modifiedPaths: #(  ) export: (MCPExportRepositoryCommand repository: repository))
+		assert: (MCPToolListRepositoryChanges new
+				 summaryForChangesOf: repository
+				 imageModifiedPackages: #(  )
+				 modifiedPaths: #(  )
+				 export: export)
 		equals:
 			'Repository MCP Lost Change Notice Repository has no uncommitted changes: the image matches its files and git sees none.'
 			, (self noticeOfOneChangeTo: self generatedPackageName)

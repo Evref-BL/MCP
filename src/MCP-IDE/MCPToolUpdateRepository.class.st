@@ -113,7 +113,8 @@ MCPToolUpdateRepository >> update: aRepository as: request added: added removed:
 	(request stringCollectionArgumentNamed: 'addPackages') do: [ :each |
 		(steps addPackageNamed: each to: aRepository) ifTrue: [ added add: each ] ].
 	(request stringCollectionArgumentNamed: 'removePackages') do: [ :each |
-		(steps removePackageNamed: each from: aRepository) ifTrue: [ removed add: each ] ]
+		(steps removePackageNamed: each from: aRepository) ifTrue: [ removed add: each ] ].
+	(MCPUnloadedCode in: aRepository) recordWhatTheImageLacks
 ]
 
 { #category : 'private - request' }

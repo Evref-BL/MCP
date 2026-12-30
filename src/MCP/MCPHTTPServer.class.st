@@ -95,16 +95,18 @@ MCPHTTPServer >> answerOptionsWith: response [
 
 { #category : 'initialization' }
 MCPHTTPServer >> answerPost: request with: response [
-	"A body that is no JSON-RPC message, a request, a notification, a response or a batch of them, is none the server can accept, answered with 400 as Streamable HTTP asks, and a JSON-RPC error saying why: an empty body or one that is not JSON is a parse error. The messages are handled with the protocol version the request's header names at hand, for whoever records them."
+	"A body that is no JSON-RPC message, a request, a notification, a response or a batch of them, is none the server can accept, answered with 400 as Streamable HTTP asks, and a JSON-RPC error saying why: an empty body or one that is not JSON is a parse error. A call may load another version of Zinc, so the headers of both messages are kept while the body is handled."
 
 	| body mismatch payload |
 	body := self bodyOf: request.
 	mismatch := self headerMismatchFor: request body: body.
 	mismatch ifNotNil: [ ^ self answerRefusal: response statusLine: ZnStatusLine badRequest error: mismatch ].
 	(self isSubscriptionsListen: body) ifTrue: [ ^ self answerSubscriptionsListen: body with: response ].
-	payload := MCPRequestProtocolVersion
-		           value: (request headers at: 'MCP-Protocol-Version' ifAbsent: [ nil ])
-		           during: [ self handleJSON: (request contents ifNil: [ '' ]) ].
+	payload := MCPKeptHeaders
+		           ofAll: {
+				           request.
+				           response }
+		           during: [ self handleBodyOf: request ].
 	(payload isString and: [ payload isEmpty ]) ifTrue: [ ^ self answerWithoutBody: response statusLine: ZnStatusLine accepted ].
 	response
 		statusLine: ((body isDictionary or: [ body isArray ])
@@ -243,6 +245,15 @@ MCPHTTPServer >> getAcceptsEventStream: request [
 	| accept |
 	accept := request headers at: 'Accept' ifAbsent: [ ^ false ].
 	^ accept asLowercase includesSubstring: 'text/event-stream'
+]
+
+{ #category : 'private' }
+MCPHTTPServer >> handleBodyOf: request [
+	"Handle the messages with the protocol version the request's header names at hand, for whoever records them."
+
+	^ MCPRequestProtocolVersion
+		  value: (request headers at: 'MCP-Protocol-Version' ifAbsent: [ nil ])
+		  during: [ self handleJSON: (request contents ifNil: [ '' ]) ]
 ]
 
 { #category : 'private - validation' }

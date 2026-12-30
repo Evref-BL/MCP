@@ -5,7 +5,7 @@ For example, `testAnswersNoOtherCriteria` keeps the hits of one scope and asks t
 "
 Class {
 	#name : 'MCPCritiqueHitsTest',
-	#superclass : 'TestCase',
+	#superclass : 'MCPTestCase',
 	#category : 'MCP-Tests',
 	#package : 'MCP-Tests'
 }
@@ -21,11 +21,17 @@ MCPCritiqueHitsTest >> hitsOfRules: ruleClassNames [
 { #category : 'tests' }
 MCPCritiqueHitsTest >> testAChangeToCodeOutdatesTheHits [
 
-	| hits |
-	hits := MCPCritiqueHits new.
-	hits keepFor: #zoo.
-	SystemAnnouncer uniqueInstance announce: (MethodAdded method: self class >> testSelector).
-	self deny: (hits answers: #zoo)
+	| class hits |
+	class := self
+		         createClassNamed: 'MCPCritiqueHitsTestTarget'
+		         superclassName: 'Object'
+		         slots: #(  )
+		         classSlots: #(  ).
+	[
+		hits := MCPCritiqueHits new.
+		hits keepFor: #zoo.
+		class compile: 'answer ^ 42' classified: 'accessing'.
+		self deny: (hits answers: #zoo) ] ensure: [ self removeClassNamed: 'MCPCritiqueHitsTestTarget' ]
 ]
 
 { #category : 'tests' }

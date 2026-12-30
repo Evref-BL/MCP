@@ -3,11 +3,14 @@ Writes a registered repository's packages to its checkout, for repository_export
 
 execute runs both steps. takeHead refuses, before anything is written, when an export would undo what the files hold. write then writes every package the image has, and puts back what the writers changed though the image did not. After it, writtenPaths and deletedPaths say what changed.
 
+The files can define what the image could not load, such as a class whose superclass it lacks. An export keeps that in the files, and keptNames names it: see MCPUnloadedCode.
+
 repository: answers an instance of my subclass for a checkout that holds the commit its packages in the image were built from, as a checkout of Pharo does.
 
 	export := MCPExportRepositoryCommand repository: aRepository.
 	export execute.
 	export writtenPaths
+
 "
 Class {
 	#name : 'MCPExportRepositoryCommand',
@@ -17,7 +20,9 @@ Class {
 		'filesBefore',
 		'directoriesBefore',
 		'filesAfter',
-		'namesOfClassesOfSeveralNames'
+		'namesOfClassesOfSeveralNames',
+		'unloadedCode',
+		'keptDefinitions'
 	],
 	#category : 'MCP-IDE-Commands',
 	#package : 'MCP-IDE',
@@ -35,7 +40,13 @@ MCPExportRepositoryCommand class >> repository: aRepository [
 MCPExportRepositoryCommand >> agreementText [
 	"How the image and the files stand once the image has nothing to write."
 
-	^ 'the image matches its files'
+	^ self keptNames ifEmpty: [ 'the image matches its files' ] ifNotEmpty: [ 'its files hold all that the image has' ]
+]
+
+{ #category : 'private' }
+MCPExportRepositoryCommand >> allKeptDefinitions [
+
+	^ self keptDefinitions values flatCollect: [ :each | each values ]
 ]
 
 { #category : 'private' }
@@ -103,14 +114,15 @@ MCPExportRepositoryCommand >> execute [
 
 { #category : 'private - export' }
 MCPExportRepositoryCommand >> exportPackage: anIcePackage in: aRepository through: aWriterClass [
-	"A FileTree package has a file per method and says more than the image keeps, such as when a comment was written. Written whole, it would change in files that hold no change of the image, so what the files hold is read first, and only the rest is written. A package that has no files yet, or whose files cannot be read, is written whole. So is a Tonel package, but its files are read when it extends a class the image knows by several names, since the files may use another than the image gives."
+	"A FileTree package has a file per method and says more than the image keeps, such as when a comment was written. Written whole, it would change in files that hold no change of the image, so what the files hold is read first, and only the rest is written. So is a Tonel package whose files hold what the image could not load. A package that has no files yet, or whose files cannot be read, is written whole. So is any other Tonel package, but its files are read when it extends a class the image knows by several names, since the files may use another than the image gives."
 
-	| files merge |
-	(aWriterClass id = #filetree or: [ self extendsAClassOfSeveralNames: anIcePackage ]) ifFalse: [
+	| files merge merges |
+	merges := aWriterClass id = #filetree or: [ (self keptDefinitionsOf: anIcePackage) isNotEmpty ].
+	(merges or: [ self extendsAClassOfSeveralNames: anIcePackage ]) ifFalse: [
 		^ super exportPackage: anIcePackage in: aRepository through: aWriterClass ].
 	files := (self snapshotInFilesOf: anIcePackage through: aWriterClass) ifNil: [
 		         ^ super exportPackage: anIcePackage in: aRepository through: aWriterClass ].
-	aWriterClass id = #filetree ifFalse: [
+	merges ifFalse: [
 			^ self
 				  exportSnapshot: (self snapshotOf: anIcePackage namedAs: files)
 				  of: anIcePackage
@@ -180,7 +192,8 @@ MCPExportRepositoryCommand >> headWarnings [
 { #category : 'initialization' }
 MCPExportRepositoryCommand >> initializeRepository: aRepository [
 
-	repository := aRepository
+	repository := aRepository.
+	unloadedCode := MCPUnloadedCode in: aRepository
 ]
 
 { #category : 'private' }
@@ -198,15 +211,52 @@ MCPExportRepositoryCommand >> keepFormerNamesOf: files [
 					self write: bytes to: (root resolveString: former) ] ]
 ]
 
+{ #category : 'private' }
+MCPExportRepositoryCommand >> keptDefinitions [
+	"By package name, the definitions of the files that the image could not load. Read before anything is written: a file the export deletes can say that the image removed what another package needs."
+
+	^ keptDefinitions ifNil: [ keptDefinitions := self readKeptDefinitions ]
+]
+
+{ #category : 'private' }
+MCPExportRepositoryCommand >> keptDefinitionsOf: anIcePackage [
+
+	^ self keptDefinitions at: anIcePackage name asString ifAbsent: [ #(  ) asDictionary ]
+]
+
+{ #category : 'accessing' }
+MCPExportRepositoryCommand >> keptNames [
+	"What the files keep because the image could not load it: a class, or a method as Class>>selector."
+
+	^ self namesOfDefinitions: self allKeptDefinitions
+]
+
+{ #category : 'accessing' }
+MCPExportRepositoryCommand >> keptText [
+	"A sentence, after a blank, on what the files keep because the image could not load it, or an empty string."
+
+	| missing names |
+	names := self keptNames ifEmpty: [ ^ '' ].
+	missing := self sortedStringsFrom: (unloadedCode namesMissingFor: self allKeptDefinitions).
+	^ String streamContents: [ :stream |
+			  stream << ' The files keep ' << (self textNamingFirstOf: names) << ', which the image could not load'.
+			  missing ifNotEmpty: [ stream << ' without ' << (self textNamingFirstOf: missing) ].
+			  stream << (missing
+				   ifEmpty: [ '. repository_reload loads what it now can.' ]
+				   ifNotEmpty: [ '. Load what is missing, then repository_reload.' ]) ]
+]
+
 { #category : 'private - filetree' }
 MCPExportRepositoryCommand >> mergeOf: anIcePackage over: filesSnapshot [
-	"The image's package, with the files' definition of all that both hold alike."
+	"The image's package, with the files' definition of all that both hold alike and of what the image could not load."
 
-	| files head |
+	| files head image |
 	head := MCPTakeHeadCommand repository: repository.
 	files := head definitionsOf: filesSnapshot.
+	image := head definitionsOf: (self snapshotOf: anIcePackage namedAs: filesSnapshot).
+	image addAll: (self keptDefinitionsOf: anIcePackage).
 	^ MCPPackageMerge
-		  image: (head definitionsOf: (self snapshotOf: anIcePackage namedAs: filesSnapshot))
+		  image: image
 		  base: files
 		  files: files
 		  known: nil
@@ -259,15 +309,42 @@ MCPExportRepositoryCommand >> nothingToWriteText [
 
 { #category : 'accessing' }
 MCPExportRepositoryCommand >> otherCodeInFilesText [
-	"A sentence, after a blank, on what the files hold otherwise than the image and an export leaves as it is, or an empty string."
+	"Sentences, each after a blank, on what the files hold otherwise than the image and an export leaves as it is, or an empty string."
 
-	^ ''
+	^ self keptText
+]
+
+{ #category : 'private - diff' }
+MCPExportRepositoryCommand >> package: anIcePackage differsIn: sourceRepository writer: aWriterClass [
+	"What the image could not load is no difference: an export leaves it as it is."
+
+	| merge |
+	(super package: anIcePackage differsIn: sourceRepository writer: aWriterClass) ifFalse: [ ^ false ].
+	(self keptDefinitionsOf: anIcePackage) ifEmpty: [ ^ true ].
+	merge := self mergeOf: anIcePackage over: (self versionIn: sourceRepository for: anIcePackage writer: aWriterClass) snapshot.
+	^ merge changedKeys isNotEmpty
 ]
 
 { #category : 'private' }
 MCPExportRepositoryCommand >> packagesToWrite [
 
 	^ repository workingCopy loadedPackages
+]
+
+{ #category : 'private' }
+MCPExportRepositoryCommand >> readKeptDefinitions [
+
+	| kept writerClass |
+	kept := Dictionary new.
+	writerClass := self sourceWriterClassFor: repository.
+	(repository workingCopy loadedPackages select: [ :each | unloadedCode mayHoldSomeOf: each ]) do: [ :each |
+			(self snapshotInFilesOf: each through: writerClass) ifNotNil: [ :files |
+					(unloadedCode
+						 definitionsOf: each
+						 in: (unloadedCode definitionsIn: files)
+						 lackedBy: (unloadedCode definitionsIn: (self snapshotOf: each namedAs: files))) ifNotEmpty: [ :definitions |
+						kept at: each name asString put: definitions ] ] ].
+	^ kept
 ]
 
 { #category : 'private' }
@@ -330,6 +407,17 @@ MCPExportRepositoryCommand >> takeHead [
 	(MCPTakeHeadCommand repository: repository) execute
 ]
 
+{ #category : 'private' }
+MCPExportRepositoryCommand >> textNamingFirstOf: names [
+	"There may be hundreds: name a few, and count the others."
+
+	| named |
+	named := names first: (5 min: names size).
+	^ String streamContents: [ :stream |
+			  stream << (', ' join: named).
+			  names size > named size ifTrue: [ stream << ' and ' << (names size - named size) printString << ' more' ] ]
+]
+
 { #category : 'accessing' }
 MCPExportRepositoryCommand >> unloadedPackageNames [
 
@@ -348,6 +436,7 @@ MCPExportRepositoryCommand >> warningsForClassesBelowRemovedOnes [
 MCPExportRepositoryCommand >> write [
 
 	| files packages |
+	self keptDefinitions.
 	packages := self packagesToWrite.
 	directoriesBefore := self existingDirectoryPathsOf: packages in: repository.
 	filesBefore := self snapshotFilesFor: repository packages: packages.

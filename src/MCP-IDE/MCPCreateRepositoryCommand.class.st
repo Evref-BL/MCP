@@ -90,6 +90,7 @@ MCPCreateRepositoryCommand >> attach [
 				              readBaseOf: each.
 			              replacedRepositories do: [ :replaced | replaced forget ] ].
 	self addRequestedPackagesTo: repository.
+	(MCPUnloadedCode in: repository) recordWhatTheImageLacks.
 	^ repository
 ]
 

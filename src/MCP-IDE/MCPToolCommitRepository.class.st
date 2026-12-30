@@ -16,12 +16,13 @@ MCPToolCommitRepository class >> toolName [
 ]
 
 { #category : 'private - results' }
-MCPToolCommitRepository >> dataForPackageNames: packageNames otherFiles: otherFiles [
-	"What the commit at HEAD holds, as git show lists its files: the registered packages those files belong to, and the files that belong to none, such as .project or a file written by hand."
+MCPToolCommitRepository >> dataForPackageNames: packageNames otherFiles: otherFiles kept: keptNames [
+	"What the commit at HEAD holds, as git show lists its files: the registered packages those files belong to, and the files that belong to none, such as .project or a file written by hand. Then what the files keep because the image could not load it."
 
 	^ self dataKeepingNonEmpty: {
 			  (#packages -> packageNames asArray).
-			  (#otherFiles -> otherFiles asArray) }
+			  (#otherFiles -> otherFiles asArray).
+			  (#kept -> keptNames asArray) }
 ]
 
 { #category : 'private - errors' }
@@ -33,7 +34,7 @@ MCPToolCommitRepository >> failureSummaryPrefixFor: request [
 { #category : 'private - results' }
 MCPToolCommitRepository >> keyOrder [
 
-	^ #( packages otherFiles )
+	^ #( packages otherFiles kept )
 ]
 
 { #category : 'private - request' }
@@ -56,7 +57,7 @@ MCPToolCommitRepository >> mutateWith: request [
 		  successResult: [ :warnings |
 				  self
 					  successResultText: (self summaryForCommit: commit of: repository)
-					  data: (self dataForPackageNames: commit packageNames otherFiles: commit otherFiles)
+					  data: (self dataForPackageNames: commit packageNames otherFiles: commit otherFiles kept: commit keptNames)
 					  warnings: warnings , (self warningsForCommit: commit of: repository) ]
 ]
 
@@ -71,14 +72,15 @@ MCPToolCommitRepository >> requestedContextFor: request [
 
 { #category : 'private - results' }
 MCPToolCommitRepository >> summaryForCommit: aCommit of: aRepository [
-	"Name the commit as git log --oneline does, on the branch HEAD is on."
+	"Name the commit as git log --oneline does, on the branch HEAD is on. Its subject may end without a full stop, so what else there is to say follows on a line of its own."
 
 	^ String streamContents: [ :stream |
 			  stream << 'Committed repository ' << aRepository name.
 			  aCommit branchName
 				  ifEmpty: [ stream << ' on detached HEAD: ' ]
 				  ifNotEmpty: [ :branch | stream << ' on branch ' << branch << ': ' ].
-			  stream << (self shortCommitId: aCommit commitId) << ' ' << aCommit subject ]
+			  stream << (self shortCommitId: aCommit commitId) << ' ' << aCommit subject.
+			  aCommit keptText ifNotEmpty: [ :text | stream << String lf << text trimBoth ] ]
 ]
 
 { #category : 'private - specs' }

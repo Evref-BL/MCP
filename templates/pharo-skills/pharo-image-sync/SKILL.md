@@ -55,6 +55,10 @@ commits or exports, so the checkout stays clean while the image holds changes.
    baseline.
 4. Read what it wrote with `git diff`. Export writes what the image holds,
    which includes anything loaded into it that you did not put there.
+   What the image could not load stays in the files, such as a class whose
+   superclass it lacks: the answer names it under `kept`. Load what is
+   missing, then call `repository_reload`. To remove that code, delete it from
+   the files.
 5. Commit with `repository_commit` or with git. After a commit of its export
    made with git, the image continues from that commit by itself. When HEAD
    changed something the image lacks, as after a pull or in an image started
