@@ -27,7 +27,7 @@ MCPYamlWriter >> isScalar: value [
 MCPYamlWriter >> needsQuoting: aString [
 	"Quote whenever a bare scalar could be read as something else: as a number, as a boolean, as the start of a list or comment, or as a key."
 
-	aString isEmpty ifTrue: [ ^ true ].
+	aString ifEmpty: [ ^ true ].
 	(#( 'true' 'false' 'null' 'yes' 'no' 'on' 'off' '~' ) includes: aString asLowercase) ifTrue: [ ^ true ].
 	aString first isLetter ifFalse: [ ^ true ].
 	aString last isSeparator ifTrue: [ ^ true ].

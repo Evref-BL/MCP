@@ -290,7 +290,7 @@ MCPToolRegistry >> queryTermsFrom: queryString [
 
 	| normalized |
 	normalized := queryString ifNil: [ ^ #(  ) ] ifNotNil: [ :value | value asString trimBoth asLowercase ].
-	normalized isEmpty ifTrue: [ ^ #(  ) ].
+	normalized ifEmpty: [ ^ #(  ) ].
 	^ normalized findTokens: ' -_'
 ]
 

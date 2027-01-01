@@ -723,7 +723,7 @@ MCPLocalObservabilityBackend >> writeJSON: aDictionary to: aFileReference [
 	                 / (String streamContents: [ :stream | stream << aFileReference basename << '.' << UUID new asString << '.tmp' ]).
 	[
 		temporaryFile writeStreamDo: [ :stream | stream nextPutAll: (self jsonStringFor: aDictionary) ].
-		aFileReference exists ifTrue: [ aFileReference delete ].
+		aFileReference ifExists: [ aFileReference delete ].
 		temporaryFile renameTo: aFileReference basename.
 		temporaryFile := nil.
 		aFileReference ] ensure: [ temporaryFile ifNotNil: [ temporaryFile exists ifTrue: [ temporaryFile delete ] ] ]

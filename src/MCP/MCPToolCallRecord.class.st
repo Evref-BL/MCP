@@ -128,9 +128,9 @@ MCPToolCallRecord >> displayStartedAt [
 { #category : 'displaying' }
 MCPToolCallRecord >> displaySummary [
 
-	self outputBudgetExplanation isEmpty ifFalse: [ ^ self outputBudgetExplanation ].
-	self outlierExplanation isEmpty ifFalse: [ ^ self outlierExplanation ].
-	self summary isEmpty ifFalse: [ ^ self summary ].
+	self outputBudgetExplanation ifNotEmpty: [ ^ self outputBudgetExplanation ].
+	self outlierExplanation ifNotEmpty: [ ^ self outlierExplanation ].
+	self summary ifNotEmpty: [ ^ self summary ].
 	^ self errorClass
 ]
 

@@ -142,7 +142,7 @@ MCPOpenTelemetryObservabilityBackend class >> ownPackageNames [
 			  OwnPackageNames := self environment
 				                     at: #BaselineOfMCP
 				                     ifPresent: [ :baseline |
-						                     [ (baseline allPackageNames collect: [ :each | each asString ]) asSet ]
+						                     [ baseline allPackageNames collect: [ :each | each asString ] as: Set ]
 							                     on: Error
 							                     do: [ Set new ] ]
 				                     ifAbsent: [ Set new ] ]
