@@ -8,19 +8,19 @@ Class {
 	#package : 'MCP-Tests-Resources'
 }
 
-{ #category : 'testing' }
+{ #category : 'accessing' }
 MCPToolHierarchyTestBase >> baseHierarchySender [
 
 	^ self hierarchyTarget
 ]
 
-{ #category : 'testing' }
+{ #category : 'accessing' }
 MCPToolHierarchyTestBase >> hierarchyProbe [
 
 	^ 'base'
 ]
 
-{ #category : 'testing' }
+{ #category : 'accessing' }
 MCPToolHierarchyTestBase >> hierarchyTarget [
 
 	^ 'base-target'

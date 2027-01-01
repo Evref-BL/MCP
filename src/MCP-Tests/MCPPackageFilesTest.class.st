@@ -8,7 +8,7 @@ Class {
 	#package : 'MCP-Tests'
 }
 
-{ #category : 'tests' }
+{ #category : 'helpers' }
 MCPPackageFilesTest >> resultBefore: filesBefore unchanged: filesUnchanged after: filesAfter [
 	"The files have a string here for their bytes."
 

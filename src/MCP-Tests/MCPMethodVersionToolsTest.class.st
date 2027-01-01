@@ -22,7 +22,7 @@ MCPMethodVersionToolsTest >> compile: aSource [
 	^ (target >> (OCParser parseMethod: aSource) selector) sourceCode
 ]
 
-{ #category : 'private' }
+{ #category : 'private - classes' }
 MCPMethodVersionToolsTest >> fixtureClassNames [
 
 	^ { self targetName }

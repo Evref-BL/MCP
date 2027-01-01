@@ -44,7 +44,7 @@ MCPStructureCompletion >> asJRPCJSON [
 		  (#hasMore -> self hasMore asJRPCJSON) } asDictionary
 ]
 
-{ #category : 'accessing' }
+{ #category : 'testing' }
 MCPStructureCompletion >> hasMore [
 
 	^ hasMore

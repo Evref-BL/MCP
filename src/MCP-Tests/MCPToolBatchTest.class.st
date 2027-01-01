@@ -156,7 +156,7 @@ MCPToolBatchTest >> testWhatATargetDefersRunsOnceEveryTargetHasRun [
 	self assert: events asArray equals: #( 'ran one' 'ran two' 'deferred one' 'deferred two' )
 ]
 
-{ #category : 'accessing' }
+{ #category : 'private - calling' }
 MCPToolBatchTest >> toolName [
 
 	^ 'method_get'

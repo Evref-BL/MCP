@@ -64,7 +64,7 @@ MCPEvaluateTestProbe class >> release [
 	semaphore signal
 ]
 
-{ #category : 'initialization' }
+{ #category : 'class initialization' }
 MCPEvaluateTestProbe class >> reset [
 
 	ensureRan := false.

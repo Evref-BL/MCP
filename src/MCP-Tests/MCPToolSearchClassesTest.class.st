@@ -26,7 +26,7 @@ MCPToolSearchClassesTest >> entryNamed: aClassName in: classEntries [
 	^ classEntries detect: [ :each | (each at: #class) = aClassName ] ifNone: [ self fail: 'Missing class entry ' , aClassName ]
 ]
 
-{ #category : 'private' }
+{ #category : 'private - classes' }
 MCPToolSearchClassesTest >> fixtureClassNames [
 
 	^ {

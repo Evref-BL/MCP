@@ -46,7 +46,7 @@ MCPDebugWatchRecorder >> initialize [
 	hits := OrderedCollection new
 ]
 
-{ #category : 'accessing' }
+{ #category : 'testing' }
 MCPDebugWatchRecorder >> isFull [
 
 	^ hits size >= self limit

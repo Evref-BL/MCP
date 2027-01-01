@@ -48,7 +48,7 @@ MCPCreateClassCommandTest >> errorCreating: aClassName superclass: aSuperclassNa
 	^ self capture: [ command execute ]
 ]
 
-{ #category : 'private' }
+{ #category : 'private - classes' }
 MCPCreateClassCommandTest >> generatedPackageName [
 
 	^ 'MCP-Tests-CreateClassCommand'

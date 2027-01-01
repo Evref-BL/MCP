@@ -44,7 +44,7 @@ MCPToolGetClassTest >> ensureMethodSource: aMethodSource onClassNamed: aClassNam
 	self withoutEpiceaDuring: [ (self classNamed: aClassName) compile: aMethodSource classified: 'testing' ]
 ]
 
-{ #category : 'private' }
+{ #category : 'private - classes' }
 MCPToolGetClassTest >> fixtureClassNames [
 
 	^ {

@@ -17,7 +17,7 @@ Class {
 	#package : 'MCP-Tests-Resources'
 }
 
-{ #category : 'accessing' }
+{ #category : 'private - querying' }
 MCPPackageScopeQueryTestDouble >> projectRegistrations [
 
 	^ projectRegistrations ifNil: [ #(  ) ]

@@ -57,7 +57,7 @@ MCPToolRepositoryOperationTest >> assertLinesOf: aFileReference endWith: aLineEn
 	self assert: contents equals: (contents withLineEndings: aLineEnding)
 ]
 
-{ #category : 'tests' }
+{ #category : 'private - fixtures' }
 MCPToolRepositoryOperationTest >> attachReadmeOnlyCheckoutNamed: aRepositoryName location: aLocation [
 	"A checkout whose one commit holds a README, as a forge makes a repository, attached before anything says where its sources are."
 
@@ -4480,7 +4480,7 @@ MCPToolRepositoryOperationTest >> uncommittedPathsIn: aLocation [
 		  (each allButFirst: 3) copyWithout: $" ]
 ]
 
-{ #category : 'tests' }
+{ #category : 'private - calling' }
 MCPToolRepositoryOperationTest >> updateRepositoryNamed: aRepositoryName subdirectory: aSubdirectory addPackages: packageNames [
 
 	| result |

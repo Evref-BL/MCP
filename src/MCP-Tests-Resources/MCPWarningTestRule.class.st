@@ -10,7 +10,7 @@ Class {
 	#package : 'MCP-Tests-Resources'
 }
 
-{ #category : 'accessing' }
+{ #category : 'testing - interest' }
 MCPWarningTestRule class >> checksMethod [
 
 	^ true
@@ -28,7 +28,7 @@ MCPWarningTestRule class >> ruleName [
 	^ 'Signals a warning while checking its probe method'
 ]
 
-{ #category : 'accessing' }
+{ #category : 'manifest' }
 MCPWarningTestRule class >> uniqueIdentifierName [
 
 	^ 'MCPWarningTestRule'

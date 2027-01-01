@@ -8,7 +8,7 @@ Class {
 	#package : 'MCP-Tests-Resources'
 }
 
-{ #category : 'jrpc' }
+{ #category : 'rpc' }
 MCPSubclassHandlerTestServer >> rpcPing [
 
 	<jrpc: #ping>

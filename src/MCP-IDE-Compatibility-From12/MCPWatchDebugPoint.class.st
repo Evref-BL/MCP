@@ -8,7 +8,7 @@ Class {
 	#package : 'MCP-IDE-Compatibility-From12'
 }
 
-{ #category : 'evaluating' }
+{ #category : 'API' }
 MCPWatchDebugPoint >> hitWithContext: aContext value: aValue [
 	"As a watch debug point, without the announcements, and dropping what fails."
 

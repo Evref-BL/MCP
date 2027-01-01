@@ -43,13 +43,13 @@ MCPEachPlaceRewriter >> canPut: aReplacement for: aNode in: aContext by: aRule [
 	^ false
 ]
 
-{ #category : 'accessing' }
+{ #category : 'testing' }
 MCPEachPlaceRewriter >> hasChanged [
 
 	^ hasChanged
 ]
 
-{ #category : 'accessing' }
+{ #category : 'testing' }
 MCPEachPlaceRewriter >> hasLeftCascade [
 	"Whether a repeating rule matched a message of a cascade that could not hold the replacement."
 

@@ -102,7 +102,7 @@ MCPToolRequest >> clampArgumentNamed: anArgumentName maximum: maximumValue in: n
 	(value isNumber and: [ value > maximumValue ]) ifTrue: [ normalizedArguments at: key put: maximumValue ]
 ]
 
-{ #category : 'accessing' }
+{ #category : 'testing' }
 MCPToolRequest >> hasArgumentNamed: anArgumentName [
 
 	self argumentNamed: anArgumentName ifAbsent: [ ^ false ].

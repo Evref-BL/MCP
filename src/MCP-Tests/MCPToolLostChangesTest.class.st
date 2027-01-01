@@ -440,7 +440,7 @@ MCPToolLostChangesTest >> savedTraitWithSlots: someSlotNames [
 	^ self createTraitNamed: self savedTraitName slots: someSlotNames
 ]
 
-{ #category : 'tests' }
+{ #category : 'private - classes' }
 MCPToolLostChangesTest >> setSuperclassOf: aClassName to: aSuperclassName [
 
 	self callToolNamed: 'class_update' withArguments: {

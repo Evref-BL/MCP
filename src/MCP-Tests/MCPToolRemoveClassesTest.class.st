@@ -74,7 +74,7 @@ MCPToolRemoveClassesTest >> ensureMethodSource: aMethodSource onClassNamed: aCla
 	self withoutEpiceaDuring: [ (self classNamed: aClassName) compile: aMethodSource classified: 'tests' ]
 ]
 
-{ #category : 'private' }
+{ #category : 'private - classes' }
 MCPToolRemoveClassesTest >> fixtureClassNames [
 
 	^ {
@@ -162,7 +162,7 @@ MCPToolRemoveClassesTest >> referencedClassName [
 	^ self fixturePrefix , 'Referenced'
 ]
 
-{ #category : 'private' }
+{ #category : 'private - classes' }
 MCPToolRemoveClassesTest >> removeFixtureClasses [
 
 	super removeFixtureClasses.

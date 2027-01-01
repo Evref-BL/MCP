@@ -8,7 +8,7 @@ Class {
 	#package : 'MCP-Tests-Resources'
 }
 
-{ #category : 'error handling' }
+{ #category : 'reflective operations' }
 MCPNotUnderstoodNotePassingOnTarget >> doesNotUnderstand: aMessage [
 	"Passes the message on, as UndefinedObject>>doesNotUnderstand: does in Pharo 10 and 11 when no undeclared variable is named by it."
 

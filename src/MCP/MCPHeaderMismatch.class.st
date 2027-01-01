@@ -20,14 +20,14 @@ MCPHeaderMismatch class >> errorCode [
 	^ -32020
 ]
 
-{ #category : 'instance creation' }
+{ #category : 'signaling' }
 MCPHeaderMismatch class >> signalMissing: aHeaderName [
 
 	^ self signalWithDetail:
 		  (String streamContents: [ :stream | stream << 'Header mismatch: ' << aHeaderName << ' is required and was not sent.' ])
 ]
 
-{ #category : 'instance creation' }
+{ #category : 'signaling' }
 MCPHeaderMismatch class >> signalName: aHeaderName header: aHeaderValue doesNotMatch: aBodyValue [
 
 	^ self signalWithDetail: (String streamContents: [ :stream |
@@ -35,7 +35,7 @@ MCPHeaderMismatch class >> signalName: aHeaderName header: aHeaderValue doesNotM
 				   << ' does not match body value ' << aBodyValue printString << '.' ])
 ]
 
-{ #category : 'instance creation' }
+{ #category : 'signaling' }
 MCPHeaderMismatch class >> signalWithDetail: aDescription [
 
 	^ self new

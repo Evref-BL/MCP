@@ -114,7 +114,7 @@ MCPToolClassMutationTest >> ensureDestinationPackage [
 			package ensureTag: self destinationTagName ]
 ]
 
-{ #category : 'private' }
+{ #category : 'private - classes' }
 MCPToolClassMutationTest >> generatedPackageName [
 
 	^ 'MCP-Tests-ClassMutation'

@@ -1159,7 +1159,7 @@ MCPToolRewriteMethodsTest >> testUnsettledTraitRewriteLeavesLocalChangesUnapplie
 	self assert: MCPToolMethodSearchTraitUser new mcpTraitFixtureValue equals: 'from the trait'
 ]
 
-{ #category : 'private' }
+{ #category : 'private - calling' }
 MCPToolRewriteMethodsTest >> toolName [
 
 	^ 'method_rewrite'

@@ -24,7 +24,7 @@ MCPInvalidToolInput class >> missingRequiredArgumentViolationNamed: anArgumentNa
 		  actual: nil
 ]
 
-{ #category : 'instance creation' }
+{ #category : 'signaling' }
 MCPInvalidToolInput class >> signalBlankArgumentNamed: anArgumentName forTool: aTool [
 	"An argument sent with nothing in it but blanks. Its schema may accept it, but there is nothing to act on, and the argument is not missing either."
 
@@ -36,7 +36,7 @@ MCPInvalidToolInput class >> signalBlankArgumentNamed: anArgumentName forTool: a
 			   actual: nil) }
 ]
 
-{ #category : 'instance creation' }
+{ #category : 'signaling' }
 MCPInvalidToolInput class >> signalEmptyArgumentNamed: anArgumentName forTool: aTool [
 	"A list of targets that names none once blank values are dropped. The caller may have sent items, so this says nothing about how many."
 
@@ -48,7 +48,7 @@ MCPInvalidToolInput class >> signalEmptyArgumentNamed: anArgumentName forTool: a
 			   actual: nil) }
 ]
 
-{ #category : 'instance creation' }
+{ #category : 'signaling' }
 MCPInvalidToolInput class >> signalForTool: aTool violations: aCollection [
 
 	| error |
@@ -59,7 +59,7 @@ MCPInvalidToolInput class >> signalForTool: aTool violations: aCollection [
 	^ error signal: error describeViolations
 ]
 
-{ #category : 'instance creation' }
+{ #category : 'signaling' }
 MCPInvalidToolInput class >> signalMissingRequiredArgumentNamed: anArgumentName forTool: aTool [
 
 	^ self signalForTool: aTool violations: { (self missingRequiredArgumentViolationNamed: anArgumentName) }

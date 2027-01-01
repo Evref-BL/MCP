@@ -8,7 +8,7 @@ Class {
 	#package : 'MCP-Tests-Resources'
 }
 
-{ #category : 'exceptionDescription' }
+{ #category : 'handling' }
 MCPToolTracedNotification >> defaultAction [
 
 	Transcript

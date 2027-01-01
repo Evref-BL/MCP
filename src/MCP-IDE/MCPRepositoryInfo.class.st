@@ -167,19 +167,19 @@ MCPRepositoryInfo >> initializeStaleRepository: aRepository [
 	upstreamRemoteUrl := ''
 ]
 
-{ #category : 'accessing' }
+{ #category : 'testing' }
 MCPRepositoryInfo >> isDetachedHead [
 
 	^ isDetachedHead ifNil: [ false ]
 ]
 
-{ #category : 'accessing' }
+{ #category : 'testing' }
 MCPRepositoryInfo >> isMissing [
 
 	^ isMissing
 ]
 
-{ #category : 'accessing' }
+{ #category : 'testing' }
 MCPRepositoryInfo >> isModified [
 
 	^ isModified

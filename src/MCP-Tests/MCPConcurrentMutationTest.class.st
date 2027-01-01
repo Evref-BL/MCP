@@ -59,7 +59,7 @@ MCPConcurrentMutationTest >> generatedClassNameFor: anIndex [
 	^ 'MCPConcurrentMutationMade' , anIndex asString
 ]
 
-{ #category : 'private' }
+{ #category : 'private - classes' }
 MCPConcurrentMutationTest >> generatedPackageName [
 
 	^ 'MCPConcurrentMutationGenerated'

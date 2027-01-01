@@ -8,7 +8,7 @@ Class {
 	#package : 'MCP-Tests-Resources'
 }
 
-{ #category : 'testing' }
+{ #category : 'metadata' }
 MCPNotifyingTestTool class >> shouldAutoRegister [
 	"A fixture is not a tool anyone asked for, and an image that loads MCP's tests serves MCP too, so every fixture says so itself rather than relying on the package it sits in."
 

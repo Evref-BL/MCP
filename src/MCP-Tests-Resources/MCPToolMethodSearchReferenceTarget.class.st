@@ -8,7 +8,7 @@ Class {
 	#package : 'MCP-Tests-Resources'
 }
 
-{ #category : 'testing' }
+{ #category : 'accessing' }
 MCPToolMethodSearchReferenceTarget >> extensionTarget [
 
 	^ 'extension-target'

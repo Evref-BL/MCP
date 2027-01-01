@@ -25,7 +25,7 @@ MCPClassInfoTest >> ensureFixtureClasses [
 		classSlots: #( classBeta classAlpha )
 ]
 
-{ #category : 'private' }
+{ #category : 'private - classes' }
 MCPClassInfoTest >> fixtureClassNames [
 
 	^ { self baseClassName }

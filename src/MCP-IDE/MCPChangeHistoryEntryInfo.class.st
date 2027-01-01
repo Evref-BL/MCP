@@ -200,7 +200,7 @@ MCPChangeHistoryEntryInfo >> instanceSideBehaviorName [
 	^ MCPImageLookup baseNameOf: behaviorName
 ]
 
-{ #category : 'accessing' }
+{ #category : 'testing' }
 MCPChangeHistoryEntryInfo >> isCodeChange [
 
 	^ isCodeChange

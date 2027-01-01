@@ -12,7 +12,7 @@ Class {
 	#package : 'MCP-OpenTelemetry-Tests'
 }
 
-{ #category : 'flushing' }
+{ #category : 'processing' }
 MCPOpenTelemetryHangingSpanProcessor >> forceFlush [
 
 	entered := true.

@@ -29,7 +29,7 @@ MCPMethodSearchImageScopeQueryTestDouble >> allMethodsDo: aBlock [
 	self error: 'Image-scope implementor lookup should use behaviors instead of scanning all methods.'
 ]
 
-{ #category : 'accessing' }
+{ #category : 'querying' }
 MCPMethodSearchImageScopeQueryTestDouble >> behaviors [
 
 	^ behaviors ifNil: [ #(  ) ]

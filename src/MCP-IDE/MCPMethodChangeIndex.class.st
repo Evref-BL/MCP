@@ -88,7 +88,7 @@ MCPMethodChangeIndex >> globalName [
 	^ globalName
 ]
 
-{ #category : 'accessing' }
+{ #category : 'testing' }
 MCPMethodChangeIndex >> hasChangeToBehaviorNamed: aBehaviorName selector: aSelector between: firstNumber and: lastNumber [
 	"Whether an entry numbered from firstNumber to lastNumber changed the method."
 

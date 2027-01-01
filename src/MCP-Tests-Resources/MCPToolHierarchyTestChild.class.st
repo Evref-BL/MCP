@@ -14,7 +14,7 @@ MCPToolHierarchyTestChild >> childHierarchySender [
 	^ self hierarchyTarget
 ]
 
-{ #category : 'testing' }
+{ #category : 'accessing' }
 MCPToolHierarchyTestChild >> hierarchyProbe [
 
 	^ 'child'

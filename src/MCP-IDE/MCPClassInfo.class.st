@@ -44,7 +44,7 @@ MCPClassInfo >> classSlotNames [
 	^ describedClass classSide slots collect: [ :each | each name asString ] as: Array
 ]
 
-{ #category : 'accessing' }
+{ #category : 'testing' }
 MCPClassInfo >> hasTag [
 	"Whether the class is filed under a tag of its own, rather than its package's root, whose name tag still answers so that a filter on it matches as it always has."
 
