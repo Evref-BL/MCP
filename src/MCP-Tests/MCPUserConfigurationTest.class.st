@@ -7,8 +7,9 @@ Class {
 	#instVars : [
 		'directory'
 	],
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Server',
+	#package : 'MCP-Tests',
+	#tag : 'Server'
 }
 
 { #category : 'private' }

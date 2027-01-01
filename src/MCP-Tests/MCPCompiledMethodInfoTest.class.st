@@ -4,8 +4,9 @@ Tests compiled-method metadata extraction.
 Class {
 	#name : 'MCPCompiledMethodInfoTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-DTOs',
+	#package : 'MCP-Tests',
+	#tag : 'DTOs'
 }
 
 { #category : 'private' }

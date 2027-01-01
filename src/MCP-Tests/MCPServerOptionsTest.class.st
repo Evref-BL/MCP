@@ -10,8 +10,9 @@ Class {
 		'server',
 		'optionsClass'
 	],
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Transport',
+	#package : 'MCP-Tests',
+	#tag : 'Transport'
 }
 
 { #category : 'private' }

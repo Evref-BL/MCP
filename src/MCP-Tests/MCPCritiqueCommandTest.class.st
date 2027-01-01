@@ -4,8 +4,9 @@ Tests how the calls of critique_run share the image: one runs its rules at a tim
 Class {
 	#name : 'MCPCritiqueCommandTest',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Commands',
+	#package : 'MCP-Tests',
+	#tag : 'Commands'
 }
 
 { #category : 'private' }

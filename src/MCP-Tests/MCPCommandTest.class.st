@@ -4,8 +4,9 @@ Tests what every command does with the caller's code it runs: where it runs it, 
 Class {
 	#name : 'MCPCommandTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Commands',
+	#package : 'MCP-Tests',
+	#tag : 'Commands'
 }
 
 { #category : 'private' }

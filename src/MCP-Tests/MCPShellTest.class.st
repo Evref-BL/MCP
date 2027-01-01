@@ -4,8 +4,9 @@ Tests the quoting of MCPShell and MCPWindowsShell, which any system can check, a
 Class {
 	#name : 'MCPShellTest',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Commands',
+	#package : 'MCP-Tests',
+	#tag : 'Commands'
 }
 
 { #category : 'tests' }

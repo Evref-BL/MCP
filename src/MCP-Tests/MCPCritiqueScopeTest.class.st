@@ -4,8 +4,9 @@ Tests that a critique run gathers what it goes over once, however many rules it 
 Class {
 	#name : 'MCPCritiqueScopeTest',
 	#superclass : 'MCPToolAPITestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Critiques',
+	#package : 'MCP-Tests',
+	#tag : 'Critiques'
 }
 
 { #category : 'tests' }

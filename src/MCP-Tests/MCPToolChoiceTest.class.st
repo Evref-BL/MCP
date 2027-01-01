@@ -4,8 +4,9 @@ A user's choice of tools, given to a tool registry: the tools it removes from wh
 Class {
 	#name : 'MCPToolChoiceTest',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Registries',
+	#package : 'MCP-Tests',
+	#tag : 'Registries'
 }
 
 { #category : 'tests' }

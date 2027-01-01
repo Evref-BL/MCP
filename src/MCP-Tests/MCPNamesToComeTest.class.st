@@ -4,8 +4,9 @@ Tests for the names an evaluation may read although nothing has them when it is 
 Class {
 	#name : 'MCPNamesToComeTest',
 	#superclass : 'MCPToolAPITestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Commands',
+	#package : 'MCP-Tests',
+	#tag : 'Commands'
 }
 
 { #category : 'private' }

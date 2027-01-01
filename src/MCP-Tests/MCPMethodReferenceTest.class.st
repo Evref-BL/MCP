@@ -4,8 +4,9 @@ Tests how permissively a method reference is read.
 Class {
 	#name : 'MCPMethodReferenceTest',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Utilities',
+	#package : 'MCP-Tests',
+	#tag : 'Utilities'
 }
 
 { #category : 'tests' }

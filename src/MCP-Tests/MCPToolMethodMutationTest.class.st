@@ -4,8 +4,9 @@ Tests the method_compile and method_update tools.
 Class {
 	#name : 'MCPToolMethodMutationTest',
 	#superclass : 'MCPToolAPITestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'private' }

@@ -4,8 +4,9 @@ Common base class for MCP SUnit tests.
 Class {
 	#name : 'MCPTestCase',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Support',
+	#package : 'MCP-Tests',
+	#tag : 'Support'
 }
 
 { #category : 'testing' }

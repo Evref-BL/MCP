@@ -6,8 +6,9 @@ The server gives every connection its own process, so two method_compile calls r
 Class {
 	#name : 'MCPConcurrentMutationTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'private' }

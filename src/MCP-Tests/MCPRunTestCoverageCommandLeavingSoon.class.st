@@ -7,8 +7,9 @@ Class {
 	#instVars : [
 		'ended'
 	],
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Support',
+	#package : 'MCP-Tests',
+	#tag : 'Support'
 }
 
 { #category : 'initialization' }

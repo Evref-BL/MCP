@@ -4,8 +4,9 @@ Tests MCPFailureText: what it keeps of a long text, and that a short one stays a
 Class {
 	#name : 'MCPFailureTextTest',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'tests' }

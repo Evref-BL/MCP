@@ -4,8 +4,9 @@ Tests for the in-memory MCP observability state and its integration at the MCP t
 Class {
 	#name : 'MCPLocalObservabilityBackendTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Observability',
+	#package : 'MCP-Tests',
+	#tag : 'Observability'
 }
 
 { #category : 'private' }

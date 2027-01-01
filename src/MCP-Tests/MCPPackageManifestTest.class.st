@@ -4,8 +4,9 @@ Holds what every MCP package's manifest promises: that code written into the pac
 Class {
 	#name : 'MCPPackageManifestTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Project',
+	#package : 'MCP-Tests',
+	#tag : 'Project'
 }
 
 { #category : 'tests' }

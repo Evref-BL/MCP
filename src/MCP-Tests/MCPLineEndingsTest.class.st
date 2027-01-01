@@ -4,8 +4,9 @@ Tests that text crosses the protocol boundary with the line endings each side ex
 Class {
 	#name : 'MCPLineEndingsTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Transport',
+	#package : 'MCP-Tests',
+	#tag : 'Transport'
 }
 
 { #category : 'private' }

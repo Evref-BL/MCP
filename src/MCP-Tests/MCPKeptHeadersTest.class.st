@@ -8,8 +8,9 @@ For example, `testACallThatRebuildsTheClassOfTheFieldsIsAnswered` posts a `class
 Class {
 	#name : 'MCPKeptHeadersTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Transport',
+	#package : 'MCP-Tests',
+	#tag : 'Transport'
 }
 
 { #category : 'private' }

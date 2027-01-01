@@ -4,8 +4,9 @@ Tests that a critique run that stops and goes on finds what one that never stops
 Class {
 	#name : 'MCPCritiqueRunTest',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Critiques',
+	#package : 'MCP-Tests',
+	#tag : 'Critiques'
 }
 
 { #category : 'private' }

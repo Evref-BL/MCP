@@ -4,8 +4,9 @@ Tests for what MCPTestCase gives every test it runs.
 Class {
 	#name : 'MCPTestCaseTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Support',
+	#package : 'MCP-Tests',
+	#tag : 'Support'
 }
 
 { #category : 'tests' }

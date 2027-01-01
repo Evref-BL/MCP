@@ -4,8 +4,9 @@ Holds that MCP's examples, in its comments and tests, name no fixture of the tas
 Class {
 	#name : 'MCPExampleNamesTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Project',
+	#package : 'MCP-Tests',
+	#tag : 'Project'
 }
 
 { #category : 'tests' }

@@ -4,8 +4,9 @@ Tests completion/complete: the two reference types, the hundred-value cap, and t
 Class {
 	#name : 'MCPCompletionTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Server',
+	#package : 'MCP-Tests',
+	#tag : 'Server'
 }
 
 { #category : 'private' }

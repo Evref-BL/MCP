@@ -6,8 +6,9 @@ Every wait here is bounded, so a stream that never delivers fails the test inste
 Class {
 	#name : 'MCPEventStreamTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Transport',
+	#package : 'MCP-Tests',
+	#tag : 'Transport'
 }
 
 { #category : 'tests' }

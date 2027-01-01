@@ -4,8 +4,9 @@ Coverage through the public tool, on every supported runtime, with cleanup and t
 Class {
 	#name : 'MCPToolRunTestCoverageTest',
 	#superclass : 'MCPToolAPITestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'private' }

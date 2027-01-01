@@ -4,8 +4,9 @@ Tests how a method written as a Tonel file writes it is read back as a source me
 Class {
 	#name : 'MCPTonelMethodSourceTest',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Utilities',
+	#package : 'MCP-Tests',
+	#tag : 'Utilities'
 }
 
 { #category : 'tests' }

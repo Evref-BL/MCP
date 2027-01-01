@@ -4,8 +4,9 @@ Tests how MCPImageLookup reads a class name, the side it may name, and what it s
 Class {
 	#name : 'MCPImageLookupTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Utilities',
+	#package : 'MCP-Tests',
+	#tag : 'Utilities'
 }
 
 { #category : 'tests' }

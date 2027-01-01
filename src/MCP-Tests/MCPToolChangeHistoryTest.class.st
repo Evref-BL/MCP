@@ -4,8 +4,9 @@ Tests the history_entry_* tools and history_file_list on a change history each t
 Class {
 	#name : 'MCPToolChangeHistoryTest',
 	#superclass : 'MCPChangeHistoryTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'private' }

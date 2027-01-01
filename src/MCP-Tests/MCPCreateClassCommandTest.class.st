@@ -4,8 +4,9 @@ Tests command-level class creation behavior.
 Class {
 	#name : 'MCPCreateClassCommandTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Commands',
+	#package : 'MCP-Tests',
+	#tag : 'Commands'
 }
 
 { #category : 'private' }

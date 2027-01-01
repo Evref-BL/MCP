@@ -9,8 +9,9 @@ Class {
 		'compiled',
 		'directory'
 	],
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Queries',
+	#package : 'MCP-Tests',
+	#tag : 'Queries'
 }
 
 { #category : 'private' }

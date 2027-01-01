@@ -4,8 +4,9 @@ What a call does when it loads another version of the code it runs: it ends in t
 Class {
 	#name : 'MCPRunningCodeTest',
 	#superclass : 'MCPRepositoryHeadTest',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Server',
+	#package : 'MCP-Tests',
+	#tag : 'Server'
 }
 
 { #category : 'tests' }

@@ -6,8 +6,9 @@ The fixtures it runs are named by string, so that these tests add no reference t
 Class {
 	#name : 'MCPToolRunTestsTest',
 	#superclass : 'MCPToolAPITestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'private - assertions' }

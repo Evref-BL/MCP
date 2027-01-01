@@ -4,8 +4,9 @@ Tests that a tool naming several targets in one call runs every one of them.
 Class {
 	#name : 'MCPToolBatchTest',
 	#superclass : 'MCPToolTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'tests' }

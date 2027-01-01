@@ -4,8 +4,9 @@ Holds that loading MCP leaves every package owning the methods it had: a package
 Class {
 	#name : 'MCPPackageOwnershipTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Project',
+	#package : 'MCP-Tests',
+	#tag : 'Project'
 }
 
 { #category : 'tests' }

@@ -4,8 +4,9 @@ Tests what holds across the tools rather than for one of them: their names, icon
 Class {
 	#name : 'MCPToolContractsTest',
 	#superclass : 'MCPToolAPITestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'private' }

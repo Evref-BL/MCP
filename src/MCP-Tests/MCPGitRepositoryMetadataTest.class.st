@@ -4,8 +4,9 @@ Tests safe file-backed Git repository metadata used by MCP repository DTOs.
 Class {
 	#name : 'MCPGitRepositoryMetadataTest',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Utilities',
+	#package : 'MCP-Tests',
+	#tag : 'Utilities'
 }
 
 { #category : 'tests' }
