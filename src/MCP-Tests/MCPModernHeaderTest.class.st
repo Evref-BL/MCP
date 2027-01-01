@@ -6,8 +6,9 @@ The 2026-07-28 revision mirrors the method, version and named thing into headers
 Class {
 	#name : 'MCPModernHeaderTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Transport',
+	#package : 'MCP-Tests',
+	#tag : 'Transport'
 }
 
 { #category : 'private' }

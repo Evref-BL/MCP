@@ -4,8 +4,9 @@ Tests the prompt half of the protocol: listing, getting, argument validation, an
 Class {
 	#name : 'MCPPromptTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Prompts',
+	#package : 'MCP-Tests',
+	#tag : 'Prompts'
 }
 
 { #category : 'private' }

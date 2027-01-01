@@ -4,8 +4,9 @@ Fixture test case used by test_run tests: it runs where Pharo's own runners run 
 Class {
 	#name : 'MCPToolRunTestsPriorityTarget',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-RunTests',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'RunTests'
 }
 
 { #category : 'tests' }

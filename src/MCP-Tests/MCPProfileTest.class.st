@@ -4,8 +4,9 @@ Tests MCPProfile: how it reads a sampling tree, on trees built by hand, and that
 Class {
 	#name : 'MCPProfileTest',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Commands',
+	#package : 'MCP-Tests',
+	#tag : 'Commands'
 }
 
 { #category : 'private' }

@@ -244,6 +244,7 @@ MCPExportSinceBaseCommand >> mergeOf: anIcePackage holding: imageDefinitions wit
 MCPExportSinceBaseCommand >> mergeOf: anIcePackage with: aSnapshot [
 	"The snapshot is what the files hold. What the image could not load would count as removed since the base, so the image takes it from the files."
 
+	<ignoreChanelCleaners: #( ChanelEmptyConditionalSimplifierCleaner )>
 	| imageDefinitions kept merge |
 	imageDefinitions := head definitionsOf: (self snapshotOf: anIcePackage namedAs: aSnapshot).
 	merge := self mergeOf: anIcePackage holding: imageDefinitions with: aSnapshot.

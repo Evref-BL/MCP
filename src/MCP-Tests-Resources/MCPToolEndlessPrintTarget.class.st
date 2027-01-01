@@ -4,8 +4,9 @@ A value whose printing never ends, as a cyclic structure's or a stream's can, un
 Class {
 	#name : 'MCPToolEndlessPrintTarget',
 	#superclass : 'Object',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Evaluate',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Evaluate'
 }
 
 { #category : 'printing' }

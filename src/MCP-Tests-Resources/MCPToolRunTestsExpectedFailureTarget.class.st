@@ -4,8 +4,9 @@ Fixture test case used by test_run tests.
 Class {
 	#name : 'MCPToolRunTestsExpectedFailureTarget',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-RunTests',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'RunTests'
 }
 
 { #category : 'tests' }

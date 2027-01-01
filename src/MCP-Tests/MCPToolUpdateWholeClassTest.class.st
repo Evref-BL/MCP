@@ -6,8 +6,9 @@ Each test reads the class with plain Pharo code before and after the call: its d
 Class {
 	#name : 'MCPToolUpdateWholeClassTest',
 	#superclass : 'MCPToolAPITestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'private - asserting' }

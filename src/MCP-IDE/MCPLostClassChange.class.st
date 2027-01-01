@@ -368,6 +368,7 @@ MCPLostClassChange >> restoreIfImpossible: aBlock [
 MCPLostClassChange >> restoreNames [
 	"The class's own name and those its definition holds mean the classes the lost sessions left with them, so those classes have them first."
 
+	<ignoreChanelCleaners: #( ChanelEmptyConditionalSimplifierCleaner )>
 	renamedClasses isEmpty ifTrue: [ ^ self ].
 	(self class classNamesIn: targetState) , { affectedClassName } do: [ :each | renamedClasses restoreName: each ]
 ]

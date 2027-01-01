@@ -4,8 +4,9 @@ Tests what holds across the tools rather than for one of them: their names, icon
 Class {
 	#name : 'MCPToolContractsTest',
 	#superclass : 'MCPToolAPITestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'private' }
@@ -724,7 +725,7 @@ MCPToolContractsTest >> testEveryPagingToolSaysHowBigAPageIs [
 					self assert: ((registry contractForTool: tool) at: #pageSize) equals: pageSize ] ]
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'tests' }
 MCPToolContractsTest >> testEveryTimeoutSecondsDeclaresItsDefault [
 	"A caller waits for a call as long as the call may run: a tool that takes timeoutSeconds declares, as integers, how long it runs when not told and, when it stops working past a bound, that bound."
 

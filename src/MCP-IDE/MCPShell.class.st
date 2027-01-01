@@ -116,6 +116,6 @@ MCPShell >> textFrom: bytes [
 MCPShell >> textOf: aFileReference [
 	"Nothing when the command did not get as far as making the file."
 
-	aFileReference exists ifFalse: [ ^ '' ].
+	aFileReference ifAbsent: [ ^ '' ].
 	^ self textFrom: (aFileReference binaryReadStreamDo: [ :stream | stream upToEnd ])
 ]

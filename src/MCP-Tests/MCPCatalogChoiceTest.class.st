@@ -4,8 +4,9 @@ A user's choice of prompts and resources, given to a registry: the entries it re
 Class {
 	#name : 'MCPCatalogChoiceTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Registries',
+	#package : 'MCP-Tests',
+	#tag : 'Registries'
 }
 
 { #category : 'private' }

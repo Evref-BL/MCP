@@ -4,8 +4,9 @@ Tests MCPRewrittenSenders: which methods it takes for ones Pharo rewrote by itse
 Class {
 	#name : 'MCPRewrittenSendersTest',
 	#superclass : 'MCPToolAPITestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Utilities',
+	#package : 'MCP-Tests',
+	#tag : 'Utilities'
 }
 
 { #category : 'tests' }

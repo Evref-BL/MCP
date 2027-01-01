@@ -33,7 +33,7 @@ MCPToolSave >> buildInputSchema [
 	^ MCPStructureInputSchema properties: #(  ) required: #(  )
 ]
 
-{ #category : 'metadata' }
+{ #category : 'testing' }
 MCPToolSave >> changesCode [
 	"A save waits for a code change in progress, as code changes wait for each other: the file would otherwise hold one half made, which an image started from it would finish with nobody to answer."
 
@@ -57,7 +57,7 @@ MCPToolSave >> executeWithRequest: request [
 				  data: { (#milliseconds -> milliseconds) } asDictionary ]
 ]
 
-{ #category : 'metadata' }
+{ #category : 'private - results' }
 MCPToolSave >> keysStatedInSummary [
 
 	^ #( #milliseconds )

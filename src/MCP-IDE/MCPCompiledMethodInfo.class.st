@@ -59,7 +59,7 @@ MCPCompiledMethodInfo >> initializeFromMethod: aCompiledMethod [
 	method := aCompiledMethod
 ]
 
-{ #category : 'accessing' }
+{ #category : 'testing' }
 MCPCompiledMethodInfo >> isExtension [
 
 	^ self packageName ~= self classPackageName

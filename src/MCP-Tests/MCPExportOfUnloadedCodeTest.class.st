@@ -6,8 +6,9 @@ What an export, a commit and a change list say and do of code that the files hol
 Class {
 	#name : 'MCPExportOfUnloadedCodeTest',
 	#superclass : 'MCPExportSinceBaseTest',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'asserting' }

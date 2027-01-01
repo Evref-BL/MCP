@@ -4,8 +4,9 @@ What repository_reload does in a sparse checkout, and what an export writes afte
 Class {
 	#name : 'MCPSparseReloadTest',
 	#superclass : 'MCPExportSinceBaseTest',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'helpers' }

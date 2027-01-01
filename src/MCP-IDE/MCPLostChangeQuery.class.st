@@ -459,7 +459,7 @@ MCPLostChangeQuery >> sessionNames [
 MCPLostChangeQuery >> sessionsSinceSave [
 	"The other sessions started from the same save, each in a file of its own whose first entry follows the save point, in the order they were written."
 
-	self directory exists ifFalse: [ ^ #(  ) ].
+	self directory ifAbsent: [ ^ #(  ) ].
 	^ (self directory files select: [ :each |
 		   each extension = 'ombu' and: [ each ~= currentFile and: [ self startsAtSavePoint: each ] ] ]) sort: [ :first :second |
 		  self wasWritten: first before: second ]

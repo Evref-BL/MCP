@@ -7,8 +7,9 @@ Class {
 	#instVars : [
 		'keptSenders'
 	],
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Images',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Images'
 }
 
 { #category : 'accessing' }

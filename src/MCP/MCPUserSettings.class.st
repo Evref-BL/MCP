@@ -93,7 +93,7 @@ MCPUserSettings >> home: aFileReference [
 MCPUserSettings >> isAbsolutePath: aString [
 	"Whether Node, which writes these files for the tools that do, reads aString as an absolute path on this system: one that starts at the root, and on Windows also one that starts with a separator or a drive letter, a colon and a separator, either way round (C:\ or C:/)."
 
-	aString isEmpty ifTrue: [ ^ false ].
+	aString ifEmpty: [ ^ false ].
 	windows ifFalse: [ ^ aString first = $/ ].
 	('/\' includes: aString first) ifTrue: [ ^ true ].
 	^ aString size >= 3 and: [

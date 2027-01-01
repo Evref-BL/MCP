@@ -4,8 +4,9 @@ What a merge writes and refuses, for each way in which the image, the base and t
 Class {
 	#name : 'MCPPackageMergeTest',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Utilities',
+	#package : 'MCP-Tests',
+	#tag : 'Utilities'
 }
 
 { #category : 'helpers' }
@@ -190,6 +191,7 @@ MCPPackageMergeTest >> testFilesAloneChangedStay [
 MCPPackageMergeTest >> testImageAloneChangedIsWritten [
 	"Added, changed or removed in the image only."
 
+	<ignoreChanelCleaners: #( ChanelTestEmptyAssertionsCleaner )>
 	{
 		{ #image. nil }.
 		{ #image. #base }.

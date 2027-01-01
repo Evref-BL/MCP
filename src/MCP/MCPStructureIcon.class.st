@@ -29,7 +29,7 @@ MCPStructureIcon class >> cacheMutex [
 	^ cacheMutex ifNil: [ cacheMutex := Mutex new ]
 ]
 
-{ #category : 'instance creation' }
+{ #category : 'accessing' }
 MCPStructureIcon class >> compositeFormBaseIconNamed: aBaseIconSymbol leftBadgeIconNamed: aLeftBadgeIconSymbol rightBadgeIconNamed: aRightBadgeIconSymbol [
 	"The left badge, which may be nil, sits at the bottom left and the right one at the bottom right."
 
@@ -48,7 +48,7 @@ MCPStructureIcon class >> compositeFormBaseIconNamed: aBaseIconSymbol leftBadgeI
 	^ composite
 ]
 
-{ #category : 'instance creation' }
+{ #category : 'accessing' }
 MCPStructureIcon class >> highScaleFormNamed: anIconSymbol [
 
 	anIconSymbol = #pharoHalfScale ifTrue: [
@@ -111,7 +111,7 @@ MCPStructureIcon class >> initialize [
 	cacheMutex := Mutex new
 ]
 
-{ #category : 'instance creation' }
+{ #category : 'converting' }
 MCPStructureIcon class >> pngDataUriForForm: aForm [
 
 	^ 'data:image/png;base64,' , (MCPStructureImageContent pngFromForm: aForm) data
@@ -123,7 +123,7 @@ MCPStructureIcon class >> pngIconNamed: anIconSymbol [
 	^ self iconForSpec: (MCPToolIconSpec named: anIconSymbol)
 ]
 
-{ #category : 'instance creation' }
+{ #category : 'converting' }
 MCPStructureIcon class >> pngSizeStringForForm: aForm [
 
 	^ String streamContents: [ :stream | stream << aForm width asString << 'x' << aForm height asString ]

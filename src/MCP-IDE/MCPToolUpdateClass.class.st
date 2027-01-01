@@ -674,6 +674,7 @@ MCPToolUpdateClass >> slotDescriptionForClassSide: aBoolean [
 MCPToolUpdateClass >> slotPlansIn: request side: classSide [
 	"One plan per slot named in the patch, so each failure names the slot it was about."
 
+	<ignoreChanelCleaners: #( ChanelEmptyConditionalSimplifierCleaner )>
 	| delta planFor plans |
 	delta := self slotDeltaIn: request side: classSide.
 	delta ifNil: [ ^ #(  ) ].

@@ -4,8 +4,9 @@ A plain class for test selection and scoped coverage fixtures.
 Class {
 	#name : 'MCPToolCoverageTarget',
 	#superclass : 'Object',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Coverage',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Coverage'
 }
 
 { #category : 'examples' }
@@ -36,9 +37,9 @@ MCPToolCoverageTarget >> ignoredMethod [
 { #category : 'examples' }
 MCPToolCoverageTarget >> partiallyCoveredMethod: anInteger [
 
-	anInteger > 0
-		ifTrue: [ ^ 1 ]
-		ifFalse: [ ^ 0 ]
+	^ anInteger > 0
+		  ifTrue: [ 1 ]
+		  ifFalse: [ 0 ]
 ]
 
 { #category : 'examples' }

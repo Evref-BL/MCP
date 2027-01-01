@@ -4,8 +4,9 @@ Tests that a lookup finding no method says so when the change history shows it r
 Class {
 	#name : 'MCPRemovedMethodHintTest',
 	#superclass : 'MCPChangeHistoryTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'private' }

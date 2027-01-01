@@ -4,8 +4,9 @@ Fixture test case used by test_run tests: each test sends a message its receiver
 Class {
 	#name : 'MCPToolRunTestsNotUnderstoodTarget',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-RunTests',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'RunTests'
 }
 
 { #category : 'tests' }

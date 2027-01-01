@@ -11,7 +11,7 @@ Class {
 	#tag : 'Structure'
 }
 
-{ #category : 'accessing' }
+{ #category : 'testing' }
 MCPStructureErrorToolResult >> isError [
 
 	^ true

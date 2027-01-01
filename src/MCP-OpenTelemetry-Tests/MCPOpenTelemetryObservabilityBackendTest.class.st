@@ -25,14 +25,16 @@ Class {
 		'previousProviderState',
 		'previousEnvironment'
 	],
-	#category : 'MCP-OpenTelemetry-Tests',
-	#package : 'MCP-OpenTelemetry-Tests'
+	#category : 'MCP-OpenTelemetry-Tests-Observability',
+	#package : 'MCP-OpenTelemetry-Tests',
+	#tag : 'Observability'
 }
 
 { #category : 'private' }
 MCPOpenTelemetryObservabilityBackendTest >> aProviderFromTheEnvironmentReaches: requests [
 	"Whether a tracer provider the SDK makes from the environment as it is now exports to the receiver collecting requests. The span processor and exporter the SDK keeps for the next provider are dropped before and after, so that it makes its own from the environment and leaves none behind."
 
+	<ignoreChanelCleaners: #( ChanelRemoveUnecesaryNotCleaner )>
 	| provider |
 	(OTSpanProcessor classVariableNamed: #Current) value: nil.
 	(OTSpanExporter classVariableNamed: #Current) value: nil.

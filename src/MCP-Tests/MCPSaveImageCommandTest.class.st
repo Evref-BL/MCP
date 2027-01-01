@@ -7,8 +7,9 @@ Class {
 	#instVars : [
 		'command'
 	],
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Commands',
+	#package : 'MCP-Tests',
+	#tag : 'Commands'
 }
 
 { #category : 'running' }

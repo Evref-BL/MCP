@@ -4,8 +4,9 @@ Tests what the menubar says of the MCP servers an image runs, and that it is tol
 Class {
 	#name : 'MCPMenubarStatusTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-UI-Tests',
-	#package : 'MCP-UI-Tests'
+	#category : 'MCP-UI-Tests-Menubar',
+	#package : 'MCP-UI-Tests',
+	#tag : 'Menubar'
 }
 
 { #category : 'private' }

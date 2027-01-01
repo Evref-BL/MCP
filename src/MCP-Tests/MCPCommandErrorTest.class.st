@@ -4,8 +4,9 @@ Tests structured command error payloads and JSON-RPC conversion.
 Class {
 	#name : 'MCPCommandErrorTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Errors',
+	#package : 'MCP-Tests',
+	#tag : 'Errors'
 }
 
 { #category : 'tests' }

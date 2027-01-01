@@ -9,8 +9,9 @@ Class {
 	#instVars : [
 		'block'
 	],
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Notifications',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Notifications'
 }
 
 { #category : 'signalling' }

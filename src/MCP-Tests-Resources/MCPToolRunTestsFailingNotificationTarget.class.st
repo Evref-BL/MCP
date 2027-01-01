@@ -4,8 +4,9 @@ SUnit fixture for a notification whose default action signals an error: one test
 Class {
 	#name : 'MCPToolRunTestsFailingNotificationTarget',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-RunTests',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'RunTests'
 }
 
 { #category : 'tests' }

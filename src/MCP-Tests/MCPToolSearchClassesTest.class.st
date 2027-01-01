@@ -4,8 +4,9 @@ Tests the class_search tool.
 Class {
 	#name : 'MCPToolSearchClassesTest',
 	#superclass : 'MCPToolTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'private' }
@@ -26,7 +27,7 @@ MCPToolSearchClassesTest >> entryNamed: aClassName in: classEntries [
 	^ classEntries detect: [ :each | (each at: #class) = aClassName ] ifNone: [ self fail: 'Missing class entry ' , aClassName ]
 ]
 
-{ #category : 'private' }
+{ #category : 'private - classes' }
 MCPToolSearchClassesTest >> fixtureClassNames [
 
 	^ {

@@ -4,8 +4,9 @@ Tests the method_reference_search and method_source_search tools.
 Class {
 	#name : 'MCPToolMethodLookupTest',
 	#superclass : 'MCPToolAPITestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'private' }

@@ -4,8 +4,9 @@ Tests profile_run: that it answers where the code's time goes, and answers as ev
 Class {
 	#name : 'MCPToolRunProfileTest',
 	#superclass : 'MCPToolAPITestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'private' }

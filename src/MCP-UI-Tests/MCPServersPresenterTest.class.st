@@ -4,8 +4,9 @@ Tests the presenter that lists the MCP servers an image holds.
 Class {
 	#name : 'MCPServersPresenterTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-UI-Tests',
-	#package : 'MCP-UI-Tests'
+	#category : 'MCP-UI-Tests-Presenters',
+	#package : 'MCP-UI-Tests',
+	#tag : 'Presenters'
 }
 
 { #category : 'private' }

@@ -7,8 +7,9 @@ Class {
 	#instVars : [
 		'repository'
 	],
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Repositories',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Repositories'
 }
 
 { #category : 'instance creation' }

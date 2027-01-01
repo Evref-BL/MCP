@@ -1051,7 +1051,7 @@ MCPTool >> shouldAdvertiseItemDescription: anItemDescription [
 
 	| itemDescriptionString |
 	itemDescriptionString := anItemDescription ifNil: [ ^ false ] ifNotNil: [ :value | value asString trimBoth ].
-	itemDescriptionString isEmpty ifTrue: [ ^ false ].
+	itemDescriptionString ifEmpty: [ ^ false ].
 	(itemDescriptionString endsWith: ' name.') ifTrue: [ ^ false ].
 	(#( 'Hierarchy root class.' ) includes: itemDescriptionString) ifTrue: [ ^ false ].
 	^ true

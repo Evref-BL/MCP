@@ -87,9 +87,7 @@ MCPToolListChangeHistoryFiles >> historyFilesIn: aDirectory current: currentFile
 	"The .ombu files of aDirectory, the most recently modified first, with the session in progress among them when aDirectory holds it."
 
 	| files |
-	files := aDirectory exists
-		         ifTrue: [ aDirectory files select: [ :each | each extension = 'ombu' ] ]
-		         ifFalse: [ #(  ) ].
+	files := aDirectory ifExists: [ aDirectory files select: [ :each | each extension = 'ombu' ] ] ifAbsent: [ #(  ) ].
 	(currentFile isNotNil and: [
 			 (self sameFileReference: aDirectory as: currentFile parent) and: [
 				 (files anySatisfy: [ :each | self sameFileReference: each as: currentFile ]) not ] ]) ifTrue: [

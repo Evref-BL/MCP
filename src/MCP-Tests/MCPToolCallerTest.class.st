@@ -4,8 +4,9 @@ Tests calling a server's tools from code, as evaluate's code calls them through 
 Class {
 	#name : 'MCPToolCallerTest',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Server',
+	#package : 'MCP-Tests',
+	#tag : 'Server'
 }
 
 { #category : 'private' }

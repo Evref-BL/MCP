@@ -4,8 +4,9 @@ Tests MCP HTTP response behavior, transport validation, and concurrent request h
 Class {
 	#name : 'MCPHTTPServerTest',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Transport',
+	#package : 'MCP-Tests',
+	#tag : 'Transport'
 }
 
 { #category : 'private' }

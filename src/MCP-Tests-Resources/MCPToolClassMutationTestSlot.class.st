@@ -7,8 +7,9 @@ Class {
 	#instVars : [
 		'default'
 	],
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Mutations',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Mutations'
 }
 
 { #category : 'comparing' }

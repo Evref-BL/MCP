@@ -4,8 +4,9 @@ Where each method of a Tonel file ends up when the file takes the order of anoth
 Class {
 	#name : 'MCPTonelFileTest',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Utilities',
+	#package : 'MCP-Tests',
+	#tag : 'Utilities'
 }
 
 { #category : 'helpers' }

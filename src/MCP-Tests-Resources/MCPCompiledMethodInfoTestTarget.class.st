@@ -4,8 +4,9 @@ Fixture class that defines methods used by compiled-method metadata tests.
 Class {
 	#name : 'MCPCompiledMethodInfoTestTarget',
 	#superclass : 'Object',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-MethodSearch',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'MethodSearch'
 }
 
 { #category : 'tests' }

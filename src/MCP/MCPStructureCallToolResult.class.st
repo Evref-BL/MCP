@@ -15,7 +15,7 @@ Class {
 	#tag : 'Structure'
 }
 
-{ #category : 'accessing' }
+{ #category : 'instance creation' }
 MCPStructureCallToolResult class >> content: aContent [
 
 	^ self new
@@ -23,7 +23,7 @@ MCPStructureCallToolResult class >> content: aContent [
 		  yourself
 ]
 
-{ #category : 'accessing' }
+{ #category : 'instance creation' }
 MCPStructureCallToolResult class >> content: aContent structuredContent: aStructuredContent [
 
 	^ self new
@@ -81,7 +81,7 @@ MCPStructureCallToolResult >> includesStructuredContentForResponseFields: respon
 	^ responseFields = #structuredContent or: [ responseFields = #both ]
 ]
 
-{ #category : 'accessing' }
+{ #category : 'testing' }
 MCPStructureCallToolResult >> isError [
 
 	^ false

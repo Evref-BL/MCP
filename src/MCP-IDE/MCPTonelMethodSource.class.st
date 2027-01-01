@@ -73,7 +73,7 @@ MCPTonelMethodSource class >> headerLineAt: aStream [
 	^ (line copyUpTo: $[) trimBoth
 ]
 
-{ #category : 'instance creation' }
+{ #category : 'parsing' }
 MCPTonelMethodSource class >> methodTextsIn: aString [
 	"The text of each method aString writes as a Tonel file does, its category line included, when it writes more than one, as a page class_get answers does; empty when it writes one or none, or anything else."
 
@@ -123,7 +123,7 @@ MCPTonelMethodSource >> classSide [
 	^ classSide = true
 ]
 
-{ #category : 'accessing' }
+{ #category : 'testing' }
 MCPTonelMethodSource >> hasHeader [
 	"Whether the source began with a method header, Foo >> bar [, which names the class and side."
 

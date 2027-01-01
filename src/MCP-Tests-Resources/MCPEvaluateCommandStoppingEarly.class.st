@@ -8,11 +8,12 @@ Class {
 		'stackDepthLimit',
 		'memoryGrowthLimit'
 	],
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Evaluate',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Evaluate'
 }
 
-{ #category : 'private' }
+{ #category : 'accessing' }
 MCPEvaluateCommandStoppingEarly >> memoryGrowthLimit [
 
 	^ memoryGrowthLimit ifNil: [ super memoryGrowthLimit ]
@@ -24,7 +25,7 @@ MCPEvaluateCommandStoppingEarly >> memoryGrowthLimit: anInteger [
 	memoryGrowthLimit := anInteger
 ]
 
-{ #category : 'private' }
+{ #category : 'accessing' }
 MCPEvaluateCommandStoppingEarly >> stackDepthLimit [
 
 	^ stackDepthLimit ifNil: [ super stackDepthLimit ]

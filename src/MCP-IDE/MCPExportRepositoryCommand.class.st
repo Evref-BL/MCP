@@ -116,6 +116,7 @@ MCPExportRepositoryCommand >> execute [
 MCPExportRepositoryCommand >> exportPackage: anIcePackage in: aRepository through: aWriterClass [
 	"A FileTree package has a file per method and says more than the image keeps, such as when a comment was written. Written whole, it would change in files that hold no change of the image, so what the files hold is read first, and only the rest is written. So is a Tonel package whose files hold what the image could not load. A package that has no files yet, or whose files cannot be read, is written whole. So is any other Tonel package, but its files are read when it extends a class the image knows by several names, since the files may use another than the image gives."
 
+	<ignoreChanelCleaners: #( ChanelEmptyConditionalSimplifierCleaner )>
 	| files merge merges |
 	merges := aWriterClass id = #filetree or: [ (self keptDefinitionsOf: anIcePackage) isNotEmpty ].
 	(merges or: [ self extendsAClassOfSeveralNames: anIcePackage ]) ifFalse: [

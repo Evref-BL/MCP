@@ -4,8 +4,9 @@ Tests what every command does with the caller's code it runs: where it runs it, 
 Class {
 	#name : 'MCPCommandTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Commands',
+	#package : 'MCP-Tests',
+	#tag : 'Commands'
 }
 
 { #category : 'private' }
@@ -96,7 +97,7 @@ MCPCommandTest >> testAStopRunsAboveOnlyAProcessWaitingForACommand [
 	[
 		deadline := Time millisecondClockValue + 5000.
 		[ gate isEmpty and: [ Time millisecondClockValue < deadline ] ] whileTrue: [ (Delay forMilliseconds: 10) wait ].
-		self deny: gate isEmpty.
+		self denyEmpty: gate.
 		self
 			assert: (MCPCommand stoppingPriorityFor: outer) equals: Processor userSchedulingPriority + 1;
 			assert: (MCPCommand stoppingPriorityFor: (named value: 'mcp-command-probe outer'))

@@ -4,8 +4,9 @@ Tests debug_watch: what it records, what it answers when the watched code fails,
 Class {
 	#name : 'MCPToolDebugWatchTest',
 	#superclass : 'MCPToolAPITestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'private - classes' }

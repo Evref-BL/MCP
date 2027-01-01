@@ -140,7 +140,7 @@ MCPMethodRewriteRuleSpec >> isConditional [
 	^ false
 ]
 
-{ #category : 'accessing' }
+{ #category : 'testing' }
 MCPMethodRewriteRuleSpec >> isForMethod [
 
 	^ isForMethod = true

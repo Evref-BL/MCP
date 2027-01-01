@@ -4,8 +4,9 @@ An event stream that has nothing to wait for before keeping its connection alive
 Class {
 	#name : 'MCPEventStreamKeepingAliveAtOnce',
 	#superclass : 'MCPEventStream',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Servers',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Servers'
 }
 
 { #category : 'writing' }

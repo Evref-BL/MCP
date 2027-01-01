@@ -4,11 +4,12 @@ Which bytes and names the files of a package have after an export, for each way 
 Class {
 	#name : 'MCPPackageFilesTest',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Utilities',
+	#package : 'MCP-Tests',
+	#tag : 'Utilities'
 }
 
-{ #category : 'tests' }
+{ #category : 'helpers' }
 MCPPackageFilesTest >> resultBefore: filesBefore unchanged: filesUnchanged after: filesAfter [
 	"The files have a string here for their bytes."
 

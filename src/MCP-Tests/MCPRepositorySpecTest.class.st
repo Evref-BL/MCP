@@ -4,8 +4,9 @@ Tests for the repository specs and package describer, and for what the repositor
 Class {
 	#name : 'MCPRepositorySpecTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Specs',
+	#package : 'MCP-Tests',
+	#tag : 'Specs'
 }
 
 { #category : 'private' }

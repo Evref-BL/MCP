@@ -14,8 +14,9 @@ Class {
 		'headCommitId',
 		'isDetachedHead'
 	],
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Repositories',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Repositories'
 }
 
 { #category : 'instance creation' }
@@ -85,6 +86,7 @@ MCPTestIceRepository >> headDescription: aString [
 MCPTestIceRepository >> initialize [
 	"Super initialization reaches libgit-backed Iceberg state; keep this test double in memory."
 
+	<ignoreChanelCleaners: #( ChanelEnsureSuperIsCalledCleaner )>
 	branchName := 'main'.
 	headDescription := 'initial'.
 	remoteNames := #(  ).
@@ -134,12 +136,6 @@ MCPTestIceRepository >> modifiedPackageNames: aCollection [
 
 	modifiedPackages := (aCollection ifNil: [ #(  ) ]) collect: [ :each | MCPTestRepositoryModifiedPackage named: each ].
 	self workingCopy modifiedPackages: modifiedPackages
-]
-
-{ #category : 'accessing' }
-MCPTestIceRepository >> modifiedPackages [
-
-	^ self workingCopy modifiedPackages
 ]
 
 { #category : 'actions' }

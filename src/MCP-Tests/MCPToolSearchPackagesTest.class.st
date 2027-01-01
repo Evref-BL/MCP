@@ -4,8 +4,9 @@ Tests the package_search tool.
 Class {
 	#name : 'MCPToolSearchPackagesTest',
 	#superclass : 'MCPToolTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'private' }

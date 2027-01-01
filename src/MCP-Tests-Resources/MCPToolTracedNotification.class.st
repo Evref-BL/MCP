@@ -4,11 +4,12 @@ Fixture for the Transcript of an evaluation: its default action writes there, as
 Class {
 	#name : 'MCPToolTracedNotification',
 	#superclass : 'Notification',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Notifications',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Notifications'
 }
 
-{ #category : 'exceptionDescription' }
+{ #category : 'handling' }
 MCPToolTracedNotification >> defaultAction [
 
 	Transcript

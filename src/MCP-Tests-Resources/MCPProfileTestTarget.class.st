@@ -4,8 +4,9 @@ A workload for profile tests whose time splits three to one: slow spins three un
 Class {
 	#name : 'MCPProfileTestTarget',
 	#superclass : 'Object',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Profiling',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Profiling'
 }
 
 { #category : 'running' }

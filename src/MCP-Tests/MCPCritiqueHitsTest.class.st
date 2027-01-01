@@ -6,8 +6,9 @@ For example, `testAnswersNoOtherCriteria` keeps the hits of one scope and asks t
 Class {
 	#name : 'MCPCritiqueHitsTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Critiques',
+	#package : 'MCP-Tests',
+	#tag : 'Critiques'
 }
 
 { #category : 'private' }

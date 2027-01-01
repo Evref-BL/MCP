@@ -6,8 +6,9 @@ For example, `testAListenerAtOneAddressHoldsThePortForAServerAtEveryAddress` ask
 Class {
 	#name : 'MCPWindowsListenersTest',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Transport',
+	#package : 'MCP-Tests',
+	#tag : 'Transport'
 }
 
 { #category : 'tests' }

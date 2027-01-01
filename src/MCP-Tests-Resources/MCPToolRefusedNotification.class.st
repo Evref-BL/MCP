@@ -4,8 +4,9 @@ Notification fixture that the boundary around a tool call refuses to resume, as 
 Class {
 	#name : 'MCPToolRefusedNotification',
 	#superclass : 'MCPToolDefaultActionNotification',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Notifications',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Notifications'
 }
 
 { #category : 'handling' }

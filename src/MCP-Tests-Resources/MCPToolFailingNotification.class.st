@@ -4,8 +4,9 @@ Notification fixture whose default action signals an error, as Metacello's does 
 Class {
 	#name : 'MCPToolFailingNotification',
 	#superclass : 'Notification',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Notifications',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Notifications'
 }
 
 { #category : 'handling' }

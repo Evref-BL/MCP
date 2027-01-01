@@ -4,11 +4,12 @@ Test-only MCP tool that raises Halt so server-level tool-call error handling can
 Class {
 	#name : 'MCPHaltingTestTool',
 	#superclass : 'MCPTool',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Catalog',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Catalog'
 }
 
-{ #category : 'testing' }
+{ #category : 'metadata' }
 MCPHaltingTestTool class >> shouldAutoRegister [
 	"A fixture is not a tool anyone asked for, and an image that loads MCP's tests serves MCP too, so every fixture says so itself rather than relying on the package it sits in."
 

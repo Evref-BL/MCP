@@ -4,8 +4,9 @@ Common base class for tests that exercise MCP tools through their public API.
 Class {
 	#name : 'MCPToolAPITestCase',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Support',
+	#package : 'MCP-Tests',
+	#tag : 'Support'
 }
 
 { #category : 'testing' }

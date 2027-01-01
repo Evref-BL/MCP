@@ -4,8 +4,9 @@ What the repository tools do once git has moved HEAD: nothing to say when the im
 Class {
 	#name : 'MCPRepositoryHeadTest',
 	#superclass : 'MCPToolRepositoryOperationTest',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'helpers' }

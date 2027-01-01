@@ -4,8 +4,9 @@ Tests how MCPTranscriptDigest keeps what an evaluation writes to the Transcript 
 Class {
 	#name : 'MCPTranscriptDigestTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Commands',
+	#package : 'MCP-Tests',
+	#tag : 'Commands'
 }
 
 { #category : 'tests' }

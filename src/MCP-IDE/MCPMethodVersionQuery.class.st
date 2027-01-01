@@ -94,7 +94,7 @@ MCPMethodVersionQuery >> indexesDo: aBlock [
 	reference := index priorOfFirstEntry.
 	[ reference isNull ] whileFalse: [
 			file := OmFileStore fileReferenceForStoreNamed: reference globalName inDirectory: directory.
-			file exists ifFalse: [ ^ self ].
+			file ifAbsent: [ ^ self ].
 			size := size + file size.
 			size > self class earlierSessionsSizeLimit ifTrue: [ ^ self ].
 			index := self class earlierIndexOf: file.

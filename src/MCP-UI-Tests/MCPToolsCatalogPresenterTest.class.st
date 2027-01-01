@@ -4,8 +4,9 @@ Tests for the MCP tool catalog presenter.
 Class {
 	#name : 'MCPToolsCatalogPresenterTest',
 	#superclass : 'TestCase',
-	#category : 'MCP-UI-Tests',
-	#package : 'MCP-UI-Tests'
+	#category : 'MCP-UI-Tests-Presenters',
+	#package : 'MCP-UI-Tests',
+	#tag : 'Presenters'
 }
 
 { #category : 'tests' }

@@ -6,8 +6,9 @@ Such a client lists the tools by name and loads a schema when its model looks fo
 Class {
 	#name : 'MCPSearchingClientTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Registries',
+	#package : 'MCP-Tests',
+	#tag : 'Registries'
 }
 
 { #category : 'private' }

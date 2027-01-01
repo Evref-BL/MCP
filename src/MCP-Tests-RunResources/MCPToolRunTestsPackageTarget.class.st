@@ -1,8 +1,9 @@
 Class {
 	#name : 'MCPToolRunTestsPackageTarget',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests-RunResources',
-	#package : 'MCP-Tests-RunResources'
+	#category : 'MCP-Tests-RunResources-RunTests',
+	#package : 'MCP-Tests-RunResources',
+	#tag : 'RunTests'
 }
 
 { #category : 'tests' }

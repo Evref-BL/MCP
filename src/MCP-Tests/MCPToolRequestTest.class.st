@@ -4,8 +4,9 @@ Tests MCPToolRequest validation and typed argument access.
 Class {
 	#name : 'MCPToolRequestTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Requests',
+	#package : 'MCP-Tests',
+	#tag : 'Requests'
 }
 
 { #category : 'tests' }

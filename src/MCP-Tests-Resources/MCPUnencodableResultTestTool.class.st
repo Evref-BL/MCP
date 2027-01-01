@@ -4,8 +4,9 @@ Test fixture answering a result whose structured content has no JSON form, to sh
 Class {
 	#name : 'MCPUnencodableResultTestTool',
 	#superclass : 'MCPExternalTestTool',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Catalog',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Catalog'
 }
 
 { #category : 'metadata' }

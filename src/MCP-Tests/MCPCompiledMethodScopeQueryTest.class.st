@@ -4,8 +4,9 @@ Tests method scope query behavior for classes, packages, and sides.
 Class {
 	#name : 'MCPCompiledMethodScopeQueryTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Queries',
+	#package : 'MCP-Tests',
+	#tag : 'Queries'
 }
 
 { #category : 'private' }

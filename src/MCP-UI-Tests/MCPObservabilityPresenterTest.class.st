@@ -4,8 +4,9 @@ Tests the inspector tab that shows what a server recorded about itself.
 Class {
 	#name : 'MCPObservabilityPresenterTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-UI-Tests',
-	#package : 'MCP-UI-Tests'
+	#category : 'MCP-UI-Tests-Presenters',
+	#package : 'MCP-UI-Tests',
+	#tag : 'Presenters'
 }
 
 { #category : 'private' }

@@ -226,6 +226,7 @@ MCPStructuredTestResult class >> statementOf: aContext [
 MCPStructuredTestResult class >> textForDuration: aDuration [
 	"Whole seconds in seconds, anything else in milliseconds."
 
+	<ignoreChanelCleaners: #( ChanelExtractAssignationsFromConditionals )>
 	| count milliseconds unit |
 	milliseconds := aDuration asMilliSeconds.
 	milliseconds \\ 1000 = 0

@@ -30,7 +30,7 @@ MCPScopeQuery class >> distinctNamesAmong: someNames [
 MCPScopeQuery class >> phraseForNames: someNames one: oneLead several: severalLead many: aCountTemplate [
 	"How a scope names one kind of entry: one by its name, two or three listed, and from four on by their count, which aCountTemplate words with {1}, since a longer list only reads the request back. Nil for no names."
 
-	someNames isEmpty ifTrue: [ ^ nil ].
+	someNames ifEmpty: [ ^ nil ].
 	someNames size > 3 ifTrue: [ ^ aCountTemplate format: { someNames size } ].
 	^ String streamContents: [ :stream |
 			  someNames size = 1

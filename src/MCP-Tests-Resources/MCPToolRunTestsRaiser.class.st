@@ -4,8 +4,9 @@ Fixture class whose methods raise or wait on purpose, so test_run tests can see 
 Class {
 	#name : 'MCPToolRunTestsRaiser',
 	#superclass : 'Object',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-RunTests',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'RunTests'
 }
 
 { #category : 'raising' }

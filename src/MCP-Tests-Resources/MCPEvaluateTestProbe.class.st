@@ -11,8 +11,9 @@ Class {
 		'mutex',
 		'released'
 	],
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Evaluate',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Evaluate'
 }
 
 { #category : 'probing' }
@@ -64,7 +65,7 @@ MCPEvaluateTestProbe class >> release [
 	semaphore signal
 ]
 
-{ #category : 'initialization' }
+{ #category : 'class initialization' }
 MCPEvaluateTestProbe class >> reset [
 
 	ensureRan := false.

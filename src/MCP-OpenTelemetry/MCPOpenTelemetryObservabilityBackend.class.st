@@ -34,8 +34,9 @@ Class {
 		'RetiredTracerProviders',
 		'SpansInFlight'
 	],
-	#category : 'MCP-OpenTelemetry',
-	#package : 'MCP-OpenTelemetry'
+	#category : 'MCP-OpenTelemetry-Observability',
+	#package : 'MCP-OpenTelemetry',
+	#tag : 'Observability'
 }
 
 { #category : 'reporting' }
@@ -141,7 +142,7 @@ MCPOpenTelemetryObservabilityBackend class >> ownPackageNames [
 			  OwnPackageNames := self environment
 				                     at: #BaselineOfMCP
 				                     ifPresent: [ :baseline |
-						                     [ (baseline allPackageNames collect: [ :each | each asString ]) asSet ]
+						                     [ baseline allPackageNames collect: [ :each | each asString ] as: Set ]
 							                     on: Error
 							                     do: [ Set new ] ]
 				                     ifAbsent: [ Set new ] ]

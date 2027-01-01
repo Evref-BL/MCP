@@ -4,8 +4,9 @@ Tests the tools that look at the running image: the screenshot capture and the s
 Class {
 	#name : 'MCPUserInterfaceToolTest',
 	#superclass : 'MCPToolAPITestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'private' }

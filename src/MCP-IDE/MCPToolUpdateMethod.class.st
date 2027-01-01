@@ -407,7 +407,7 @@ MCPToolUpdateMethod >> validateArgumentNames: request [
 
 	| argumentNames |
 	argumentNames := request stringCollectionArgumentNamed: 'arguments'.
-	argumentNames isEmpty ifTrue: [
+	argumentNames ifEmpty: [
 			(self selectorUpdateActionFor: request) = 'addArguments' ifFalse: [ ^ self ].
 			MCPCommandError
 				signalErrorCode: #ArgumentNamesRequiredForAddedArguments

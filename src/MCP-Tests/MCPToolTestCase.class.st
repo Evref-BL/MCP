@@ -4,8 +4,9 @@ Common base class for MCP tool invocation tests.
 Class {
 	#name : 'MCPToolTestCase',
 	#superclass : 'MCPToolAPITestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Support',
+	#package : 'MCP-Tests',
+	#tag : 'Support'
 }
 
 { #category : 'testing' }

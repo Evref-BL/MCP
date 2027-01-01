@@ -4,8 +4,9 @@ Tests tool_search, tool_get and tool_call: how a client finds a tool by what it 
 Class {
 	#name : 'MCPToolCatalogTest',
 	#superclass : 'MCPToolAPITestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'private' }

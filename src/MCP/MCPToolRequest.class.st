@@ -102,7 +102,7 @@ MCPToolRequest >> clampArgumentNamed: anArgumentName maximum: maximumValue in: n
 	(value isNumber and: [ value > maximumValue ]) ifTrue: [ normalizedArguments at: key put: maximumValue ]
 ]
 
-{ #category : 'accessing' }
+{ #category : 'testing' }
 MCPToolRequest >> hasArgumentNamed: anArgumentName [
 
 	self argumentNamed: anArgumentName ifAbsent: [ ^ false ].
@@ -241,9 +241,7 @@ MCPToolRequest >> stringValue: aValue [
 	| normalized |
 	aValue ifNil: [ ^ nil ].
 	normalized := aValue asString trimBoth.
-	^ normalized isEmpty
-		  ifTrue: [ nil ]
-		  ifFalse: [ normalized ]
+	^ normalized ifEmpty: [ nil ]
 ]
 
 { #category : 'accessing' }

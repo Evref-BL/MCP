@@ -4,8 +4,9 @@ An evaluate command whose time limit counts from when the code it evaluates runs
 Class {
 	#name : 'MCPEvaluateCommandWaitingForTheCode',
 	#superclass : 'MCPEvaluateCommand',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Evaluate',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Evaluate'
 }
 
 { #category : 'private' }

@@ -4,8 +4,9 @@ Tests that the YAML a result is written with says what a plain line cannot: the 
 Class {
 	#name : 'MCPYamlWriterTest',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Utilities',
+	#package : 'MCP-Tests',
+	#tag : 'Utilities'
 }
 
 { #category : 'tests' }

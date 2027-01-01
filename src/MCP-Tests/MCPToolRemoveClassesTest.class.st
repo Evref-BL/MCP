@@ -4,8 +4,9 @@ Tests the class_remove tool.
 Class {
 	#name : 'MCPToolRemoveClassesTest',
 	#superclass : 'MCPToolTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'private' }
@@ -74,7 +75,7 @@ MCPToolRemoveClassesTest >> ensureMethodSource: aMethodSource onClassNamed: aCla
 	self withoutEpiceaDuring: [ (self classNamed: aClassName) compile: aMethodSource classified: 'tests' ]
 ]
 
-{ #category : 'private' }
+{ #category : 'private - classes' }
 MCPToolRemoveClassesTest >> fixtureClassNames [
 
 	^ {
@@ -162,7 +163,7 @@ MCPToolRemoveClassesTest >> referencedClassName [
 	^ self fixturePrefix , 'Referenced'
 ]
 
-{ #category : 'private' }
+{ #category : 'private - classes' }
 MCPToolRemoveClassesTest >> removeFixtureClasses [
 
 	super removeFixtureClasses.
@@ -287,7 +288,7 @@ MCPToolRemoveClassesTest >> testARefusalNamesWhatBlocksEachClass [
 			self nonEmptyParentClassName.
 			self referencedClassName } asArray.
 	self assert: (error at: #howToProceed) equals: self howToProceed.
-	self assert: (error at: #forceSupported) equals: self refactoringsRefuseBreakingChanges not.
+	self deny: (error at: #forceSupported) equals: self refactoringsRefuseBreakingChanges.
 	#( 'RBRefactoring' 'NOT ' '<n>' 'Browse' ) do: [ :each | self deny: (text includesSubstring: each) ]
 ]
 

@@ -11,8 +11,9 @@ Class {
 	#instVars : [
 		'onlyClass'
 	],
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Support',
+	#package : 'MCP-Tests',
+	#tag : 'Support'
 }
 
 { #category : 'private - scope' }

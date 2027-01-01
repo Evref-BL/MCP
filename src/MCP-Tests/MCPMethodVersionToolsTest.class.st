@@ -7,8 +7,9 @@ Class {
 	#instVars : [
 		'target'
 	],
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'private' }
@@ -22,7 +23,7 @@ MCPMethodVersionToolsTest >> compile: aSource [
 	^ (target >> (OCParser parseMethod: aSource) selector) sourceCode
 ]
 
-{ #category : 'private' }
+{ #category : 'private - classes' }
 MCPMethodVersionToolsTest >> fixtureClassNames [
 
 	^ { self targetName }

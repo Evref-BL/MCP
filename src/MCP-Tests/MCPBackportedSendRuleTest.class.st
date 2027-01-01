@@ -4,8 +4,9 @@ When a method is told that only PharoBackwardCompatibility implements what it se
 Class {
 	#name : 'MCPBackportedSendRuleTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Critiques',
+	#package : 'MCP-Tests',
+	#tag : 'Critiques'
 }
 
 { #category : 'tests' }

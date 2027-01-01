@@ -4,8 +4,9 @@ What the repository tools do with an image older than its checkout, as one of Ph
 Class {
 	#name : 'MCPExportSinceBaseTest',
 	#superclass : 'MCPRepositoryHeadTest',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'helpers' }

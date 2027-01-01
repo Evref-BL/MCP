@@ -4,8 +4,9 @@ Tests the resource half of the protocol: listing, reading, templates, and the ca
 Class {
 	#name : 'MCPResourceTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Resources',
+	#package : 'MCP-Tests',
+	#tag : 'Resources'
 }
 
 { #category : 'tests' }

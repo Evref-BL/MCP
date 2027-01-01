@@ -4,13 +4,15 @@ Fixture class whose doesNotUnderstand: passes the message on to super, as nil's 
 Class {
 	#name : 'MCPNotUnderstoodNotePassingOnTarget',
 	#superclass : 'Object',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Evaluate',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Evaluate'
 }
 
-{ #category : 'error handling' }
+{ #category : 'reflective operations' }
 MCPNotUnderstoodNotePassingOnTarget >> doesNotUnderstand: aMessage [
 	"Passes the message on, as UndefinedObject>>doesNotUnderstand: does in Pharo 10 and 11 when no undeclared variable is named by it."
 
+	<ignoreChanelCleaners: #( ChanelMethodsOnlyCallingSuperCleaner )>
 	^ super doesNotUnderstand: aMessage
 ]

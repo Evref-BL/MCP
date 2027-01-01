@@ -4,8 +4,9 @@ Tests how MCPRefactoringText cleans the text a refactoring condition writes.
 Class {
 	#name : 'MCPRefactoringTextTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Utilities',
+	#package : 'MCP-Tests',
+	#tag : 'Utilities'
 }
 
 { #category : 'tests' }

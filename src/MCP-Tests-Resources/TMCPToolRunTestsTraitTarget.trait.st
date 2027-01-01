@@ -3,8 +3,9 @@ Fixture trait used by test_run tests: its tests run in the test classes that use
 "
 Trait {
 	#name : 'TMCPToolRunTestsTraitTarget',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-RunTests',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'RunTests'
 }
 
 { #category : 'helpers' }

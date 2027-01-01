@@ -14,7 +14,7 @@ Class {
 	#tag : 'Structure'
 }
 
-{ #category : 'accessing' }
+{ #category : 'instance creation' }
 MCPStructureTextContent class >> text: aText [
 
 	^ self new

@@ -4,8 +4,9 @@ Fixture test class that the test_run tests run among other selections.
 Class {
 	#name : 'MCPToolCoverageTargetTest',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Coverage',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Coverage'
 }
 
 { #category : 'tests' }

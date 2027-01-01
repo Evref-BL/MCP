@@ -4,8 +4,9 @@ Fixture test case used by test_run tests: one test passes its time limit while a
 Class {
 	#name : 'MCPToolRunTestsSlowNotificationTarget',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-RunTests',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'RunTests'
 }
 
 { #category : 'accessing' }

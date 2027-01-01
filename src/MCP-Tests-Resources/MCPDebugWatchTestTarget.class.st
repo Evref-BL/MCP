@@ -4,8 +4,9 @@ Target methods for debug_watch tests. Some assign a variable more than once and 
 Class {
 	#name : 'MCPDebugWatchTestTarget',
 	#superclass : 'Object',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Debugging',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Debugging'
 }
 
 { #category : 'fixtures' }

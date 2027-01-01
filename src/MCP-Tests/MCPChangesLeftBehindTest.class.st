@@ -6,8 +6,9 @@ What test_run says of code that a test changed in a package of a repository and 
 Class {
 	#name : 'MCPChangesLeftBehindTest',
 	#superclass : 'MCPRepositoryHeadTest',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Utilities',
+	#package : 'MCP-Tests',
+	#tag : 'Utilities'
 }
 
 { #category : 'asserting' }

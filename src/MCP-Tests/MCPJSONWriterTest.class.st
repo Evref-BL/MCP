@@ -4,8 +4,9 @@ Tests that what leaves the image can always be encoded in UTF-8, whatever charac
 Class {
 	#name : 'MCPJSONWriterTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Transport',
+	#package : 'MCP-Tests',
+	#tag : 'Transport'
 }
 
 { #category : 'private' }

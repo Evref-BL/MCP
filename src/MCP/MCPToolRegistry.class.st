@@ -290,7 +290,7 @@ MCPToolRegistry >> queryTermsFrom: queryString [
 
 	| normalized |
 	normalized := queryString ifNil: [ ^ #(  ) ] ifNotNil: [ :value | value asString trimBoth asLowercase ].
-	normalized isEmpty ifTrue: [ ^ #(  ) ].
+	normalized ifEmpty: [ ^ #(  ) ].
 	^ normalized findTokens: ' -_'
 ]
 
@@ -336,11 +336,11 @@ MCPToolRegistry >> scoreForTool: aTool queryTerms: queryTerms [
 	queryTerms do: [ :term |
 			| weight |
 			weight := self identityWeightForTool: aTool queryTerm: term.
-			weight > 0
-				ifTrue: [
-						matchedTerms := matchedTerms + 1.
-						fieldWeight := fieldWeight + weight ]
-				ifFalse: [ fieldWeight := fieldWeight + (self descriptionWeightForTool: aTool queryTerm: term) ] ].
+			fieldWeight := weight > 0
+				               ifTrue: [
+						               matchedTerms := matchedTerms + 1.
+						               fieldWeight + weight ]
+				               ifFalse: [ fieldWeight + (self descriptionWeightForTool: aTool queryTerm: term) ] ].
 	matchedTerms = 0 ifTrue: [ ^ 0 ].
 	^ matchedTerms * 100 + fieldWeight
 ]

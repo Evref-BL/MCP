@@ -64,12 +64,14 @@ Exception >> mcpJRPCJSON [
 		         rawTag.
 		         rawMessage.
 		         rawDefaultDescription.
-		         self class name } detect: [ :each | each isNotEmpty ] ifNone: [ self class name ].
+		         self class name }
+		         detect: [ :each | each isNotEmpty ]
+		         ifNone: [ self class name ].
 	^ {
 		  ('errorClass' -> self className).
 		  ('title' -> title).
-		  ('messageText' -> (rawMessage ifEmpty: [ title ] ifNotEmpty: [ rawMessage ])).
-		  ('tag' -> (rawTag ifEmpty: [ title ] ifNotEmpty: [ rawTag ])).
+		  ('messageText' -> (rawMessage ifEmpty: [ title ])).
+		  ('tag' -> (rawTag ifEmpty: [ title ])).
 		  ('signaler' -> signalerDescription).
 		  ('signalerContext' -> signalerContextDescription) } asDictionary
 ]

@@ -5,8 +5,9 @@ Running and listening are two facts, not one: a server whose socket died is stil
 "
 Trait {
 	#name : 'TMCPServerStatusDisplay',
-	#category : 'MCP-UI',
-	#package : 'MCP-UI'
+	#category : 'MCP-UI-Presenters',
+	#package : 'MCP-UI',
+	#tag : 'Presenters'
 }
 
 { #category : 'server status' }

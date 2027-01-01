@@ -4,8 +4,9 @@ Tests package metadata snapshots returned by MCPPackageInfo.
 Class {
 	#name : 'MCPPackageInfoTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-DTOs',
+	#package : 'MCP-Tests',
+	#tag : 'DTOs'
 }
 
 { #category : 'tests' }

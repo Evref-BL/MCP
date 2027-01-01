@@ -4,8 +4,9 @@ Tests evaluate: what it answers for code that runs, fails or never starts, what 
 Class {
 	#name : 'MCPToolEvaluateTest',
 	#superclass : 'MCPToolAPITestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Tools',
+	#package : 'MCP-Tests',
+	#tag : 'Tools'
 }
 
 { #category : 'private' }

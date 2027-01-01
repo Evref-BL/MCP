@@ -6,8 +6,9 @@ A legacy request opens with initialize and names no version of its own. A modern
 Class {
 	#name : 'MCPProtocolEraTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-Tests',
-	#package : 'MCP-Tests'
+	#category : 'MCP-Tests-Server',
+	#package : 'MCP-Tests',
+	#tag : 'Server'
 }
 
 { #category : 'private' }

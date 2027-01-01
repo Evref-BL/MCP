@@ -1,3 +1,14 @@
+"
+I stand for the registration of a Metacello project, so that the tests need no project loaded with Metacello. I am also my own project version.
+
+## Variables
+
+### Instance variables
+
+- **projectName** (`String`): the name of the project.
+- **packageNames** (`Collection of String`): the names of the packages that the project declares.
+- **loadedInImage** (`Boolean`): whether the project counts as loaded.
+"
 Class {
 	#name : 'MCPPackageSearchProjectRegistrationFixture',
 	#superclass : 'Object',
@@ -6,8 +17,9 @@ Class {
 		'packageNames',
 		'loadedInImage'
 	],
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Packages',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Packages'
 }
 
 { #category : 'instance creation' }
