@@ -191,6 +191,7 @@ MCPPackageMergeTest >> testFilesAloneChangedStay [
 MCPPackageMergeTest >> testImageAloneChangedIsWritten [
 	"Added, changed or removed in the image only."
 
+	<ignoreChanelCleaners: #( ChanelTestEmptyAssertionsCleaner )>
 	{
 		{ #image. nil }.
 		{ #image. #base }.
@@ -201,7 +202,7 @@ MCPPackageMergeTest >> testImageAloneChangedIsWritten [
 				         base: each second
 				         files: each second
 				         known: each second.
-			self denyEmpty: merge.
+			self deny: merge isEmpty.
 			self assertEmpty: merge overwrittenKeys.
 			self assert: merge mergedDefinitions asArray equals: (each first ifNil: [ #(  ) ] ifNotNil: [ :value | { value } ]) ]
 ]
