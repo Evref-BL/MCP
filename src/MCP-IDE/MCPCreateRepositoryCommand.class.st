@@ -134,7 +134,7 @@ MCPCreateRepositoryCommand >> existingCheckoutLocation [
 
 	| reference |
 	reference := location asFileReference.
-	reference exists ifFalse: [
+	reference ifAbsent: [
 			MCPCommandError
 				signalErrorCode: #RepositoryLocationMissing
 				message: (String streamContents: [ :stream | stream << self refusalPrefix << reference fullName << ' does not exist.' ])
@@ -229,7 +229,7 @@ MCPCreateRepositoryCommand >> locationStateRefusingAnyOther [
 
 	| files reference |
 	reference := location asFileReference.
-	reference exists ifFalse: [ ^ #absent ].
+	reference ifAbsent: [ ^ #absent ].
 	reference isDirectory ifFalse: [ self signalLocationIsAFile: reference ].
 	(self isGitCheckoutRoot: reference) ifTrue: [
 			((self checkoutHasNoCommit: reference) and: [ (self firstFilesIn: reference ignoringGit: true) isEmpty ]) ifTrue: [
@@ -271,7 +271,7 @@ MCPCreateRepositoryCommand >> readUncommittedProjectFileOf: aRepository [
 	| file properties |
 	aRepository project isUnborn ifFalse: [ ^ self ].
 	file := aRepository location asFileReference / '.project'.
-	file exists ifFalse: [ ^ self ].
+	file ifAbsent: [ ^ self ].
 	properties := [ file binaryReadStreamDo: [ :stream | STON fromStream: (ZnCharacterReadStream on: stream encoding: 'utf8') ] ]
 		              on: Error
 		              do: [ nil ].

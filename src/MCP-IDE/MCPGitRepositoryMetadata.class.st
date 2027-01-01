@@ -51,7 +51,7 @@ MCPGitRepositoryMetadata >> commonGitDirectoryFor: aGitDirectory [
 	aGitDirectory ifNil: [ ^ nil ].
 	contents := self fileContentsOf: aGitDirectory / 'commondir' ifAbsent: [ ^ aGitDirectory ].
 	commonPath := contents lines ifEmpty: [ '' ] ifNotEmpty: [ :lines | lines first trimBoth ].
-	commonPath isEmpty ifTrue: [ ^ aGitDirectory ].
+	commonPath ifEmpty: [ ^ aGitDirectory ].
 	^ self directoryFromPath: commonPath relativeTo: aGitDirectory
 ]
 
@@ -80,7 +80,7 @@ MCPGitRepositoryMetadata >> configEntriesFromGitDirectory: aGitDirectory [
 MCPGitRepositoryMetadata >> directoryFromPath: pathString relativeTo: baseDirectory [
 
 	| reference |
-	pathString isEmpty ifTrue: [ ^ nil ].
+	pathString ifEmpty: [ ^ nil ].
 	reference := pathString asFileReference.
 	reference isAbsolute ifTrue: [ ^ reference canonicalize ].
 	^ (baseDirectory resolveString: pathString) canonicalize
@@ -117,11 +117,11 @@ MCPGitRepositoryMetadata >> gitDirectory [
 MCPGitRepositoryMetadata >> gitDirectoryForLocation: aLocationString [
 
 	| dotGit repositoryDirectory |
-	aLocationString isEmpty ifTrue: [ ^ nil ].
+	aLocationString ifEmpty: [ ^ nil ].
 	repositoryDirectory := aLocationString asFileReference.
 	dotGit := repositoryDirectory / '.git'.
 	dotGit isDirectory ifTrue: [ ^ self commonGitDirectoryFor: dotGit ].
-	dotGit exists ifFalse: [ ^ nil ].
+	dotGit ifAbsent: [ ^ nil ].
 	^ self commonGitDirectoryFor: (self gitDirectoryFromGitFile: dotGit repositoryDirectory: repositoryDirectory)
 ]
 
@@ -131,7 +131,7 @@ MCPGitRepositoryMetadata >> gitDirectoryFromGitFile: gitFile repositoryDirectory
 	| contents gitdirPath |
 	contents := self fileContentsOf: gitFile ifAbsent: [ ^ nil ].
 	gitdirPath := self gitdirPathFrom: contents.
-	gitdirPath isEmpty ifTrue: [ ^ nil ].
+	gitdirPath ifEmpty: [ ^ nil ].
 	^ self directoryFromPath: gitdirPath relativeTo: repositoryDirectory
 ]
 
@@ -231,7 +231,7 @@ MCPGitRepositoryMetadata >> remoteRepositoryNames [
 MCPGitRepositoryMetadata >> remoteUrlNamed: aRemoteName [
 
 	| remoteEntries |
-	aRemoteName isEmpty ifTrue: [ ^ '' ].
+	aRemoteName ifEmpty: [ ^ '' ].
 	remoteEntries := self configEntries at: 'remote.' , aRemoteName ifAbsent: [ ^ '' ].
 	^ remoteEntries at: 'url' ifAbsent: [ '' ]
 ]
@@ -247,7 +247,7 @@ MCPGitRepositoryMetadata >> sectionNameFromLine: aString [
 	quoteEnd := header lastIndexOf: $".
 	quoteEnd <= quoteStart ifTrue: [ ^ header ].
 	sectionName := (header copyFrom: 1 to: quoteStart - 1) trimBoth.
-	sectionName isEmpty ifTrue: [ ^ (header copyFrom: quoteStart + 1 to: quoteEnd - 1) trimBoth ].
+	sectionName ifEmpty: [ ^ (header copyFrom: quoteStart + 1 to: quoteEnd - 1) trimBoth ].
 	^ String streamContents: [ :stream | stream << sectionName << '.' << (header copyFrom: quoteStart + 1 to: quoteEnd - 1) trimBoth ]
 ]
 
@@ -258,7 +258,7 @@ MCPGitRepositoryMetadata >> storeConfigEntryFromLine: aString in: entryDictionar
 	separator := aString indexOf: $=.
 	separator isZero ifTrue: [ ^ self ].
 	key := (aString copyFrom: 1 to: separator - 1) trimBoth.
-	key isEmpty ifTrue: [ ^ self ].
+	key ifEmpty: [ ^ self ].
 	value := separator = aString size
 		         ifTrue: [ '' ]
 		         ifFalse: [ (aString copyFrom: separator + 1 to: aString size) trimBoth ].
@@ -276,7 +276,7 @@ MCPGitRepositoryMetadata >> unquotedConfigValue: aString [
 MCPGitRepositoryMetadata >> upstreamInfoForBranchNamed: aBranchName [
 
 	| branchEntries branchName remoteName remoteUrl |
-	aBranchName isEmpty ifTrue: [ ^ self emptyUpstreamInfo ].
+	aBranchName ifEmpty: [ ^ self emptyUpstreamInfo ].
 	branchEntries := self configEntries at: 'branch.' , aBranchName ifAbsent: [ ^ self emptyUpstreamInfo ].
 	remoteName := branchEntries at: 'remote' ifAbsent: [ '' ].
 	branchName := self branchNameFromMerge: (branchEntries at: 'merge' ifAbsent: [ '' ]).

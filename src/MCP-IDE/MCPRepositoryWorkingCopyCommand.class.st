@@ -300,6 +300,7 @@ MCPRepositoryWorkingCopyCommand >> neighboursOf: aPath in: aSnapshot [
 MCPRepositoryWorkingCopyCommand >> package: anIcePackage differsIn: sourceRepository writer: aWriterClass [
 	"Answer whether the image holds anIcePackage otherwise than the checkout's files do. A package the files lack differs, and so does one that cannot be read or compared: nothing showed it equal."
 
+	<ignoreChanelCleaners: #( ChanelRemoveUnecesaryNotCleaner )>
 	^ [
 		  (self versionIn: sourceRepository for: anIcePackage writer: aWriterClass)
 			  ifNil: [ true ]

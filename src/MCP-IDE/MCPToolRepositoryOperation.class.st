@@ -271,7 +271,7 @@ MCPToolRepositoryOperation >> sourcesPhraseFor: aRepository [
 
 	| subdirectory |
 	subdirectory := (aRepository subdirectory ifNil: [ '' ]) asString.
-	subdirectory isEmpty ifTrue: [ ^ 'with its sources at its root' ].
+	subdirectory ifEmpty: [ ^ 'with its sources at its root' ].
 	^ 'with its sources in ' , subdirectory
 ]
 

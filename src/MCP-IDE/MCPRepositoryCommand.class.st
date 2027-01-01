@@ -250,7 +250,7 @@ MCPRepositoryCommand >> exportedSnapshotsOf: aRepository [
 MCPRepositoryCommand >> file: aFileReference says: contents [
 	"Whether the file parses to what contents says, in whatever layout. A file that does not parse says nothing."
 
-	aFileReference exists ifFalse: [ ^ false ].
+	aFileReference ifAbsent: [ ^ false ].
 	^ [ (STON fromString: aFileReference contents) = (STON fromString: contents asByteArray utf8Decoded) ]
 		  on: Error
 		  do: [ false ]
@@ -486,7 +486,7 @@ MCPRepositoryCommand >> packageNamesIn: aCommit under: aSourceDirectoryPath [
 
 	| directory |
 	directory := aCommit fileSystem resolve: aSourceDirectoryPath.
-	directory exists ifFalse: [ ^ #(  ) ].
+	directory ifAbsent: [ ^ #(  ) ].
 	^ directory children
 		  select: [ :each | aCommit writerClass isValidPackage: each ]
 		  thenCollect: [ :each | (aCommit writerClass packageNameFromDirectory: each) asString ]
@@ -607,7 +607,7 @@ MCPRepositoryCommand >> repositorySourceDirectoryFor: aRepository [
 	location := aRepository location asFileReference.
 	subdirectory := aRepository subdirectory.
 	subdirectory ifNil: [ ^ location ].
-	subdirectory asString isEmpty ifTrue: [ ^ location ].
+	subdirectory asString ifEmpty: [ ^ location ].
 	^ location / subdirectory asString
 ]
 
@@ -656,7 +656,7 @@ MCPRepositoryCommand >> signalGitCommandFailed: gitResult action: actionName [
 	| output status |
 	status := gitResult at: #status.
 	output := (gitResult at: #output) trimBoth.
-	output isEmpty ifTrue: [
+	output ifEmpty: [
 		output := String streamContents: [ :stream | stream << 'git ' << actionName << ' failed with status ' << status asString ] ].
 	MCPCommandError signalErrorCode: actionName , 'GitCommandFailed' message: output details: {
 			(#exitStatus -> status).
