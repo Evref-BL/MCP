@@ -30,7 +30,7 @@ jobs:
     name: ${{ matrix.smalltalk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: hpi-swa/setup-smalltalkCI@c0a3a3b942ac515b6c3846ca2f65802d353757ef # 1.6.3
+      - uses: hpi-swa/setup-smalltalkCI@64c789f2cac8fd933a36ec4f2d6c0b4ee1ca6452 # 1.6.6
         with:
           smalltalk-image: ${{ matrix.smalltalk }}
       # Metacello loads the dependencies from GitHub, under its rate limit.
