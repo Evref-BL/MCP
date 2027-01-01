@@ -288,7 +288,7 @@ MCPToolRemoveClassesTest >> testARefusalNamesWhatBlocksEachClass [
 			self nonEmptyParentClassName.
 			self referencedClassName } asArray.
 	self assert: (error at: #howToProceed) equals: self howToProceed.
-	self assert: (error at: #forceSupported) equals: self refactoringsRefuseBreakingChanges not.
+	self deny: (error at: #forceSupported) equals: self refactoringsRefuseBreakingChanges.
 	#( 'RBRefactoring' 'NOT ' '<n>' 'Browse' ) do: [ :each | self deny: (text includesSubstring: each) ]
 ]
 

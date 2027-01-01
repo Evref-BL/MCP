@@ -146,7 +146,7 @@ MCPLocalObservabilityBackendTest >> testASessionStartedInAnEarlierImageSessionEn
 	| directory resource state |
 	directory := FileLocator temp asFileReference / ('mcp-observability-' , UUID new asString).
 	[
-		directory exists ifTrue: [ directory deleteAll ].
+		directory ifExists: [ directory deleteAll ].
 		state := MCPLocalObservabilityBackend new.
 		state exportDirectory: directory.
 		state recordSessionStart.
@@ -314,7 +314,7 @@ MCPLocalObservabilityBackendTest >> testMCPRecordsToolCallsWhenObservabilityIsEn
 	| directory mcp record result stats |
 	directory := FileLocator temp asFileReference / ('mcp-observability-' , UUID new asString).
 	[
-		directory exists ifTrue: [ directory deleteAll ].
+		directory ifExists: [ directory deleteAll ].
 		mcp := MCP new.
 		mcp observabilityExportDirectory: directory.
 		result := mcp rpcToolCall: 'class_search' withParams: { (#scope -> { (#classes -> #( 'MCP' )) } asDictionary) } asDictionary.
@@ -354,7 +354,7 @@ MCPLocalObservabilityBackendTest >> testMetricsFileIsWrittenAtMostOncePerInterva
 	| directory state calls |
 	directory := FileLocator temp asFileReference / ('mcp-observability-' , UUID new asString).
 	[
-		directory exists ifTrue: [ directory deleteAll ].
+		directory ifExists: [ directory deleteAll ].
 		state := MCPLocalObservabilityBackend new.
 		state exportDirectory: directory.
 		state metricsExportIntervalMilliseconds: 200.
@@ -515,7 +515,7 @@ MCPLocalObservabilityBackendTest >> testSessionLifecycleWritesResourceMarkers [
 	| directory resource state |
 	directory := FileLocator temp asFileReference / ('mcp-observability-' , UUID new asString).
 	[
-		directory exists ifTrue: [ directory deleteAll ].
+		directory ifExists: [ directory deleteAll ].
 		state := MCPLocalObservabilityBackend new.
 		state exportDirectory: directory.
 		state recordSessionStart.
@@ -548,7 +548,7 @@ MCPLocalObservabilityBackendTest >> testTraceExportSkipsNonTraceRecords [
 	| directory record result state |
 	directory := FileLocator temp asFileReference / ('mcp-observability-' , UUID new asString).
 	[
-		directory exists ifTrue: [ directory deleteAll ].
+		directory ifExists: [ directory deleteAll ].
 		state := MCPLocalObservabilityBackend new.
 		state exportDirectory: directory.
 		state outputBudgetBytes: 10000.
@@ -567,7 +567,7 @@ MCPLocalObservabilityBackendTest >> testTraceExportWritesOverBudgetRecordAsJSONL
 	| directory input line output payload record resource result state traceFile |
 	directory := FileLocator temp asFileReference / ('mcp-observability-' , UUID new asString).
 	[
-		directory exists ifTrue: [ directory deleteAll ].
+		directory ifExists: [ directory deleteAll ].
 		state := MCPLocalObservabilityBackend new.
 		state resourceMetadata: {
 				(#'pharo.majorVersion' -> 13).

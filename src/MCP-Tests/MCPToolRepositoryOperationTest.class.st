@@ -192,7 +192,7 @@ MCPToolRepositoryOperationTest >> currentTonelFormatNamesPackages [
 { #category : 'private' }
 MCPToolRepositoryOperationTest >> deleteDirectoryIfExists: aFileReference [
 
-	aFileReference exists ifTrue: [ aFileReference deleteAll ]
+	aFileReference ifExists: [ aFileReference deleteAll ]
 ]
 
 { #category : 'private' }
@@ -201,15 +201,13 @@ MCPToolRepositoryOperationTest >> deleteTemporaryMetadataRepositoryFor: aReposit
 	| location |
 	location := aRepository location asFileReference.
 	(location basename beginsWith: 'mcp-test-repository-metadata-') ifFalse: [ ^ self ].
-	location exists ifTrue: [ location deleteAll ]
+	location ifExists: [ location deleteAll ]
 ]
 
 { #category : 'private' }
 MCPToolRepositoryOperationTest >> directChildNamesOf: aFileReference [
 
-	^ aFileReference exists
-		  ifTrue: [ aFileReference children collect: [ :each | each basename ] ]
-		  ifFalse: [ #(  ) ]
+	^ aFileReference ifExists: [ aFileReference children collect: [ :each | each basename ] ] ifAbsent: [ #(  ) ]
 ]
 
 { #category : 'private - line endings' }
@@ -1592,7 +1590,7 @@ MCPToolRepositoryOperationTest >> testCommitCreatesCommitAndReturnsResult [
 					self assertCollection: data keys hasSameElements: #( packages otherFiles ).
 					self assert: (data at: #packages) asArray equals: { packageName }.
 					otherFiles := OrderedCollection with: '.project'.
-					(location / '.properties') exists ifTrue: [ otherFiles add: '.properties' ].
+					location / '.properties' ifExists: [ otherFiles add: '.properties' ].
 					self assert: (data at: #otherFiles) asArray equals: otherFiles asArray sort ] ]
 ]
 
@@ -3004,7 +3002,7 @@ MCPToolRepositoryOperationTest >> testExportNamesTheFilesItWrote [
 								 repositoryName.
 								 packageName }).
 					written := OrderedCollection with: '.project' with: ('src/{1}/' format: { packageName }).
-					(location / 'src' / '.properties') exists ifTrue: [ written add: 'src/.properties' ].
+					location / 'src' / '.properties' ifExists: [ written add: 'src/.properties' ].
 					self assert: (data at: #written) asArray equals: written asArray sort.
 					self assert: (data at: #packages) asArray equals: { packageName }.
 					self assertCollection: data keys hasSameElements: #( packages written ) ] ]
@@ -3620,7 +3618,7 @@ MCPToolRepositoryOperationTest >> testLinkedWorktreeAttachExportsOnLinkedBranch 
 	exportedClassFile := linkedLocation / 'src' / packageName / (exportedClassName , '.class.st').
 	self withExportPackageNamed: packageName className: initialClassName do: [
 			self withCleanRepositoryNamed: repositoryName location: location do: [
-					linkedLocation exists ifTrue: [ linkedLocation deleteAll ].
+					linkedLocation ifExists: [ linkedLocation deleteAll ].
 					createResult := self callToolNamed: 'repository_create' withArguments: {
 							                (#repository -> repositoryName).
 							                (#location -> location pathString).
