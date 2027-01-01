@@ -19,7 +19,8 @@ MCPToolRunTestsSlowTearDownTarget class >> defaultTimeLimit [
 MCPToolRunTestsSlowTearDownTarget >> tearDown [
 	"This is a fixture method; the long delay is intentional, so that test_run must cut the time a timed-out test has left. It is bounded, so a failure cannot wedge an image."
 
-	(Delay forSeconds: 30) wait
+	(Delay forSeconds: 30) wait.
+	super tearDown
 ]
 
 { #category : 'tests' }

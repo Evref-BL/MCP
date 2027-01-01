@@ -13,6 +13,7 @@ Class {
 MCPToolRunTestsFailThenTearDownTarget >> tearDown [
 	"This is a fixture method; the error is intentional and exercised by MCP test-running tool tests."
 
+	<ignoreChanelCleaners: #( ChanelEnsureSuperIsCalledCleaner )>
 	Error signal: 'tearDown broken'
 ]
 

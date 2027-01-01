@@ -21,6 +21,7 @@ MCPToolRunTestsSetUpErrorTarget >> setUp [
 MCPToolRunTestsSetUpErrorTarget >> tearDown [
 	"This is a fixture method; the failure is intentional and exercised by MCP test-running tool tests."
 
+	<ignoreChanelCleaners: #( ChanelEnsureSuperIsCalledCleaner )>
 	self assert: false
 ]
 

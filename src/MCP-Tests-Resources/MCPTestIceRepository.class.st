@@ -86,6 +86,7 @@ MCPTestIceRepository >> headDescription: aString [
 MCPTestIceRepository >> initialize [
 	"Super initialization reaches libgit-backed Iceberg state; keep this test double in memory."
 
+	<ignoreChanelCleaners: #( ChanelEnsureSuperIsCalledCleaner )>
 	branchName := 'main'.
 	headDescription := 'initial'.
 	remoteNames := #(  ).
