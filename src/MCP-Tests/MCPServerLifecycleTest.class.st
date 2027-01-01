@@ -347,7 +347,7 @@ MCPServerLifecycleTest >> testAnImageStartingAgainTakesItsUsersConfigurationAgai
 		file writeStreamDo: [ :stream | stream nextPutAll: '{ "tools": { "remove": ["class_get"] } }' ].
 		MCP adoptUsersConfigurationIn: { server }.
 		self deny: (server toolNames includes: 'class_get').
-		self deny: (server rpcToolsList at: #tools) isEmpty.
+		self denyEmpty: (server rpcToolsList at: #tools).
 		self deny: ((server rpcToolsList at: #tools) anySatisfy: [ :each | (each at: #name) = 'class_get' ]) ] ensure: [
 			self stopAndForget: server.
 			directory ensureDeleteAll ]

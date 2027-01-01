@@ -201,7 +201,7 @@ MCPPackageMergeTest >> testImageAloneChangedIsWritten [
 				         base: each second
 				         files: each second
 				         known: each second.
-			self deny: merge isEmpty.
+			self denyEmpty: merge.
 			self assertEmpty: merge overwrittenKeys.
 			self assert: merge mergedDefinitions asArray equals: (each first ifNil: [ #(  ) ] ifNotNil: [ :value | { value } ]) ]
 ]

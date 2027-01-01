@@ -97,7 +97,7 @@ MCPCommandTest >> testAStopRunsAboveOnlyAProcessWaitingForACommand [
 	[
 		deadline := Time millisecondClockValue + 5000.
 		[ gate isEmpty and: [ Time millisecondClockValue < deadline ] ] whileTrue: [ (Delay forMilliseconds: 10) wait ].
-		self deny: gate isEmpty.
+		self denyEmpty: gate.
 		self
 			assert: (MCPCommand stoppingPriorityFor: outer) equals: Processor userSchedulingPriority + 1;
 			assert: (MCPCommand stoppingPriorityFor: (named value: 'mcp-command-probe outer'))
