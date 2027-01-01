@@ -11,9 +11,3 @@ OCNotice >> mcpMethodNode [
 
 	^ self node ifNotNil: [ :noticeNode | noticeNode methodNode ]
 ]
-
-{ #category : '*MCP-IDE-Compatibility-From13' }
-OCNotice >> mcpMutationFailureErrorCodeSuffix [
-
-	^ 'SyntaxError'
-]

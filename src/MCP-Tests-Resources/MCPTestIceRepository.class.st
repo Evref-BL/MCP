@@ -138,12 +138,6 @@ MCPTestIceRepository >> modifiedPackageNames: aCollection [
 	self workingCopy modifiedPackages: modifiedPackages
 ]
 
-{ #category : 'accessing' }
-MCPTestIceRepository >> modifiedPackages [
-
-	^ self workingCopy modifiedPackages
-]
-
 { #category : 'actions' }
 MCPTestIceRepository >> recordAction: anActionName [
 

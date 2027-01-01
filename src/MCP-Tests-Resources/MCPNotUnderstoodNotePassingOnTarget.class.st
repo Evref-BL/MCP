@@ -13,5 +13,6 @@ Class {
 MCPNotUnderstoodNotePassingOnTarget >> doesNotUnderstand: aMessage [
 	"Passes the message on, as UndefinedObject>>doesNotUnderstand: does in Pharo 10 and 11 when no undeclared variable is named by it."
 
+	<ignoreChanelCleaners: #( ChanelMethodsOnlyCallingSuperCleaner )>
 	^ super doesNotUnderstand: aMessage
 ]
