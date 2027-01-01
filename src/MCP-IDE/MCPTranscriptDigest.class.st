@@ -240,9 +240,7 @@ MCPTranscriptDigest >> linesOf: someLines after: theFirstLines [
 	"All the others, the last one written first."
 
 	| end |
-	end := theFirstLines isEmpty
-		       ifTrue: [ 0 ]
-		       ifFalse: [ theFirstLines last firstWritten ].
+	end := theFirstLines ifEmpty: [ 0 ] ifNotEmpty: [ theFirstLines last firstWritten ].
 	^ (someLines select: [ :each | each firstWritten > end ]) sorted: [ :one :other | one lastWritten > other lastWritten ]
 ]
 

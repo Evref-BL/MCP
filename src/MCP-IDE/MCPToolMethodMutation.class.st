@@ -58,7 +58,7 @@ MCPToolMethodMutation >> addSourceLineContextFor: methodSource position: positio
 
 	| boundedPosition column lineEnd lineNumber lineStart sourceLine sourceText |
 	sourceText := methodSource ifNil: [ '' ] ifNotNil: [ methodSource asString ].
-	sourceText isEmpty ifTrue: [ ^ self ].
+	sourceText ifEmpty: [ ^ self ].
 	boundedPosition := (position max: 1) min: sourceText size + 1.
 	lineStart := sourceText lastIndexOf: Character cr startingAt: boundedPosition - 1 ifAbsent: [ 0 ].
 	lineEnd := sourceText indexOf: Character cr startingAt: boundedPosition ifAbsent: [ sourceText size + 1 ].

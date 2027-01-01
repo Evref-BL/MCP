@@ -153,7 +153,7 @@ MCPToolChangeHistory >> logAndFileNameFromDirectoryPath: directoryPath fileName:
 MCPToolChangeHistory >> logAndFileNameFromFileReference: aFileReference [
 
 	| log |
-	aFileReference exists ifFalse: [
+	aFileReference ifAbsent: [
 			MCPCommandError
 				signalErrorCode: #ChangeHistoryFileNotFound
 				message:
@@ -241,7 +241,7 @@ MCPToolChangeHistory >> refuseRelativeDirectoryPath: directoryPath [
 MCPToolChangeHistory >> refuseUnusableDirectory: aDirectory named: aPathString [
 	"Refuse a path where no directory is, naming it as aPathString, the way the call's answer reports it."
 
-	aDirectory exists ifFalse: [
+	aDirectory ifAbsent: [
 			MCPCommandError
 				signalErrorCode: #ChangeHistoryDirectoryNotFound
 				message: (String streamContents: [ :stream | stream << 'Change history directory ' << aPathString << ' does not exist.' ])

@@ -37,8 +37,8 @@ MCPScopeNameSuggester class >> defaultLimit [
 MCPScopeNameSuggester class >> editDistanceBetween: leftString and: rightString [
 
 	| current previous |
-	leftString isEmpty ifTrue: [ ^ rightString size ].
-	rightString isEmpty ifTrue: [ ^ leftString size ].
+	leftString ifEmpty: [ ^ rightString size ].
+	rightString ifEmpty: [ ^ leftString size ].
 	previous := (0 to: rightString size) asArray.
 	1 to: leftString size do: [ :leftIndex |
 			current := Array new: rightString size + 1.
@@ -61,7 +61,7 @@ MCPScopeNameSuggester class >> lowercaseName: candidate matches: requested [
 	"Whether candidate could be the name asked for, requested, both lowercased: anything could when nothing was asked for, else one holding the other, or the same first three letters."
 
 	| prefixSize |
-	requested isEmpty ifTrue: [ ^ true ].
+	requested ifEmpty: [ ^ true ].
 	candidate = requested ifTrue: [ ^ true ].
 	(candidate beginsWith: requested) ifTrue: [ ^ true ].
 	(requested beginsWith: candidate) ifTrue: [ ^ true ].
@@ -119,7 +119,7 @@ MCPScopeNameSuggester class >> suggestionsFor: requestedName candidates: candida
 
 	| bucketCounts chosen chosenNames filtered scored sorted |
 	filtered := candidates select: [ :eachCandidate | self candidate: eachCandidate matchesRequested: requestedName ].
-	filtered isEmpty ifTrue: [ ^ #(  ) ].
+	filtered ifEmpty: [ ^ #(  ) ].
 	scored := filtered collect: [ :eachCandidate |
 			          eachCandidate copy
 				          at: #score put: (self scoreForRequested: requestedName candidate: (eachCandidate at: #name));

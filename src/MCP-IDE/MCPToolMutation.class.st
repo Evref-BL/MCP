@@ -17,7 +17,7 @@ Class {
 MCPToolMutation >> actionErrorCodePrefixFor: action [
 
 	action ifNil: [ ^ 'Action' ].
-	action isEmpty ifTrue: [ ^ 'Action' ].
+	action ifEmpty: [ ^ 'Action' ].
 	^ action first asUppercase asString , action allButFirst
 ]
 
@@ -286,7 +286,7 @@ MCPToolMutation >> impactMessagesForRefactoringWarning: aWarning [
 					message isEmpty ifFalse: [ impactMessages add: message ] ] ].
 	impactMessages ifEmpty: [
 			primaryMessage := MCPRefactoringText singleLine: aWarning mcpResumedText.
-			primaryMessage isEmpty ifTrue: [ primaryMessage := aWarning class name asString ].
+			primaryMessage ifEmpty: [ primaryMessage := aWarning class name asString ].
 			impactMessages add: primaryMessage ].
 	^ impactMessages asArray
 ]

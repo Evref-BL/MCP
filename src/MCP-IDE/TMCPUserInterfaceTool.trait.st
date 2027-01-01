@@ -39,12 +39,10 @@ TMCPUserInterfaceTool >> targetMorphNamed: aTitle [
 	matches := self openWindows select: [ :each | (self titleOf: each) = aTitle ].
 	matches size = 1 ifTrue: [ ^ matches first ].
 	^ MCPCommandError
-		  signalErrorCode: (matches isEmpty
-				   ifTrue: [ #WindowNotFound ]
-				   ifFalse: [ #AmbiguousWindow ])
-		  message: (matches isEmpty
-				   ifTrue: [ String streamContents: [ :stream | stream << 'There is no open window titled ' << aTitle << '.' ] ]
-				   ifFalse: [
+		  signalErrorCode: (matches ifEmpty: [ #WindowNotFound ] ifNotEmpty: [ #AmbiguousWindow ])
+		  message: (matches
+				   ifEmpty: [ String streamContents: [ :stream | stream << 'There is no open window titled ' << aTitle << '.' ] ]
+				   ifNotEmpty: [
 				   String streamContents: [ :stream | stream << matches size printString << ' open windows are titled ' << aTitle << '.' ] ])
 		  details: {
 				  (#window -> aTitle).
