@@ -591,18 +591,19 @@ MCPRepositoryWorkingCopyCommand >> unquotedGitPath: aString [
 	[ index < aString size ] whileTrue: [
 			| character |
 			character := aString at: index.
-			character = $\
-				ifFalse: [
-						bytes nextPutAll: character asString utf8Encoded.
-						index := index + 1 ]
-				ifTrue: [
-						(aString at: index + 1) isDigit
-							ifTrue: [
-									bytes nextPut: ((aString copyFrom: index + 1 to: index + 3) inject: 0 into: [ :sum :digit | sum * 8 + digit digitValue ]).
-									index := index + 4 ]
-							ifFalse: [
-									bytes nextPut: (self byteForGitEscape: (aString at: index + 1)).
-									index := index + 2 ] ] ].
+			index := character = $\
+				         ifFalse: [
+						         bytes nextPutAll: character asString utf8Encoded.
+						         index + 1 ]
+				         ifTrue: [
+						         (aString at: index + 1) isDigit
+							         ifTrue: [
+									         bytes nextPut:
+										         ((aString copyFrom: index + 1 to: index + 3) inject: 0 into: [ :sum :digit | sum * 8 + digit digitValue ]).
+									         index + 4 ]
+							         ifFalse: [
+									         bytes nextPut: (self byteForGitEscape: (aString at: index + 1)).
+									         index + 2 ] ] ].
 	^ bytes contents utf8Decoded
 ]
 

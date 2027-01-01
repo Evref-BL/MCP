@@ -37,9 +37,9 @@ MCPToolCoverageTarget >> ignoredMethod [
 { #category : 'examples' }
 MCPToolCoverageTarget >> partiallyCoveredMethod: anInteger [
 
-	anInteger > 0
-		ifTrue: [ ^ 1 ]
-		ifFalse: [ ^ 0 ]
+	^ anInteger > 0
+		  ifTrue: [ 1 ]
+		  ifFalse: [ 0 ]
 ]
 
 { #category : 'examples' }

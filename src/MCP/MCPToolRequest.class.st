@@ -241,7 +241,7 @@ MCPToolRequest >> stringValue: aValue [
 	| normalized |
 	aValue ifNil: [ ^ nil ].
 	normalized := aValue asString trimBoth.
-	^ normalized ifEmpty: [ nil ] ifNotEmpty: [ normalized ]
+	^ normalized ifEmpty: [ nil ]
 ]
 
 { #category : 'accessing' }
