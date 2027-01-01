@@ -1,3 +1,12 @@
+"
+I am a package scope whose Metacello registrations the test gives, instead of reading the ones of the image.
+
+## Variables
+
+### Instance variables
+
+- **projectRegistrations** (`Collection of MCPPackageSearchProjectRegistrationFixture`): the registrations to answer.
+"
 Class {
 	#name : 'MCPPackageScopeQueryTestDouble',
 	#superclass : 'MCPPackageScopeQuery',

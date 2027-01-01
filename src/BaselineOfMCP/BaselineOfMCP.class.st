@@ -1,3 +1,8 @@
+"
+I am the baseline of the MCP server. I declare the packages of the project, the projects they depend on, and the groups to load them by.
+
+The packages with `Compatibility` in their name hold the code that differs between the versions of Pharo: `defineCompatibilityPackages:` declares only the ones of the running version.
+"
 Class {
 	#name : 'BaselineOfMCP',
 	#superclass : 'BaselineOf',

@@ -1,3 +1,6 @@
+"
+I am a coverage command whose run of the tests fails, to check that the instrumentation of the methods is removed after an error.
+"
 Class {
 	#name : 'MCPRunTestCoverageCommandFailing',
 	#superclass : 'MCPRunTestCoverageCommand',
