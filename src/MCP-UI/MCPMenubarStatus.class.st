@@ -11,8 +11,9 @@ Class {
 	#instVars : [
 		'servers'
 	],
-	#category : 'MCP-UI',
-	#package : 'MCP-UI'
+	#category : 'MCP-UI-Menubar',
+	#package : 'MCP-UI',
+	#tag : 'Menubar'
 }
 
 { #category : 'class initialization' }

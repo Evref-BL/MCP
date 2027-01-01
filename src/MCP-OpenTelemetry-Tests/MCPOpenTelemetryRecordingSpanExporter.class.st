@@ -9,8 +9,9 @@ Class {
 	#instVars : [
 		'snapshots'
 	],
-	#category : 'MCP-OpenTelemetry-Tests',
-	#package : 'MCP-OpenTelemetry-Tests'
+	#category : 'MCP-OpenTelemetry-Tests-Support',
+	#package : 'MCP-OpenTelemetry-Tests',
+	#tag : 'Support'
 }
 
 { #category : 'exporting' }

@@ -25,8 +25,9 @@ Class {
 		'previousProviderState',
 		'previousEnvironment'
 	],
-	#category : 'MCP-OpenTelemetry-Tests',
-	#package : 'MCP-OpenTelemetry-Tests'
+	#category : 'MCP-OpenTelemetry-Tests-Observability',
+	#package : 'MCP-OpenTelemetry-Tests',
+	#tag : 'Observability'
 }
 
 { #category : 'private' }

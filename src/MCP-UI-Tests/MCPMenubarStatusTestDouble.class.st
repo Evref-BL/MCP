@@ -7,8 +7,9 @@ Class {
 	#classInstVars : [
 		'refreshCount'
 	],
-	#category : 'MCP-UI-Tests',
-	#package : 'MCP-UI-Tests'
+	#category : 'MCP-UI-Tests-Support',
+	#package : 'MCP-UI-Tests',
+	#tag : 'Support'
 }
 
 { #category : 'event handling' }

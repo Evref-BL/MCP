@@ -4,8 +4,9 @@ Tests the MCP Spec dashboard presenter layout, actions, and refresh behavior.
 Class {
 	#name : 'MCPDashboardPresenterTest',
 	#superclass : 'MCPTestCase',
-	#category : 'MCP-UI-Tests',
-	#package : 'MCP-UI-Tests'
+	#category : 'MCP-UI-Tests-Presenters',
+	#package : 'MCP-UI-Tests',
+	#tag : 'Presenters'
 }
 
 { #category : 'private' }

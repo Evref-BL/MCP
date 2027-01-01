@@ -4,8 +4,9 @@ A watch debug point that debug_watch installs from Pharo 12 on, whose hit never 
 Class {
 	#name : 'MCPWatchDebugPoint',
 	#superclass : 'WatchDebugPoint',
-	#category : 'MCP-IDE-Compatibility-From12',
-	#package : 'MCP-IDE-Compatibility-From12'
+	#category : 'MCP-IDE-Compatibility-From12-Utilities',
+	#package : 'MCP-IDE-Compatibility-From12',
+	#tag : 'Utilities'
 }
 
 { #category : 'API' }

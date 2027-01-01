@@ -6,8 +6,9 @@ Reads its environment through at:ifAbsent: and keys, and writes it through at:pu
 Class {
 	#name : 'MCPOpenTelemetrySettings',
 	#superclass : 'MCPUserSettings',
-	#category : 'MCP-OpenTelemetry',
-	#package : 'MCP-OpenTelemetry'
+	#category : 'MCP-OpenTelemetry-Observability',
+	#package : 'MCP-OpenTelemetry',
+	#tag : 'Observability'
 }
 
 { #category : 'instance creation' }

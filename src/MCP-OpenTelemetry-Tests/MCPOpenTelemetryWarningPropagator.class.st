@@ -4,8 +4,9 @@ A W3C trace context propagator that warns before it extracts, as an SDK running 
 Class {
 	#name : 'MCPOpenTelemetryWarningPropagator',
 	#superclass : 'OTW3CTraceContextPropagator',
-	#category : 'MCP-OpenTelemetry-Tests',
-	#package : 'MCP-OpenTelemetry-Tests'
+	#category : 'MCP-OpenTelemetry-Tests-Support',
+	#package : 'MCP-OpenTelemetry-Tests',
+	#tag : 'Support'
 }
 
 { #category : 'extracting' }

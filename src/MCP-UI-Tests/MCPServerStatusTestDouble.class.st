@@ -8,8 +8,9 @@ Class {
 		'port',
 		'listening'
 	],
-	#category : 'MCP-UI-Tests',
-	#package : 'MCP-UI-Tests'
+	#category : 'MCP-UI-Tests-Support',
+	#package : 'MCP-UI-Tests',
+	#tag : 'Support'
 }
 
 { #category : 'instance creation' }

@@ -22,8 +22,9 @@ Class {
 		'toolsLabel',
 		'toolsTable'
 	],
-	#category : 'MCP-UI',
-	#package : 'MCP-UI'
+	#category : 'MCP-UI-Presenters',
+	#package : 'MCP-UI',
+	#tag : 'Presenters'
 }
 
 { #category : 'accessing' }

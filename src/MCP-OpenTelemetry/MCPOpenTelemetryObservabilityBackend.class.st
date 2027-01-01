@@ -34,8 +34,9 @@ Class {
 		'RetiredTracerProviders',
 		'SpansInFlight'
 	],
-	#category : 'MCP-OpenTelemetry',
-	#package : 'MCP-OpenTelemetry'
+	#category : 'MCP-OpenTelemetry-Observability',
+	#package : 'MCP-OpenTelemetry',
+	#tag : 'Observability'
 }
 
 { #category : 'reporting' }
