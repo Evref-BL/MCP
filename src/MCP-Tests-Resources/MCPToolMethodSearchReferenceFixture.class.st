@@ -4,8 +4,9 @@ Fixture class that references methods and classes for method-search tests.
 Class {
 	#name : 'MCPToolMethodSearchReferenceFixture',
 	#superclass : 'Object',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-MethodSearch',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'MethodSearch'
 }
 
 { #category : 'accessing' }

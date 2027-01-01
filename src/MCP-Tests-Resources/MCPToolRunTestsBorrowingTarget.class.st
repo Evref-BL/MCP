@@ -6,8 +6,9 @@ MCPToolRunTestsBorrowingTarget suite run ""2 ran, 0 passed, 2 failures""
 Class {
 	#name : 'MCPToolRunTestsBorrowingTarget',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-RunTests',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'RunTests'
 }
 
 { #category : 'building suites' }

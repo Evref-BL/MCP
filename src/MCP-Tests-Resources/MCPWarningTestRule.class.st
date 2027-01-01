@@ -6,8 +6,9 @@ It stands for a rule from any package that raises a warning of its own, such as 
 Class {
 	#name : 'MCPWarningTestRule',
 	#superclass : 'ReAbstractRule',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Critiques',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Critiques'
 }
 
 { #category : 'testing - interest' }

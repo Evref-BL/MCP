@@ -4,8 +4,9 @@ Fixture class with several methods, so that batch tests can name more than one t
 Class {
 	#name : 'MCPToolBatchTestTarget',
 	#superclass : 'Object',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Mutations',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Mutations'
 }
 
 { #category : 'reading' }

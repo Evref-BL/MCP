@@ -10,8 +10,9 @@ Class {
 	#classInstVars : [
 		'trackedClassSlot'
 	],
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-MethodSearch',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'MethodSearch'
 }
 
 { #category : 'testing' }

@@ -4,8 +4,9 @@ Test fixture MCP subclass used to verify inherited JSON-RPC handler registration
 Class {
 	#name : 'MCPSubclassHandlerTestServer',
 	#superclass : 'MCP',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Servers',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Servers'
 }
 
 { #category : 'rpc' }

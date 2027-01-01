@@ -4,8 +4,9 @@ Test fixture helper for creating temporary file-backed Git repository metadata w
 Class {
 	#name : 'MCPTestGitRepositoryFixture',
 	#superclass : 'Object',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Repositories',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Repositories'
 }
 
 { #category : 'fixtures' }

@@ -6,6 +6,7 @@ Class {
 	#superclass : 'Object',
 	#traits : 'TMCPToolMethodSearchFixture',
 	#classTraits : 'TMCPToolMethodSearchFixture classTrait',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-MethodSearch',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'MethodSearch'
 }

@@ -4,8 +4,9 @@ Notification fixture whose default action signals another notification, the way 
 Class {
 	#name : 'MCPToolNestedNotification',
 	#superclass : 'Notification',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Notifications',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Notifications'
 }
 
 { #category : 'handling' }

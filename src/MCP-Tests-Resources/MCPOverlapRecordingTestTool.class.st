@@ -10,8 +10,9 @@ Class {
 		'mostAtOnce',
 		'counting'
 	],
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Catalog',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Catalog'
 }
 
 { #category : 'metadata' }

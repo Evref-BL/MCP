@@ -4,6 +4,7 @@ Fixture test case that compile critique tests put probes in, for the rules that 
 Class {
 	#name : 'MCPToolCompileTestCaseTarget',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Mutations',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Mutations'
 }

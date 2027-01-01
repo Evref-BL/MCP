@@ -4,8 +4,9 @@ Fixture test class that test_run tests run: one test passes, one fails, one erro
 Class {
 	#name : 'MCPToolStructuredOutputTestTarget',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-RunTests',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'RunTests'
 }
 
 { #category : 'tests' }

@@ -7,8 +7,9 @@ Class {
 	#instVars : [
 		'evaluator'
 	],
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Evaluate',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Evaluate'
 }
 
 { #category : 'accessing' }

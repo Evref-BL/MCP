@@ -4,8 +4,9 @@ Fixture class that defines selectors and protocols for method-search tests.
 Class {
 	#name : 'MCPToolMethodSearchTestTarget',
 	#superclass : 'Object',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-MethodSearch',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'MethodSearch'
 }
 
 { #category : 'meta filtering' }

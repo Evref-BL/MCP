@@ -9,8 +9,9 @@ Class {
 		'startAction',
 		'releaseError'
 	],
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Servers',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Servers'
 }
 
 { #category : 'accessing' }

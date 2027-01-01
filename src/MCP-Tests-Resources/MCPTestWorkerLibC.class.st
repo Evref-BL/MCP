@@ -4,8 +4,9 @@ The C library, whose functions a worker thread runs, so that the process that ca
 Class {
 	#name : 'MCPTestWorkerLibC',
 	#superclass : 'LibC',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Repositories',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Repositories'
 }
 
 { #category : 'accessing' }

@@ -13,8 +13,9 @@ Class {
 	#instVars : [
 		'projectRegistrations'
 	],
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Packages',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Packages'
 }
 
 { #category : 'private - querying' }

@@ -4,8 +4,9 @@ Abstract fixture test case whose suite holds the tests of its subclasses.
 Class {
 	#name : 'MCPToolRunTestsAbstractTarget',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-RunTests',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'RunTests'
 }
 
 { #category : 'testing' }

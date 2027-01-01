@@ -4,8 +4,9 @@ Concrete MCPTool subclass in a non-MCP package used to verify MCP contract tests
 Class {
 	#name : 'MCPExternalTestTool',
 	#superclass : 'MCPTool',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Catalog',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Catalog'
 }
 
 { #category : 'metadata' }

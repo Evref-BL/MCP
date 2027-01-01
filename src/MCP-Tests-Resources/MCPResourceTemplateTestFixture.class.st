@@ -6,8 +6,9 @@ It answers false to shouldAutoRegister so it does not register itself into every
 Class {
 	#name : 'MCPResourceTemplateTestFixture',
 	#superclass : 'MCPResourceTemplate',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Catalog',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Catalog'
 }
 
 { #category : 'metadata' }

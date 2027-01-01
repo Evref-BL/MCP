@@ -4,8 +4,9 @@ Fixture test case used by test_run tests: some tests raise what no handler of SU
 Class {
 	#name : 'MCPToolRunTestsHaltingTarget',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-RunTests',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'RunTests'
 }
 
 { #category : 'accessing' }

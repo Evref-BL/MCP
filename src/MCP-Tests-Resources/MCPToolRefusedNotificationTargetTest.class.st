@@ -4,8 +4,9 @@ SUnit fixture for a notification that code under test signals and the boundary a
 Class {
 	#name : 'MCPToolRefusedNotificationTargetTest',
 	#superclass : 'TestCase',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-RunTests',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'RunTests'
 }
 
 { #category : 'tests' }

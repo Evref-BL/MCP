@@ -3,8 +3,9 @@ Fixture trait whose methods are installed into several classes, so method-search
 "
 Trait {
 	#name : 'TMCPToolMethodSearchFixture',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-MethodSearch',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'MethodSearch'
 }
 
 { #category : 'accessing' }

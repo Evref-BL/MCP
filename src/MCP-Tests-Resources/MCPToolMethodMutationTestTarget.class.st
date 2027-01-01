@@ -4,8 +4,9 @@ Fixture class that receives generated methods during method mutation tests.
 Class {
 	#name : 'MCPToolMethodMutationTestTarget',
 	#superclass : 'Object',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Mutations',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Mutations'
 }
 
 { #category : 'tests' }

@@ -4,8 +4,9 @@ Fixture test case that inherits a test and adds a slow one.
 Class {
 	#name : 'MCPToolRunTestsSlowInheritingTarget',
 	#superclass : 'MCPToolRunTestsAbstractTarget',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-RunTests',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'RunTests'
 }
 
 { #category : 'tests' }

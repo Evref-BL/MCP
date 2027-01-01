@@ -17,8 +17,9 @@ Class {
 		'packageNames',
 		'loadedInImage'
 	],
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Packages',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Packages'
 }
 
 { #category : 'instance creation' }

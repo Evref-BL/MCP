@@ -10,8 +10,9 @@ Class {
 		'process',
 		'receivers'
 	],
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Profiling',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Profiling'
 }
 
 { #category : 'instance creation' }

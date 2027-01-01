@@ -4,8 +4,9 @@ Test-only MCP tool that signals a notification so the shared tool boundary can b
 Class {
 	#name : 'MCPNotifyingTestTool',
 	#superclass : 'MCPTool',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Catalog',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Catalog'
 }
 
 { #category : 'metadata' }

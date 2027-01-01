@@ -4,8 +4,9 @@ A test-running command that gives the test a timeout interrupts, a test resource
 Class {
 	#name : 'MCPRunTestsCommandTearingDownBriefly',
 	#superclass : 'MCPRunTestsCommand',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-RunTests',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'RunTests'
 }
 
 { #category : 'private - timeout' }

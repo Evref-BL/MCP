@@ -4,8 +4,9 @@ Fixture class whose doesNotUnderstand: passes the message on to super, as nil's 
 Class {
 	#name : 'MCPNotUnderstoodNotePassingOnTarget',
 	#superclass : 'Object',
-	#category : 'MCP-Tests-Resources',
-	#package : 'MCP-Tests-Resources'
+	#category : 'MCP-Tests-Resources-Evaluate',
+	#package : 'MCP-Tests-Resources',
+	#tag : 'Evaluate'
 }
 
 { #category : 'reflective operations' }
