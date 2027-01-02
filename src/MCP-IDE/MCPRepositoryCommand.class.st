@@ -59,7 +59,7 @@ MCPRepositoryCommand >> adoptHeadCommit: headCommit for: aRepository [
 	| exported markedNames workingCopy |
 	workingCopy := aRepository workingCopy.
 	exported := self exportedSnapshotsOf: aRepository.
-	(self commit: workingCopy referenceCommit equals: headCommit) ifFalse: [ self moveReferenceOf: aRepository to: headCommit ].
+	(self refersTo: headCommit in: aRepository) ifFalse: [ self moveReferenceOf: aRepository to: headCommit ].
 	workingCopy forceCalculateDirtyPackages.
 	(self baseCommitIdOf: aRepository) ifNotNil: [
 			self keepExportedSnapshots: exported of: aRepository.
@@ -414,13 +414,14 @@ MCPRepositoryCommand >> metacelloUrlOf: aDirectory in: aRepository [
 
 { #category : 'iceberg state' }
 MCPRepositoryCommand >> moveReferenceOf: aRepository to: headCommit [
-	"Iceberg reads the source directory and the packages of a repository from the commit it refers to alone. A source directory other than the one the commit's .project names was given to the repository, and stays. In a merge Iceberg refers to several commits, and only it says what comes of them."
+	"Iceberg reads the source directory and the packages of a repository from the commit it refers to alone. A source directory other than the one the commit's .project names was given to the repository, and stays. In a merge Iceberg refers to several commits, and only it says what comes of them. It ignores a commit whose id is the one it refers to, even when it knows no more than that id, so it first refers to none."
 
 	| givenDirectory names workingCopy |
 	workingCopy := aRepository workingCopy.
 	workingCopy referenceCommit isCollection ifTrue: [ ^ workingCopy referenceCommit: headCommit ].
 	names := self packageNamesOf: aRepository at: headCommit.
 	givenDirectory := (self readsTheSourceDirectoryOfItsCommit: aRepository) ifFalse: [ aRepository subdirectory ].
+	workingCopy referenceCommit isUnknownCommit ifTrue: [ workingCopy referenceCommit: (IceNoCommit repository: aRepository) ].
 	workingCopy referenceCommit: headCommit.
 	givenDirectory ifNotNil: [ :directory | self setSubdirectory: directory on: aRepository ].
 	self setPackageNames: names on: aRepository
@@ -539,6 +540,16 @@ MCPRepositoryCommand >> referenceCommitLagsHeadIn: aRepository [
 	headCommit := aRepository headCommit.
 	(headCommit isNil or: [ MCPIcebergCommitInfo isNoCommit: headCommit ]) ifTrue: [ ^ false ].
 	^ (self commit: (self referenceCommitFor: aRepository) equals: headCommit) not
+]
+
+{ #category : 'iceberg state' }
+MCPRepositoryCommand >> refersTo: aCommit in: aRepository [
+	"Whether the image refers to aCommit and can read it. An image lists the projects it was built with at a commit known by its id alone: the id may be the one of aCommit, and the image reads nothing from it."
+
+	| referenceCommit |
+	referenceCommit := self referenceCommitFor: aRepository.
+	(self commit: referenceCommit equals: aCommit) ifFalse: [ ^ false ].
+	^ referenceCommit isNil or: [ referenceCommit isCollection or: [ referenceCommit isUnknownCommit not or: [ aCommit isUnknownCommit ] ] ]
 ]
 
 { #category : 'private - loading' }

@@ -81,7 +81,7 @@ MCPToolAdoptRepositoryHead >> mutateWith: request [
 				  headCommit := repository headCommit.
 				  self checkHeadCommit: headCommit of: repository for: request.
 				  steps := MCPRepositoryCommand new.
-				  didAdopt := (steps commit: (steps referenceCommitFor: repository) equals: headCommit) not.
+				  didAdopt := (steps refersTo: headCommit in: repository) not.
 				  steps adoptHeadCommit: headCommit for: repository.
 				  afterInfo := MCPRepositoryInfo fromRepository: repository ]
 		  successResult: [ :warnings |

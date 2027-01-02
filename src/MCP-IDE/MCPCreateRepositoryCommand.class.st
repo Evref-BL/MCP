@@ -307,7 +307,7 @@ MCPCreateRepositoryCommand >> refuseRegisteredNameOrLocation [
 	matches := self matchingRegisteredRepositories reject: [ :each | replacedRepositories includes: each ].
 	matches ifEmpty: [ ^ self ].
 	matches
-		detect: [ :each | each name asString = name ]
+		detect: [ :each | each name asString = name and: [ each mcpLocationString ~= location asFileReference pathString ] ]
 		ifFound: [ :repository | self signalNameRegisteredFor: repository among: matches ]
 		ifNone: [ self signalLocationRegisteredFor: matches first among: matches ]
 ]

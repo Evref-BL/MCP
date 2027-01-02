@@ -781,6 +781,35 @@ MCPToolRepositoryOperationTest >> testAdoptHeadNamesADetachedHead [
 ]
 
 { #category : 'tests' }
+MCPToolRepositoryOperationTest >> testAdoptHeadTakesTheCommitTheImageKnowsByItsIdAlone [
+	"An image lists the projects it was built with at a commit known by its id alone. Given their checkout at that commit, the repository reads nothing from it until the image refers to the commit itself."
+
+	| className location packageName repository repositoryName result |
+	repositoryName := 'MCP Adopt Head Known By Id Test'.
+	packageName := 'MCPToolRepositoryOperationAdoptKnownByIdPackage'.
+	className := 'MCPToolRepositoryOperationAdoptKnownByIdClass'.
+	location := self temporaryRepositoryLocationNamed: 'MCPToolRepositoryOperationTestAdoptKnownById'.
+	self withExportPackageNamed: packageName className: className do: [
+			self withCleanRepositoryNamed: repositoryName location: location do: [
+					self commitCheckoutNamed: repositoryName at: location holding: packageName.
+					self attachRepositoryNamed: repositoryName location: location pathString packages: #(  ).
+					repository := IceRepository repositories detect: [ :each | each name asString = repositoryName ].
+					repository workingCopy
+						referenceCommit: (IceNoCommit repository: repository);
+						referenceCommit: (IceUnknownCommit new
+								 repository: repository;
+								 id: repository headCommit id;
+								 yourself).
+					result := self callToolNamed: 'repository_head_adopt' withArguments: { (#repository -> repositoryName) } asDictionary.
+					self deny: (self resultIndicatesError: result) description: (self summaryFrom: result).
+					self assert: ((self summaryFrom: result) includesSubstring: ' now refers to HEAD ').
+					self deny: repository workingCopy referenceCommit isUnknownCommit.
+					self assert: (self packageNamesIn: repository) equals: { packageName }.
+					self assert: repository subdirectory equals: 'src'.
+					self assertEmpty: repository modifiedPackages ] ]
+]
+
+{ #category : 'tests' }
 MCPToolRepositoryOperationTest >> testAdoptHeadValidatesExpectedBranch [
 
 	| errorDetails repository result |
@@ -1236,7 +1265,7 @@ MCPToolRepositoryOperationTest >> testAttachRegistersEveryPackageOfTheCheckoutWh
 
 { #category : 'tests' }
 MCPToolRepositoryOperationTest >> testAttachReportsDuplicateRepository [
-	"A registration of that name with a checkout keeps the name."
+	"The repository asked for is registered already, so it is the one to use."
 
 	| location repository repositoryName result |
 	repositoryName := 'MCP Attach Duplicate Test Repository'.
@@ -1252,7 +1281,7 @@ MCPToolRepositoryOperationTest >> testAttachReportsDuplicateRepository [
 					self
 						assert: (self summaryFrom: result)
 						equals:
-							('Cannot attach repository {1}: a repository of that name is already registered, at {2}. Choose another name.' format: {
+							('Cannot attach repository {1}: repository {1} is already registered at {2}. Use it, or choose another location.' format: {
 									 repositoryName.
 									 location pathString }) ] ]
 ]
