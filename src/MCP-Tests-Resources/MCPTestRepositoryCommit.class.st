@@ -49,6 +49,12 @@ MCPTestRepositoryCommit >> isNoCommit [
 	^ false
 ]
 
+{ #category : 'testing' }
+MCPTestRepositoryCommit >> isUnknownCommit [
+
+	^ false
+]
+
 { #category : 'accessing' }
 MCPTestRepositoryCommit >> project [
 
